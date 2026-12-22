@@ -46,10 +46,10 @@ class VM:
         u.mem_write(PSP + 0x80, bytes([len(args)]) + args.encode() + b'\r')
         u.mem_write(PSP + 0x2c, struct.pack('<H', ENV_SEL))
         u.mem_write(ENV, b'BLASTER=A220 I7 D1 H5 T6\0PATH=C:\\\0\0' + b'\1\0C:\\SL\\SL.COD\0')
-        u.mem_write(IDLE, b'\xcf')      # iretd: the default handler of every interrupt
+        u.mem_write(IDLE, b'\xcf'); u.mem_write(IDLE + 16, b'\xcd\xfe\xeb\xfc')      # iretd: the default handler of every interrupt
         self.mode = 3; self.bank = 0; self.vram = bytearray(0x100000); self.pal = bytearray(768); self.dac = 0; self.dacr = 0
         self.files = {}; self.dta = PSP + 0x80; self.finds = {}
-        self.vec = {}; self.rm = {}; self.ms = 0; self.irqs = collections.deque(); self.keys = collections.deque(); self.scan = 0
+        self.vec = {}; self.rm = {}; self.ms = 0; self.irqs = collections.deque(); self.saved = []; self.restore = False; self.keys = collections.deque(); self.mouse_events = collections.deque(); self.scan = 0
         self.mouse = [320, 240, 0]; self.range = [0, 639, 0, 479]; self.mouse_cb = None; self.press = [0, 0]; self.release = [0, 0]
         self.pit = 65536; self.pit_latch = []; self.tick_left = 0.0; self.retrace = 0; self.unknown = collections.Counter(); self.log = []
         self.picm = 0; self.insvc = 0; self.period = 0
@@ -92,6 +92,7 @@ class VM:
         except BaseException as e:
             self.failure = e; u.emu_stop()
 
+    def intfe(self): self.restore = True; self.u.emu_stop()
     def int03(self): raise Exit('int 3 at %x' % (self.r(EIP) - BASE))
 
     def path(self, name):
@@ -212,7 +213,8 @@ class VM:
         elif ax == 0x604: self.lo(EBX, 0); self.lo(ECX, 0x1000)
         elif ax in (0x600, 0x601, 0x702, 0x703): pass
         elif ax == 0x800: pass
-        elif ax in (0x303, 0x304): self.lo(ECX, 0xf100); self.lo(EDX, 0)
+        elif ax == 0x304: pass
+        elif ax == 0x303: self.callback = (self.r(ESI), self.r(EDI)); self.lo(ECX, 0xf100); self.lo(EDX, 0)
         elif ax in (0x900, 0x901, 0x902):
             f = self.r(FL); self.lo(EAX, 0x900 | (f >> 9 & 1)); self.w(FL, f & ~0x200 if ax == 0x900 else f | 0x200 if ax == 0x901 else f)
         else: self.odd(f'dpmi {ax:04x} bx={bx:x}'); self.carry(True, 0x8001)
@@ -227,10 +229,11 @@ class VM:
         elif n == 0x10 and ax == 0x4f01:
             m = ecx & 0x3fff; wh = {0x100: (640, 400), 0x101: (640, 480), 0x103: (800, 600), 0x105: (1024, 768)}.get(m); self.note('mode info', hex(m))
             if wh:
-                b = struct.pack('<HBBHHHHIH2H5BBBB', 0x1f, 7, 0, 64, 64, 0xa000, 0, 0, wh[0], *wh, 8, 16, 1, 8, 1, 4, 0, 1, 1)
+                b = struct.pack('<HBBHHHHIHHH9B', 0x1f, 7, 0, 64, 64, 0xa000, 0, 0, wh[0], *wh, 8, 16, 1, 8, 1, 4, 0, 1, 1)
                 self.u.mem_write(at, b.ljust(256, b'\0')); ax = 0x4f
             else: ax = 0x14f
         elif n == 0x10: ax = self.video(ax, ebx, edx) or ax
+        elif n == 0x33 and ax == 0xc: self.mouse_cb = ecx & 0xffff
         elif n == 0x2f and ax == 0x1500: ebx, ecx = 1, 3
         elif n == 0x2f and ax == 0x150b: eax = ax = 1; ebx = 0xadad
         elif n == 0x2f and ax == 0x1510:
@@ -369,7 +372,13 @@ class VM:
         if not self.r(FL) & 0x200 or not self.irqs: return
         n = self.irqs.popleft()
         if n == 'mouse':
-            if self.mouse_cb: self.odd('mouse callback')
+            ev, x, y, b = self.mouse_events.popleft()
+            if self.mouse_cb and ev & self.mouse_cb:
+                proc, regs = self.callback; R = [0] * 17; R[4], R[5], R[6], R[7] = b, y, x, ev & self.mouse_cb
+                self.u.mem_write(regs, struct.pack('<8I9H', *R))
+                # The DOS extender keeps the interrupted program's registers safe around this call.
+                self.saved.append([(q, self.r(q)) for q in (EAX, EBX, ECX, EDX, ESI, EDI, EBP, ESP, EIP, FL, DS, ES, FS, GS, SS)])
+                self.enter(CODE_SEL, proc); self.u.mem_write(self.r(ESP), struct.pack('<I', IDLE + 16)); self.w(ESI, 0x7800); self.w(EDI, regs)
             return
         if n == 9: self.scan = self.keys.popleft()
         s, o = self.vec.get(n, (0, 0))
@@ -387,16 +396,26 @@ class VM:
                 try: self.u.emu_start(self.r(EIP), 0, count=self.SLICE // 4)
                 except UcError as e: raise Exit(f'{e} at {self.r(EIP) - BASE:#x} esp={self.r(ESP):x}')
                 if self.failure: raise self.failure
+                if self.restore:
+                    self.restore = False
+                    for q, v in self.saved.pop(): self.u.reg_write(q, v)
                 if self.r(EIP) < 0x1000: raise Exit('ran into address 0; stack: ' + ' '.join(hex(v - BASE) for v in struct.unpack('<24I', self.rd(self.r(ESP), 96)) if v - BASE in range(0x10000, 0xb5b4d)))
     def key(self, code, hold=60):
         self.keys.append(code); self.irqs.append(9); self.run(hold); self.keys.append(code | 0x80); self.irqs.append(9); self.run(hold)
+    def mouse_to(self, x, y, b=None):
+        ev = 1 if [x, y] != self.mouse[:2] else 0; old = self.mouse[2]; b = old if b is None else b
+        for i in (0, 1):
+            if (b ^ old) >> i & 1:
+                down = b >> i & 1; ev |= (2 if down else 4) << 2 * i; (self.press if down else self.release)[i] += 1
+        self.mouse = [x, y, b]
+        if ev: self.mouse_events.append((ev, x, y, b)); self.irqs.append('mouse')
     def click(self, x, y, button=1, hold=80):
-        self.mouse[:2] = [x, y]; self.run(60); self.mouse[2] = button; self.press[button - 1] += 1; self.run(hold); self.mouse[2] = 0; self.release[button - 1] += 1; self.run(60)
+        self.mouse_to(x, y); self.run(60); self.mouse_to(x, y, button); self.run(hold); self.mouse_to(x, y, 0); self.run(60)
     def do(self, line):
         c, *a = line.split()
         if c == 'wait': self.run(int(a[0]))
         elif c == 'shot': self.picture().save(os.path.join(self.out, a[0] + '.png')); self.note('shot', a[0])
-        elif c == 'move': self.mouse[:2] = [int(a[0]), int(a[1])]; self.run(60)
+        elif c == 'move': self.mouse_to(int(a[0]), int(a[1])); self.run(60)
         elif c == 'click': self.click(int(a[0]), int(a[1]))
         elif c == 'rclick': self.click(int(a[0]), int(a[1]), 2)
         elif c == 'key': self.key(int(a[0], 0))
