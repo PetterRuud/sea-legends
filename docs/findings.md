@@ -64,6 +64,7 @@ of the port in the recording.
 - The town scenes were shown by pointing the deck's entries in copies of `SCENPRG.RES` and `SCENE.RES` at them, in both
   programs, because the recording cannot use the mouse.
 - The introduction runs at the same pace in both, and is silent for its first 20 seconds in DOSBox too.
+- At 20,000 instead of 60,000 cycles DOSBox plays the introduction at the same pace.
 - Not compared: battle, fencing, dialogue, the map, and sound beyond its start.
 
 ## Decisions
