@@ -1,0 +1,111 @@
+// Finds the original's menu icons in its picture and takes them out, so that new ones can be drawn there. The game itself is not changed:
+// only the finished picture is looked at, as colour numbers, and an icon is exactly the same in every menu.
+#pragma once
+#include "cpu.h"
+#include <algorithm>
+#include <climits>
+#include <cstring>
+#include <vector>
+
+class Icons {
+public:
+	static constexpr int LEAVE = 0xffff; // as the icon of a picture that stays: some have parts of others in them
+	struct Hit { int icon, state, x, y, w, h; float tint[3]; std::vector<u8> front; }; // front: 1 for each pixel that something else covers, such as the pointer
+
+	// All numbers have 16 bits. The colours the icons are painted in: 768 bytes. Count of pictures; for each its icon, state, width, height and pixels.
+	// Count of backgrounds, the likeliest last; for each its x, y, width, height and pixels. Nothing at all: no icons are looked for.
+	bool set(const std::vector<u8> &d) {
+		pictures_.clear(); grounds_.clear(); anchors_.clear(); if (d.empty()) return true;
+		size_t at = 768; bool ok = d.size() > at; auto num = [&] { if (at + 2 > d.size()) { ok = false; return 0; } at += 2; return d[at - 2] | d[at - 1] << 8; };
+		auto pixels = [&](int w, int h) { std::vector<u8> p; if (!ok || !w || !h || at + (size_t)w * h > d.size()) { ok = false; return p; } p.assign(d.begin() + at, d.begin() + at + w * h); at += w * h; return p; };
+		if (ok) memcpy(colours_, d.data(), 768);
+		for (int n = num(); ok && n--;) { Picture p; p.icon = num(); p.state = num(); p.w = num(); p.h = num(); p.px = pixels(p.w, p.h); p.solid = (int)(p.px.size() - std::count(p.px.begin(), p.px.end(), 0)); pictures_.push_back(std::move(p)); }
+		for (int n = num(); ok && n--;) { Ground g; g.x = num(); g.y = num(); g.w = num(); g.h = num(); g.px = pixels(g.w, g.h); grounds_.push_back(std::move(g)); }
+		if (!ok) { pictures_.clear(); grounds_.clear(); return false; }
+		prepare(); return true;
+	}
+
+	// Replaces the icons in the picture by what is behind them.
+	std::vector<Hit> take(std::vector<u8> &px, int w, int h, const u8 *palette) const {
+		std::vector<Hit> out; if (anchors_.empty() || w != 640 || h != 480) return out;
+		struct Found { int picture, x, y, fit; }; std::vector<Found> found;
+		for (int y = 0; y < h; y++) for (int x = 0; x + 4 <= w; x++) {
+			u32 key; memcpy(&key, &px[y * w + x], 4); if (!(filter_[hash(key) >> 3] >> (hash(key) & 7) & 1)) continue;
+			for (auto a = std::lower_bound(anchors_.begin(), anchors_.end(), Anchor{ key, 0, 0, 0 }); a != anchors_.end() && a->key == key; ++a) {
+				int l = x - a->x, t = y - a->y; const Picture &p = pictures_[a->picture]; if (l < 0 || t < 0 || l + p.w > w || t + p.h > h) continue;
+				if (std::any_of(found.begin(), found.end(), [&](const Found &f) { return f.picture == a->picture && f.x == l && f.y == t; })) continue;
+				int fit = compare(p, px, w, l, t); if (fit != INT_MIN) found.push_back({ a->picture, l, t, fit });
+			}
+		}
+		// Similar icons, such as those for loading and saving: the one that fits best.
+		std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b) { return a.fit > b.fit; });
+		std::vector<Found> kept;
+		for (auto &f : found) {
+			const Picture &p = pictures_[f.picture];
+			if (std::any_of(kept.begin(), kept.end(), [&](const Found &o) { const Picture &q = pictures_[o.picture]; return f.x < o.x + q.w && o.x < f.x + p.w && f.y < o.y + q.h && o.y < f.y + p.h; })) continue;
+			kept.push_back(f); if (p.icon == LEAVE) continue;
+			Hit hit{ p.icon, p.state, f.x, f.y, p.w, p.h, {}, {} }; if (!clear(p, px, w, h, hit)) continue;
+			// In a fade the colours are darker than those the icon was painted in.
+			int now[3] = {}, was[3] = {}; for (u8 c : p.px) if (c) for (int k = 0; k < 3; k++) now[k] += palette[3 * c + k], was[k] += colours_[3 * c + k];
+			for (int k = 0; k < 3; k++) hit.tint[k] = was[k] ? std::min(2.0f, (float)now[k] / was[k]) : 1; out.push_back(std::move(hit));
+		}
+		return out;
+	}
+
+private:
+	struct Picture { int icon, state, w, h; std::vector<u8> px; int solid = 0; }; struct Ground { int x, y, w, h; std::vector<u8> px; };
+	struct Anchor { u32 key; int picture, x, y; bool operator<(const Anchor &o) const { return key < o.key; } }; // four pixels in a row
+	std::vector<Picture> pictures_; std::vector<Ground> grounds_; std::vector<Anchor> anchors_; std::vector<u8> filter_; u8 colours_[768] = {};
+	static constexpr int RIM = 2, POINTER_W = 26, POINTER_H = 34;
+	static u32 hash(u32 k) { return k * 2654435761u >> 16; }
+
+	// Looks for each picture by a few places that are rare in all of them, far enough apart that the pointer does not hide them all.
+	void prepare() {
+		std::vector<u32> all; auto each = [&](const Picture &p, auto f) { for (int y = RIM; y < p.h - RIM; y++) for (int x = RIM; x + 4 <= p.w - RIM; x++) { const u8 *q = &p.px[y * p.w + x]; if (q[0] && q[1] && q[2] && q[3]) { u32 k; memcpy(&k, q, 4); f(k, x, y); } } };
+		for (auto &p : pictures_) each(p, [&](u32 k, int, int) { all.push_back(k); });
+		std::sort(all.begin(), all.end()); filter_.assign(65536 / 8, 0);
+		for (int i = 0; i < (int)pictures_.size(); i++) {
+			struct Place { int score; u32 key; int x, y; }; std::vector<Place> places, used;
+			each(pictures_[i], [&](u32 k, int x, int y) { auto r = std::equal_range(all.begin(), all.end(), k); u8 b[4]; memcpy(b, &k, 4); int kinds = 1 + (b[1] != b[0]) + (b[2] != b[1]) + (b[3] != b[2]); places.push_back({ (int)(r.second - r.first) + (kinds < 3 ? 50 : 0), k, x, y }); });
+			std::stable_sort(places.begin(), places.end(), [](const Place &a, const Place &b) { return a.score < b.score; });
+			for (int apart : { 7, 4, 2 }) for (auto &q : places) if (used.size() < 8 && std::none_of(used.begin(), used.end(), [&](const Place &u) { return std::abs(u.x - q.x) < apart && std::abs(u.y - q.y) < apart; })) used.push_back(q);
+			for (auto &q : used) { anchors_.push_back({ q.key, i, q.x, q.y }); filter_[hash(q.key) >> 3] |= 1 << (hash(q.key) & 7); }
+		}
+		std::stable_sort(anchors_.begin(), anchors_.end());
+	}
+
+	// How well it fits: the pixels that are the same less those that differ; or INT_MIN if this is not the picture. What differs may only be something as small as the pointer.
+	static int compare(const Picture &p, const std::vector<u8> &px, int w, int l, int t) {
+		int wrong = 0, inside = 0, right = 0, rim = 0, edge = 0, x0 = 999, y0 = 999, x1 = -1, y1 = -1;
+		for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) {
+			u8 c = p.px[y * p.w + x]; if (!c) continue; bool same = px[(t + y) * w + l + x] == c, in = x >= RIM && y >= RIM && x < p.w - RIM && y < p.h - RIM; (in ? inside : edge)++; (in ? right : rim) += same;
+			if (same) continue;
+			if (++wrong * 2 > p.solid) return INT_MIN;
+			x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+		}
+		// The rim too: one of the pointers looks like an icon without it.
+		return wrong && (x1 - x0 >= POINTER_W || y1 - y0 >= POINTER_H || right * 5 < inside * 2 || rim * 4 < edge) ? INT_MIN : p.solid - 2 * wrong;
+	}
+
+	// Puts the background back. Which one it is can be seen around the icon and through it.
+	bool clear(const Picture &p, std::vector<u8> &px, int w, int h, Hit &hit) const {
+		const int M = 4; const Ground *best = nullptr; int most = -1, all = 0;
+		for (auto &g : grounds_) {
+			if (hit.x < g.x || hit.y < g.y || hit.x + p.w > g.x + g.w || hit.y + p.h > g.y + g.h) continue;
+			int same = 0, n = 0;
+			for (int y = std::max(hit.y - M, 0); y < std::min(hit.y + p.h + M, h); y++) for (int x = std::max(hit.x - M, 0); x < std::min(hit.x + p.w + M, w); x++) {
+				int i = x - hit.x, j = y - hit.y; if (i >= 0 && j >= 0 && i < p.w && j < p.h && p.px[j * p.w + i]) continue; n++;
+				if (x >= g.x && y >= g.y && x < g.x + g.w && y < g.y + g.h) same += px[y * w + x] == g.px[(y - g.y) * g.w + x - g.x];
+			}
+			if (same >= most) most = same, best = &g, all = n;
+		}
+		if (!best || most * 3 < all) return false; // an unknown menu: the icon stays as it is
+		auto behind = [&](int x, int y) { return best->px[(hit.y + y - best->y) * best->w + hit.x + x - best->x]; };
+		std::vector<u8> front(p.w * p.h);
+		for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) { u8 c = p.px[y * p.w + x]; front[y * p.w + x] = px[(hit.y + y) * w + hit.x + x] != (c ? c : behind(x, y)); }
+		hit.front = front; // a pixel of the pointer may happen to have the colour of what is behind it
+		for (int y = 1; y < p.h - 1; y++) for (int x = 1; x < p.w - 1; x++) { const u8 *f = &front[y * p.w + x]; if (!*f && f[-1] + f[1] + f[-p.w] + f[p.w] >= 3) hit.front[y * p.w + x] = 1; }
+		for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) if (!hit.front[y * p.w + x]) px[(hit.y + y) * w + hit.x + x] = behind(x, y);
+		return true;
+	}
+};

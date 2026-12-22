@@ -1,6 +1,6 @@
 extends SceneTree
 ## Tests what the port adds. Changes settings, so give it a home folder of its own:
-##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [and one in a battle]
+##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [one in a battle] [one in the main menu] [and one in a shop]
 
 var scene: Node
 var out := ""
@@ -234,6 +234,34 @@ func _run() -> void:
 		await shot("9_original")
 		data.save_setting("wide_battles", true)
 		root.size = Vector2i(1280, 960)
+	if args.size() > 5:
+		check("loads the main menu", game.load_state(FileAccess.get_file_as_bytes(args[4])) == "")
+		await wait(0.5)
+		check("the original's icons", scene._icons == null and game.picture_icons().is_empty())
+		await shot("10_icons_off")
+		data.save_setting("new_graphics", true)
+		scene._close_menu()
+		await wait(0.5)
+		check("new icons in the main menu", scene._icons != null and scene._icons._places.size() == 14, scene._icons._places.size())
+		await shot("10_icons_menu")
+		scene.move_pointer(Vector2(25, 200) - scene._pointer)
+		await wait(0.3)
+		check("one of them under the pointer", scene._icons._places.size() == 14 and scene._icons._covered, scene._icons._places.size())
+		await shot("10_icons_pointer")
+		if RenderingServer.get_rendering_device():
+			data.save_setting("look", 3)
+			scene._close_menu()
+			await wait(1)
+			await shot("10_icons_repainted")
+			data.save_setting("look", 0)
+		check("loads a shop", game.load_state(FileAccess.get_file_as_bytes(args[5])) == "")
+		await wait(0.5)
+		check("new icons in the shop", scene._icons._places.size() == 17, scene._icons._places.size())
+		await shot("10_icons_shop")
+		data.save_setting("new_graphics", false)
+		scene._close_menu()
+		await wait(0.3)
+		check("and back", scene._icons == null and game.picture_icons().is_empty())
 	scene.queue_free()
 	await wait(0.5)
 	var start: Node = load("res://src/main.tscn").instantiate()

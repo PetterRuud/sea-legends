@@ -4,6 +4,7 @@
 #pragma once
 #include "files.h"
 #include "fixes.h"
+#include "icons.h"
 #include "le.h"
 #include "sound.h"
 #include "wide.h"
@@ -84,16 +85,23 @@ public:
 		memcpy(ptr(SCRATCH, text.size() + 1), text.c_str(), text.size() + 1); saved_.push_back(save()); enter({ CODE_SEL, SHIFT + address }); intf = true; wr<u32>(r[ESP], IDLE + 16); r[EAX] = SCRATCH; r[EDX] = value;
 	}
 
+	Icons icons; std::vector<Icons::Hit> taken; // what was taken out of the last picture
 	// The picture as RGBA. Returns false while the screen is in text mode.
 	bool picture(std::vector<u8> &rgba, int &w, int &h) {
-		if (mode_ == 3) return false; std::vector<u8> px;
+		std::vector<u8> px; if (!indices(px, w, h)) return false; taken = icons.take(px, w, h, pal_);
+		rgba.resize((size_t)w * h * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
+		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4); return true;
+	}
+	// The same as colour numbers. The colours: red, green and blue of each, 0 to 63.
+	const u8 *palette() const { return pal_; }
+	bool indices(std::vector<u8> &px, int &w, int &h) {
+		if (mode_ == 3) return false;
 		if (mode_ == 0x13 && !planar_ && wide_.picture(vram_.data(), px, w)) h = 200;
 		else if (planar_) {
 			w = rd<u16>(SHIFT + 0xf36a6); h = rd<u16>(SHIFT + 0xf36a8); u32 start = crtc_[12] << 8 | crtc_[13]; if (w < 1 || h < 1 || w > 640 || h > 480) return false; px.resize(w * h);
 			for (int i = 0; i < w * h; i++) px[i] = planes_[i & 3][(start + i / 4) & 0xffff];
 		} else { w = mode_ == 0x13 ? 320 : 640; h = mode_ == 0x13 ? 200 : mode_ == 0x100 ? 400 : 480; if (mode_ == 0x103) w = 800, h = 600; px.assign(vram_.begin(), vram_.begin() + w * h); }
-		rgba.resize((size_t)w * h * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
-		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4); return true;
+		return true;
 	}
 
 private:

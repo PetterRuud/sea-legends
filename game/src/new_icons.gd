@@ -1,0 +1,146 @@
+class_name NewIcons
+extends Control
+## The redrawn menu icons. The library takes the original's icons out of the picture (native/icons.h) and says where they were; the new
+## ones are drawn there. Lies over the picture, with the same coordinates.
+
+const ARCHIVE := "GBKG.RES"
+const SHEET := "res://data/icons.png"  # made by art/frame.py
+const CELL := 144
+const COLUMNS := 12
+const NAMES: Array[String] = [
+	"ani", "bag", "balls", "cacao", "cannon", "cloth", "coffee", "coldst", "cotton", "cuiras", "detail", "diary", "diofmon",
+	"diofsun", "duflg", "dyes", "engflg", "exit", "exitn", "food", "frflg", "heroflg", "hull", "info", "jewel", "knife",
+	"leather", "letter", "linen", "load", "mahog", "map", "mfood", "mmenu", "money", "new", "optbut", "orug", "pirflg", "pistol",
+	"powder", "rum", "sails", "save", "ship", "shipslg", "shop", "slbook", "sound", "spflg", "sugar", "sword", "tobacco",
+	"trade", "verf", "wait", "wine",
+]
+## Buttons with the same picture as an icon. They have a third state: not possible now.
+const BUTTONS := {"exitbut": "exit", "shopbut": "shop", "verfbut": "verf", "mmbut": "mmenu"}
+## These show people and stay as they are. The library has to know them, because some hold a sword or stand at a cannon.
+const PEOPLE: Array[String] = [
+	"crew", "captain", "prison", "person", "fighter", "sailor", "gunner", "hero", "boatsw", "team", "herobut", "seabut", "crewbut", "boatbut",
+]
+const LEAVE := 0xffff
+## What the menus are painted on. The panels are on the left or on the right half.
+const PANELS: Array[String] = ["crew.spr", "sea.spr", "fleet.spr", "shopbkg.spr", "boatsw.spr", "orugbkg.spr", "verfbkg.spr", "stdbkg.spr"]
+const PANEL_AT: Array[Vector2i] = [Vector2i(8, 97), Vector2i(328, 97)]
+const BARS := {"infobkg.spr": Vector2i(5, 45), "infobkg1.spr": Vector2i(428, 45)}
+
+static var _textures: Array[ImageTexture] = []
+
+var _places: Array[Dictionary] = []
+var _front: ImageTexture  # white where the pointer or something else covers an icon
+var _covered := false
+
+
+## What the library needs to find the icons, from the player's own files; the format is in native/icons.h. Empty if something is missing.
+static func description() -> PackedByteArray:
+	var archive := GameData.archive(ARCHIVE)
+	if archive == null:
+		return PackedByteArray()
+	var files := {}
+	for entry in archive.entries:
+		files[entry.name.to_lower()] = entry
+	var pictures := PackedByteArray()
+	var count := 0
+	for i in NAMES.size():
+		for state in 2:
+			if not _add(pictures, archive, files, "%s%d.ico" % [NAMES[i], state], [i, state]):
+				return PackedByteArray()
+			count += 1
+	for button: String in BUTTONS:
+		for state in 3:
+			if _add(pictures, archive, files, "%s%d.spr" % [button, state], [NAMES.find(BUTTONS[button]), state]):
+				count += 1
+	for person in PEOPLE:
+		for state in 3:
+			for kind in ["ico", "spr"]:
+				if _add(pictures, archive, files, "%s%d.%s" % [person, state, kind], [LEAVE, 0]):
+					count += 1
+	var grounds := PackedByteArray()
+	var ground_count := 0
+	for panel in PANELS:
+		for at in PANEL_AT:
+			ground_count += int(_add(grounds, archive, files, panel, [at.x, at.y]))
+	for bar: String in BARS:
+		ground_count += int(_add(grounds, archive, files, bar, [BARS[bar].x, BARS[bar].y]))
+	if not files.has("globmenu.bkg") or not files.has("globmenu.pal"):
+		return PackedByteArray()
+	var whole := archive.read(files["globmenu.bkg"])
+	_numbers(grounds, [0, 0, whole.decode_u16(0), whole.decode_u16(2)])
+	grounds.append_array(whole.slice(4, 4 + whole.decode_u16(0) * whole.decode_u16(2)))
+	var out := archive.read(files["globmenu.pal"]).slice(0, 768)
+	_numbers(out, [count])
+	out.append_array(pictures)
+	_numbers(out, [ground_count + 1])
+	out.append_array(grounds)
+	return out
+
+
+static func _add(to: PackedByteArray, archive: ResArchive, files: Dictionary, file_name: String, first: Array) -> bool:
+	var sprite: SpriteImage = SpriteImage.decode(archive.read(files[file_name])) if files.has(file_name) else null
+	if sprite == null:
+		return false
+	_numbers(to, first + [sprite.width, sprite.height])
+	to.append_array(sprite.pixels)
+	return true
+
+
+static func _numbers(to: PackedByteArray, numbers: Array) -> void:
+	for n: int in numbers:
+		to.append(n & 255)
+		to.append(n >> 8)
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var made := ShaderMaterial.new()
+	made.shader = load("res://shaders/new_icons.gdshader")
+	material = made
+	if _textures.is_empty():
+		var all: Image = (load(SHEET) as Texture2D).get_image()
+		for i in NAMES.size() * 2:
+			var one := all.get_region(Rect2i(i % COLUMNS * CELL, i / COLUMNS * CELL, CELL, CELL))
+			one.generate_mipmaps()
+			_textures.append(ImageTexture.create_from_image(one))
+
+
+## Takes what picture_icons() of the library returns.
+func show_icons(data: PackedByteArray) -> void:
+	_places.clear()
+	var front: Image
+	var at := 0
+	while at + 18 <= data.size():
+		var n: Array[int] = []
+		for i in 9:
+			n.append(data.decode_u16(at + 2 * i))
+		var part := Rect2i(n[2], n[3], n[4], n[5])
+		var mask := data.slice(at + 18, at + 18 + part.get_area())
+		at += 18 + part.get_area()
+		_places.append({"icon": n[0], "state": n[1], "part": part, "tint": Color(n[6] / 256.0, n[7] / 256.0, n[8] / 256.0)})
+		if mask.has(255):
+			if front == null:
+				front = Image.create_empty(640, 480, false, Image.FORMAT_L8)
+			front.blit_rect(Image.create_from_data(part.size.x, part.size.y, false, Image.FORMAT_L8, mask), Rect2i(Vector2i.ZERO, part.size), part.position)
+	if front or _covered or _front == null:
+		_covered = front != null
+		if front == null:
+			front = Image.create_empty(640, 480, false, Image.FORMAT_L8)
+		if _front:
+			_front.update(front)
+		else:
+			_front = ImageTexture.create_from_image(front)
+			(material as ShaderMaterial).set_shader_parameter("front", _front)
+	queue_redraw()
+
+
+func _draw() -> void:
+	for place in _places:
+		# The buttons that are a pixel wider than the icons have it on the right.
+		var part := Rect2(place.part.position, Vector2(25, 25))
+		var colour: Color = place.tint
+		if place.state == 2:
+			colour.a = 0.4
+		draw_texture_rect(_textures[place.icon * 2 + int(place.state == 1)], part, false, colour)

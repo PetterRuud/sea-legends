@@ -71,6 +71,14 @@ const Method METHODS[] = {
 		std::vector<int> c{ 0, 0, g.w, g.h }; if (g.w == g.old_w && g.h == g.old_h && g.before.size() == g.px.size()) c = Player::changes(g.before, g.px, g.w, g.h);
 		float *d = (float *)give_array<VECTORS>(r, (s64)c.size() / 2); for (size_t i = 0; i < c.size(); i++) d[i] = (float)c[i];
 	} },
+	// The menu icons to take out of the picture, as in icons.h; nothing to leave them. Returns whether the data was right.
+	{ "set_icons", { BYTES }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.p->set_icons(as_bytes(a[0]))); } },
+	// The icons taken out of the newest picture. For each 9 numbers of 16 bits: icon, state, x, y, width, height and red, green and blue in 1/256;
+	// then a byte for each pixel, 255 where something is in front of the icon.
+	{ "picture_icons", {}, BYTES, [](Game &g, Args, Ret r) {
+		std::vector<u8> d; for (auto &i : g.p->taken) { auto num = [&](int v) { d.push_back((u8)v); d.push_back((u8)(v >> 8)); }; for (int v : { i.icon, i.state, i.x, i.y, i.w, i.h }) num(v); for (float t : i.tint) num((int)(t * 256)); for (u8 f : i.front) d.push_back(f ? 255 : 0); }
+		void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size());
+	} },
 	// Stereo sound made since the last call, at 49716 samples a second.
 	{ "take_sound", {}, VECTORS, [](Game &g, Args, Ret r) { g.p->sound(g.pcm); s64 n = (s64)g.pcm.size() / 2; float *d = (float *)give_array<VECTORS>(r, n); for (s64 i = 0; i < 2 * n; i++) d[i] = g.pcm[i] / 32768.0f; } },
 	{ "take_log", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.p->log()); } }, { "get_error", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.p->error()); } },

@@ -41,6 +41,7 @@ var _repaint: Repaint  # while that look is chosen and possible
 var _stale := true  # what it has does not fit the picture
 var _calm_since := 0  # when a large part of the picture last changed
 var _pixels: PackedByteArray
+var _icons: NewIcons  # while "New graphics" is on
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -113,6 +114,8 @@ func _process(delta: float) -> void:
 	var pixels: PackedByteArray = _game.take_picture()
 	if pixels:
 		show_picture(pixels, _game.picture_width(), _game.picture_height(), _game.picture_changes() if _repaint else PackedVector2Array())
+		if _icons:
+			_icons.show_icons(_game.picture_icons())
 	elif _repaint and _stale:
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -190,6 +193,7 @@ func _close_menu() -> void:
 	_game.set_recruits(GameData.setting("recruits", true))
 	_set_battle_width()
 	_look = GameData.setting("look", SettingsPanel.Look.SHARP)
+	_prepare_icons()
 	_prepare_repaint()
 	_choose_shader()
 	sides.visible = GameData.setting("sides", false)
@@ -248,6 +252,23 @@ func _choose_shader() -> void:
 	var repainted := _repaint != null and not _stale
 	picture.material = null if repainted else _materials.get(name)
 	picture.texture = _repaint.texture if repainted else _texture
+
+
+## With "New graphics", the redrawn icons take the place of the original's.
+func _prepare_icons() -> void:
+	var on: bool = GameData.setting("new_graphics", false)
+	if on == (_icons != null):
+		return
+	if not on:
+		_game.set_icons(PackedByteArray())
+		_icons.queue_free()
+		_icons = null
+		return
+	var description := NewIcons.description()
+	if description.is_empty() or not _game.set_icons(description):
+		return _tell("The new graphics could not be prepared.")
+	_icons = NewIcons.new()
+	picture.add_child(_icons)
 
 
 func _prepare_repaint() -> void:

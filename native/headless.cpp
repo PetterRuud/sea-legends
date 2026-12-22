@@ -1,7 +1,7 @@
 // Runs the game without a window, following a steps file. For tests and reference pictures.
 // usage: headless <game folder> <cd image or folder> <user folder> <out folder> <steps file, or - for standard input> [speed in million instructions/s] [language 0-2]
-// Steps: wait <ms>, shot <name>, move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, sound on|off, set <script variable> <number>, script <line | line ...>, save <name>, load <name>, trace on|off,
-// recruits on|off, width <pixels of a battle picture>, peek <hex address> <count> and poke <hex address> <number> (16-bit numbers at documented addresses), where (code addresses on the stack). The sound goes to <out>/sound.raw.
+// Steps: wait <ms>, shot <name>, raw <name> (colours, width, height and colour numbers), move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, sound on|off, set <script variable> <number>, script <line | line ...>, save <name>, load <name>, trace on|off,
+// recruits on|off, width <pixels of a battle picture>, icons <file as for icons.h>, taken (which icons are seen; * partly covered), peek <hex address> <count> and poke <hex address> <number> (16-bit numbers at documented addresses), where (code addresses on the stack). The sound goes to <out>/sound.raw.
 #include "machine.h"
 #include <chrono>
 #include <fstream>
@@ -23,6 +23,9 @@ int main(int n, char **a) {
 			if (c == "wait") { s >> x; run(x); } else if (c == "shot") { s >> name; shot(name); } else if (c == "move") { s >> x >> y; m.mouse(x, y, 0); run(60); }
 			else if (c == "click" || c == "rclick") { s >> x >> y; click(x, y, c == "click" ? 1 : 2); } else if (c == "key") { s >> name; x = std::stoi(name, nullptr, 0); m.key((u8)x); run(60); m.key((u8)(x | 0x80)); run(60); }
 			else if (c == "down" || c == "up") { s >> name; m.key((u8)(std::stoi(name, nullptr, 0) | (c == "up" ? 0x80 : 0))); run(20); }
+			else if (c == "raw") { s >> name; std::vector<u8> p; int w, h; if (m.indices(p, w, h)) { std::ofstream f(out / (name + ".raw"), std::ios::binary); f.write((char *)m.palette(), 768); f.write((char *)&w, 4); f.write((char *)&h, 4); f.write((char *)p.data(), w * h); } }
+			else if (c == "icons") { s >> name; std::ifstream in(out / name, std::ios::binary); if (!m.icons.set(std::vector<u8>(std::istreambuf_iterator<char>(in), {}))) printf("bad icons\n"); }
+			else if (c == "taken") { std::vector<u8> p, q; int w, h; auto t = std::chrono::steady_clock::now(); m.indices(q, w, h); auto hits = m.icons.take(q, w, h, m.palette()); double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t).count(); printf("%d icons in %.0f us:", (int)hits.size(), us); for (auto &i : hits) printf(" %d.%d@%d,%d%s", i.icon, i.state, i.x, i.y, std::count(i.front.begin(), i.front.end(), 1) ? "*" : ""); printf("\n"); }
 			else if (c == "save") { s >> name; auto d = m.snapshot(); fwrite(d.data(), 1, d.size(), FilePtr(open_file(out / name, "wb")).get()); }
 			else if (c == "load") { s >> name; std::ifstream in(out / name, std::ios::binary); m.resume(std::vector<u8>(std::istreambuf_iterator<char>(in), {})); }
 			else if (c == "set") { s >> name >> x; m.call(0x52960, name, (u32)x); run(5); }

@@ -56,6 +56,17 @@ When the program is not the known version, nothing is changed and battles stay 4
 - It needs Godot's "Mobile" renderer. Where that does not work, Godot falls back to OpenGL and the choice is disabled.
 - Tested on macOS only so far.
 
+## New graphics
+
+So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them). The game itself is not changed:
+
+- `native/icons.h` looks for the original's icons in the finished picture, as colour numbers, where they are always exactly the same. It
+  puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.
+- `game/src/new_icons.gd` draws the new ones there. Whatever covers an icon, such as the pointer, stays in front.
+- The buttons for exit, shop, shipyard and main menu have the same pictures and are replaced too. The ten icons with people stay.
+- An icon that something large covers, or in front of an unknown background, stays as it is.
+- The search takes about 1 ms for each picture of 640x480 and none for other sizes.
+
 ## Building
 
 - `native/build.sh` makes the library for Godot on the current system. Windows needs MinGW.
