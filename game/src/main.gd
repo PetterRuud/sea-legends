@@ -25,15 +25,27 @@ func _ready() -> void:
 		_play())
 	$Setup/Settings.pressed.connect(_show_settings)
 	SettingsPanel.apply()
+	SettingsPanel.fit_window()
 	$Setup/ShowLicences.pressed.connect(licences.popup_centered)
-	($Licences/Text as TextEdit).text = "Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s" % [
-		Engine.get_license_text(), FileAccess.get_file_as_string("res://data/ymfm_license.txt")]
+	($Licences/Text as TextEdit).text = "Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s\n\nPicture filters\n\n%s\n%s" % [
+		Engine.get_license_text(), FileAccess.get_file_as_string("res://data/ymfm_license.txt"),
+		_notice("res://shaders/painted.gdshader"), _notice("res://shaders/outlines.gdshader")]
 	for text in ["English", "Deutsch", "Français"]:  # the numbers the original uses
 		language.add_item(text)
 	language.select(GameData.setting("language", 0))
 	language.item_selected.connect(func(index: int) -> void: GameData.save_setting("language", index))
 	if GameData.folder:
 		_ready_to_play()
+
+
+## The comment at the top of a shader, which holds its licence.
+static func _notice(path: String) -> String:
+	var text := ""
+	for line in (load(path) as Shader).code.split("\n").slice(1):
+		if not line.begins_with("//"):
+			break
+		text += line.trim_prefix("//").strip_edges() + "\n"
+	return text
 
 
 ## Shows the play button, or the picture browser.

@@ -4,6 +4,8 @@ extends PanelContainer
 
 signal closed
 
+enum Look { SHARP, SMOOTH, ENHANCED }
+
 ## Keys that can be moved. The original's own key stays the name of the action.
 const ACTIONS := {
 	KEY_LEFT: "Turn left / step left", KEY_RIGHT: "Turn right / step right", KEY_UP: "More sail / cut up", KEY_DOWN: "Less sail / cut down",
@@ -13,8 +15,16 @@ const ACTIONS := {
 	KEY_F12: "Port menu",
 }
 
+## Directions while fencing. The original wants the keypad for the diagonals. Action, then the key next to the others on every keyboard.
+const FENCING := {
+	KEY_KP_7: ["Up and left", KEY_Q], KEY_KP_8: ["Up", KEY_W], KEY_KP_9: ["Up and right", KEY_E],
+	KEY_KP_4: ["Left", KEY_A], KEY_KP_6: ["Right", KEY_D],
+	KEY_KP_1: ["Down and left", KEY_Z], KEY_KP_2: ["Down", KEY_X], KEY_KP_3: ["Down and right", KEY_C],
+}
+
 var _keys := {}  # action -> its button
 var _waiting := KEY_NONE  # the action that gets the next key
+var _group := "keys"  # and the setting it is in
 
 
 static func apply() -> void:
@@ -24,12 +34,31 @@ static func apply() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
+## Makes the window as large as fits: a fixed size is too high for small screens and tiny on dense ones.
+static func fit_window() -> void:
+	var window := (Engine.get_main_loop() as SceneTree).root
+	if window.mode != Window.MODE_WINDOWED or window.is_embedded():
+		return
+	var free := DisplayServer.screen_get_usable_rect(window.current_screen)
+	var room := Vector2(free.size) * 0.85
+	window.size = Vector2i(Vector2(4, 3) * floorf(minf(room.x / 4, room.y / 3)))
+	window.position = free.position + (free.size - window.size) / 2
+
+
 ## Which key of the original a pressed key stands for. KEY_NONE: none, because its action was moved elsewhere.
 static func translate(code: Key, bindings: Dictionary) -> Key:
 	var action: Variant = bindings.find_key(code)
 	if action != null:
 		return action
 	return KEY_NONE if bindings.has(code) else code
+
+
+## The direction a key stands for while fencing, as a key of the keypad, or KEY_NONE.
+static func fencing_key(code: Key, bindings: Dictionary) -> Key:
+	for action: Key in FENCING:
+		if bindings.get(action, FENCING[action][1]) == code:
+			return action
+	return KEY_NONE
 
 
 func _ready() -> void:
@@ -43,6 +72,7 @@ func _ready() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
 	var rows := VBoxContainer.new()
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -55,22 +85,28 @@ func _ready() -> void:
 	volume.value_changed.connect(func(v: float) -> void: _change("volume", v))
 	_row(rows, "Volume", volume)
 	_toggle(rows, "Full screen (Alt+Enter)", "fullscreen", false)
-	_toggle(rows, "Smooth picture", "smooth", true)
+	var look := OptionButton.new()
+	for text in ["Sharp", "Smooth", "Enhanced"]:  # in the order of Look
+		look.add_item(text)
+	look.select(GameData.setting("look", Look.SHARP))
+	look.item_selected.connect(func(index: int) -> void: _change("look", index))
+	_row(rows, "Picture", look)
+	_toggle(rows, "Fill the sides of a wide screen", "sides", false)
 	_toggle(rows, "Skip the introduction", "skip_intro", false)
+	_toggle(rows, "Large fleets find new crew (off: as in the original)", "recruits", true)
 	_toggle(rows, "Save anywhere (off: only in a church, as in the original)", "save_anywhere", false)
 
-	var title := Label.new()
-	title.text = "Keys"
-	rows.add_child(title)
+	_heading(rows, "Keys")
 	for action: Key in ACTIONS:
-		var button := Button.new()
-		button.pressed.connect(_wait_for_key.bind(action))
-		_keys[action] = button
-		_row(rows, ACTIONS[action], button)
+		_key_row(rows, ACTIONS[action], "keys", action)
+	_heading(rows, "Keys while fencing (the arrows and the keypad always work too)")
+	for action: Key in FENCING:
+		_key_row(rows, FENCING[action][0], "fencing_keys", action)
 	var reset := Button.new()
 	reset.text = "Original keys"
 	reset.pressed.connect(func() -> void:
 		GameData.save_setting("keys", {})
+		GameData.save_setting("fencing_keys", {})
 		_show_keys())
 	rows.add_child(reset)
 	_show_keys()
@@ -87,6 +123,7 @@ func _row(parent: Control, text: String, control: Control) -> void:
 	var label := Label.new()
 	label.text = text
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	control.custom_minimum_size.x = 150
 	row.add_child(label)
 	row.add_child(control)
@@ -105,15 +142,34 @@ func _change(key: String, value: Variant) -> void:
 	apply()
 
 
+func _heading(parent: Control, text: String) -> void:
+	var title := Label.new()
+	title.text = text
+	parent.add_child(title)
+
+
+func _key_row(parent: Control, text: String, group: String, action: Key) -> void:
+	var button := Button.new()
+	button.pressed.connect(_wait_for_key.bind(action, group))
+	_keys[action] = button
+	_row(parent, text, button)
+
+
+## The key of an action when the player has not moved it.
+static func _default(action: Key) -> Key:
+	return FENCING[action][1] if FENCING.has(action) else action
+
+
 func _show_keys() -> void:
-	var bindings: Dictionary = GameData.setting("keys", {})
 	for action: Key in _keys:
-		_keys[action].text = OS.get_keycode_string(bindings.get(action, action))
+		var bindings: Dictionary = GameData.setting("fencing_keys" if FENCING.has(action) else "keys", {})
+		_keys[action].text = OS.get_keycode_string(bindings.get(action, _default(action)))
 
 
-func _wait_for_key(action: Key) -> void:
+func _wait_for_key(action: Key, group := "keys") -> void:
 	_show_keys()
 	_waiting = action
+	_group = group
 	_keys[action].text = "Press a key..."
 
 
@@ -123,16 +179,16 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	var code: Key = event.physical_keycode
 	if code != KEY_ESCAPE:
-		var bindings: Dictionary = GameData.setting("keys", {}).duplicate()
+		var bindings: Dictionary = GameData.setting(_group, {}).duplicate()
 		# If another action has this key, the two change places.
-		var had: Key = bindings.get(_waiting, _waiting)
-		var other := translate(code, bindings)
-		if ACTIONS.has(other) and other != _waiting:
+		var had: Key = bindings.get(_waiting, _default(_waiting))
+		var other := fencing_key(code, bindings) if _group == "fencing_keys" else translate(code, bindings)
+		if _keys.has(other) and other != _waiting:
 			bindings[other] = had
 		bindings[_waiting] = code
 		for action: Key in bindings.keys():
-			if bindings[action] == action:
+			if bindings[action] == _default(action):
 				bindings.erase(action)
-		GameData.save_setting("keys", bindings)
+		GameData.save_setting(_group, bindings)
 	_waiting = KEY_NONE
 	_show_keys()

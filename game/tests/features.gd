@@ -1,6 +1,6 @@
 extends SceneTree
 ## Tests what the port adds. Changes settings, so give it a home folder of its own:
-##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures>
+##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing]
 
 var scene: Node
 var out := ""
@@ -58,12 +58,15 @@ func _run() -> void:
 	data.save_setting("skip_intro", true)
 	data.save_setting("save_anywhere", false)
 	data.save_setting("keys", {})
+	data.save_setting("fencing_keys", {})
 
 	var settings: GDScript = load("res://src/settings.gd")
 	var bindings := {KEY_ALT: KEY_F, KEY_F: KEY_ALT}
 	check("moved key", settings.translate(KEY_F, bindings) == KEY_ALT)
 	check("old key is free", settings.translate(KEY_ALT, {KEY_ALT: KEY_F}) == KEY_NONE)
 	check("other keys stay", settings.translate(KEY_A, bindings) == KEY_A)
+	check("Q is a diagonal while fencing", settings.fencing_key(KEY_Q, {}) == KEY_KP_7)
+	check("a moved diagonal", settings.fencing_key(KEY_U, {KEY_KP_7: KEY_U}) == KEY_KP_7 and settings.fencing_key(KEY_Q, {KEY_KP_7: KEY_U}) == KEY_NONE)
 
 	scene = load("res://src/game.tscn").instantiate()
 	root.add_child(scene)
@@ -148,11 +151,39 @@ func _run() -> void:
 	scene.menu._panel._wait_for_key(KEY_ALT)
 	await press(KEY_C)
 	check("keys change places", data.setting("keys", {}) == {KEY_ALT: KEY_C, KEY_C: KEY_F}, data.setting("keys", {}))
+	scene.menu._panel._wait_for_key(KEY_KP_7, "fencing_keys")
+	await press(KEY_E)
+	check("fencing keys change places", data.setting("fencing_keys", {}) == {KEY_KP_7: KEY_E, KEY_KP_9: KEY_Q}, data.setting("fencing_keys", {}))
+	data.save_setting("fencing_keys", {})
 	scene.menu._panel.closed.emit()
 	await press(KEY_F12)
 	check("F12 closes it", not scene.menu.visible)
+	for look in 3:
+		data.save_setting("look", look)
+		scene._close_menu()
+		await wait(0.3)
+		await shot("look_%d" % look)
+	data.save_setting("look", 0)
+	scene._close_menu()
 	await press(KEY_F12)
 	check("F12 opens it", scene.menu.visible)
+	if args.size() > 2:
+		await press(KEY_F12)
+		check("loads the duel", game.load_state(FileAccess.get_file_as_bytes(args[2])) == "")
+		await wait(0.1)
+		check("fencing", game.get_mode() == 2, game.get_mode())
+		var e := InputEventKey.new()
+		e.physical_keycode = KEY_Q
+		e.pressed = true
+		Input.parse_input_event(e)
+		await wait(0.45)
+		check("Q holds the keypad's 7", scene._held.has(KEY_KP_7), scene._held)
+		await shot("8_fencing")
+		e = e.duplicate()
+		e.pressed = false
+		Input.parse_input_event(e)
+		await wait(0.1)
+		check("and lets go of it", scene._held.is_empty(), scene._held)
 	scene.queue_free()
 	await wait(0.5)
 	var start: Node = load("res://src/main.tscn").instantiate()

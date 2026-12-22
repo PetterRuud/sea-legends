@@ -49,6 +49,15 @@
 - A town is captured when all its forts are destroyed (0x50760). No separate land battle mode was found.
 - Dark water near shores is the seabed drawn with colour 0, not a fault in the port.
 
+## Crew
+
+- Every town has three groups of men (gunners, sailors, fighters; `crewvar`), which grow daily to at most 225-375 each (0x3b490). This goes on through the whole game.
+- On arrival (0x3b5b0) the boatswain offers min(men in the town, leadership - men on all the hero's ships). If that is 0 or less, nobody is offered and the menu line is gone.
+- Leadership is not spent by taking men. So this is a limit on the whole fleet, and nothing tells the player about it. The port's change (`native/fixes.h`) leaves out the men on the ships: each visit offers up to the leadership, and space, pay and food limit the fleet.
+- Leadership is 1 to 2500. Per day at sea (0x397c0) it rises by 1 to 6 with food for two days or more; it falls by about 4 % with less, and by up to 6 % while pay is overdue. Paying gives some back; battles change it too.
+- Seen in the code but not changed: 0x397c0 sets `money_displayed` to 1 when the pay is settled, so from then on overdue pay counts from the first of the month, not from when the boatswain asks. And he does not mention a debt below 10 coins, though it counts.
+- Fencing: two arrow keys together do not reliably give a diagonal; the move depends on which key came first.
+
 ## Compared with DOSBox-X
 `tools/dosbox_capture.sh` records the original without anyone at the keyboard; `tools/compare_picture.py` finds a screenshot
 of the port in the recording.

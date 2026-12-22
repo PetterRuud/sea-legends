@@ -9,7 +9,7 @@ No files of the original game are in this repository.
 
 Build it as described in `docs/runtime.md`, start it, and pick the folder that holds your copy.
 
-The port adds these. The game itself plays as in the original unless you change the settings.
+The port adds these. The game itself plays as in the original, except for the changes below.
 
 | Key | Controller | |
 |---|---|---|
@@ -18,8 +18,13 @@ The port adds these. The game itself plays as in the original unless you change 
 | Ctrl+S, Ctrl+L | | quick save and load, anywhere. Off until you turn on "Save anywhere": the original only saves in a church |
 | Alt+Enter | | full screen |
 
-The settings also have the volume, a sharp or smooth picture, skipping the introduction, and other keys. Moving a letter key also
+The settings also have the volume, the picture (sharp, smooth or enhanced), a fill for the sides of a wide screen, skipping the
+introduction, and other keys. The picture always keeps its shape, 4:3, and is as large as the screen allows. Moving a letter key also
 affects typing the name of a saved game.
+
+Changes to the game. Each can be turned off in the settings:
+
+- **Large fleets find new crew.** In the original no town offers anyone once the men on all your ships outnumber your leadership.
 
 Controller:
 
@@ -60,6 +65,7 @@ Keys of the game, from the original's own README. They can be moved in the setti
 | Fencing | left, right | step |
 | | up, down | cuts |
 | | diagonals on the keypad | thrusts and defence |
+| | Q W E, A D, Z X C | added by the port: the same eight directions without a keypad |
 
 ## Documentation
 

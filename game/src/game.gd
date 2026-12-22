@@ -24,6 +24,7 @@ const EXTENDED := {  # these send E0 first
 }
 
 @onready var picture: TextureRect = $Picture
+@onready var sides: TextureRect = $Sides
 @onready var speaker: AudioStreamPlayer = $Speaker
 @onready var message: Label = $Message
 @onready var notice: Label = $Notice
@@ -32,10 +33,15 @@ const EXTENDED := {  # these send E0 first
 
 var _game: Object
 var _texture: ImageTexture
+var _sides: ImageTexture
+var _look := 0
+var _materials := {}
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
 var _bindings := {}
+var _fencing_bindings := {}
+var _sent := {}  # pressed key -> the key of the original it stood for
 var _fast := false
 var _pad_fast := false
 var _focused := true
@@ -45,6 +51,8 @@ static var load_at_start := false
 
 
 func _ready() -> void:
+	# The window may be wider than the picture; the picture itself always stays 4:3.
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	if not ClassDB.class_exists("OriginalGame"):
 		return _fail("The game library for this system is missing. Build it with native/build.sh.")
 	_game = ClassDB.instantiate("OriginalGame")
@@ -52,6 +60,7 @@ func _ready() -> void:
 	_game.set_clock(now.year, now.month, now.day, now.hour * 3600.0 + now.minute * 60.0 + now.second)
 	_game.set_speed(GameData.setting("speed", 60.0))
 	_game.set_skip_intro(GameData.setting("skip_intro", false))
+	_game.set_recruits(GameData.setting("recruits", true))
 	var error: String = _game.start(GameData.folder, GameData.cd, ProjectSettings.globalize_path("user://game"), true, GameData.setting("language", 0))
 	if error:
 		return _fail(error)
@@ -166,7 +175,11 @@ func _close_menu() -> void:
 	menu.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	_bindings = GameData.setting("keys", {})
-	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if GameData.setting("smooth", true) else CanvasItem.TEXTURE_FILTER_NEAREST
+	_fencing_bindings = GameData.setting("fencing_keys", {})
+	_game.set_recruits(GameData.setting("recruits", true))
+	_look = GameData.setting("look", SettingsPanel.Look.SHARP)
+	_choose_shader()
+	sides.visible = GameData.setting("sides", false)
 	_update_pause()
 
 
@@ -181,6 +194,29 @@ func show_picture(pixels: PackedByteArray, width: int, height: int) -> void:
 	else:
 		_texture = ImageTexture.create_from_image(image)
 		picture.texture = _texture
+		_choose_shader()
+	if sides.visible:
+		# A few blurred pixels of the picture, stretched over the window behind it.
+		image.resize(16, 12, Image.INTERPOLATE_TRILINEAR)
+		if _sides:
+			_sides.update(image)
+		else:
+			_sides = ImageTexture.create_from_image(image)
+			sides.texture = _sides
+
+
+## Scenes are painted in 640x480; battle and fencing in 320x200. Animations are 320x400, and their text stays clearer as a painting.
+func _choose_shader() -> void:
+	var name := ""
+	if _look == SettingsPanel.Look.SHARP:
+		name = "sharp"
+	elif _look == SettingsPanel.Look.ENHANCED:
+		name = "outlines" if _texture and _texture.get_height() < 400 else "painted"
+	if name and not _materials.has(name):
+		var made := ShaderMaterial.new()
+		made.shader = load("res://shaders/%s.gdshader" % name)
+		_materials[name] = made
+	picture.material = _materials.get(name)
 
 
 func _play(frames: PackedVector2Array) -> void:
@@ -219,12 +255,27 @@ func _input(event: InputEvent) -> void:
 					KEY_L: quick_load()
 					KEY_F: set_fast(not _fast)
 			return
-		var code := SettingsPanel.translate(key.physical_keycode, _bindings)
+		var code := _meaning(key.physical_keycode)
+		if key.pressed:
+			if not key.echo:
+				_sent[key.physical_keycode] = code
+		elif _sent.has(key.physical_keycode):
+			# The mode or the settings may have changed since it was pressed.
+			code = _sent[key.physical_keycode]
+			_sent.erase(key.physical_keycode)
 		if code == KEY_F12:
 			if key.pressed and not key.echo:
 				_open_menu()
 			return
 		send_key(code, key.pressed)
+
+
+func _meaning(code: Key) -> Key:
+	if _game.get_mode() == 2:
+		var way := SettingsPanel.fencing_key(code, _fencing_bindings)
+		if way != KEY_NONE:
+			return way
+	return SettingsPanel.translate(code, _bindings)
 
 
 ## Moves the original's pointer, by a distance in its own pixels.

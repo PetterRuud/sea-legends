@@ -1,7 +1,7 @@
 // Runs the game without a window, following a steps file. For tests and reference pictures.
 // usage: headless <game folder> <cd image or folder> <user folder> <out folder> <steps file, or - for standard input> [speed in million instructions/s] [language 0-2]
 // Steps: wait <ms>, shot <name>, move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, sound on|off, set <script variable> <number>, script <line | line ...>, save <name>, load <name>, trace on|off,
-// where (code addresses on the stack). The sound goes to <out>/sound.raw.
+// recruits on|off, peek <hex address> <count> and poke <hex address> <number> (16-bit numbers at documented addresses), where (code addresses on the stack). The sound goes to <out>/sound.raw.
 #include "machine.h"
 #include <chrono>
 #include <fstream>
@@ -27,6 +27,9 @@ int main(int n, char **a) {
 			else if (c == "load") { s >> name; std::ifstream in(out / name, std::ios::binary); m.resume(std::vector<u8>(std::istreambuf_iterator<char>(in), {})); }
 			else if (c == "set") { s >> name >> x; m.call(0x52960, name, (u32)x); run(5); }
 			else if (c == "script") { std::getline(s, name); std::replace(name.begin(), name.end(), '|', '\n'); m.call(0x54210, name + "\n", 0); run(5); }
+			else if (c == "recruits") { s >> name; m.set_recruits(name == "on"); }
+			else if (c == "peek") { u32 at; int n; s >> std::hex >> at >> std::dec >> n; printf("%x:", at); for (int i = 0; i < n; i++) printf(" %d", (short)m.rd<u16>(at + Machine::SHIFT + 2 * i)); printf("\n"); }
+			else if (c == "poke") { u32 at; int v; s >> std::hex >> at >> std::dec >> v; m.wr<u16>(at + Machine::SHIFT, (u16)v); }
 			else if (c == "trace") { s >> name; m.trace = name == "on"; }
 			else if (c == "where") { printf("eip %x", m.eip - Machine::SHIFT); for (int i = 0; i < 400; i++) { u32 v = 0; try { v = m.rd<u32>(m.r[ESP] + 4 * i) - Machine::SHIFT; } catch (Fault &) { break; } if (v >= 0x10000 && v < 0xb5b4d) printf(" %x", v); } printf("\n"); }
 			else if (c == "sound") { s >> name; m.sound.enabled = name == "on"; } else if (c == "drag") { int x2, y2; s >> x >> y >> x2 >> y2; m.mouse(x, y, 0); run(60); m.mouse(x, y, 1); run(80); m.mouse(x2, y2, 1); run(80); m.mouse(x2, y2, 0); run(60); }

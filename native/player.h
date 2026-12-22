@@ -34,6 +34,7 @@ public:
 	std::atomic<double> game_ms{ 0 }, load{ 0 };
 	std::atomic<bool> fast{ false }; // four times the speed, without sound
 	std::atomic<int> playing{ 0 };   // Machine::Mode
+	void set_recruits(bool on) { std::lock_guard<std::mutex> l(machine_lock_); if (running) machine->set_recruits(on); else machine->recruits = on; }
 	std::vector<u8> snapshot() { std::lock_guard<std::mutex> l(machine_lock_); return running ? machine->snapshot() : std::vector<u8>(); }
 	// Returns an error text, or nothing.
 	std::string resume(std::vector<u8> d) {
