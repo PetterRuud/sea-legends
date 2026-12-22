@@ -2,7 +2,8 @@ class_name Game
 extends Control
 ## The game: shows the picture of the original program, plays its sound and passes on mouse and keyboard.
 
-## The quick save: one snapshot of the whole game. Set `load_at_start` before opening this scene to continue from it.
+## The quick save: one snapshot of the whole game. Set `load_at_start` before opening this scene to continue from it, or `autosave_at_start` to
+## continue from an automatic one.
 const QUICK_SAVE := "user://quick.save"
 const SOUND_RATE := 49716.0  # what the emulated sound card makes
 const REPAINT_AT_ONCE := 45.0  # milliseconds
@@ -54,7 +55,10 @@ var _pad_fast := false
 var _focused := true
 var _notice_until := 0
 
+var _autosave := Autosave.new()
+
 static var load_at_start := false
+static var autosave_at_start := ""
 
 
 func _ready() -> void:
@@ -83,10 +87,15 @@ func _ready() -> void:
 	menu.closed.connect(_close_menu)
 	menu.save_chosen.connect(quick_save)
 	menu.load_chosen.connect(quick_load)
+	menu.autosave_chosen.connect(load_autosave)
+	menu.quit_chosen.connect(_quit)
 	_close_menu()
 	if load_at_start:
 		load_at_start = false
 		quick_load()
+	elif autosave_at_start:
+		load_autosave(autosave_at_start)
+	autosave_at_start = ""
 
 
 func _exit_tree() -> void:
@@ -95,6 +104,7 @@ func _exit_tree() -> void:
 	if _game:
 		_game.stop()
 		_game.free()
+	Autosave.wait()
 
 
 func _fail(text: String) -> void:
@@ -123,6 +133,7 @@ func _process(delta: float) -> void:
 	elif _repaint and _stale:
 		_repaint_rest()
 	_play(_game.take_sound())
+	_autosave.update(_game)
 	if not _game.is_running():
 		var error: String = _game.get_error()
 		if error.is_empty():
@@ -155,7 +166,27 @@ func quick_load() -> void:
 	if file == null:
 		return _tell("There is no quick save yet.")
 	var error: String = _game.load_state(file.get_buffer(file.get_length()))
+	if error.is_empty():
+		_autosave.loaded()
 	_tell(error if error else "Loaded.")
+
+
+func load_autosave(path: String) -> void:
+	var error: String = _game.load_state(Autosave.read(path))
+	if error.is_empty():
+		_autosave.loaded()
+	_tell(error if error else "Loaded.")
+
+
+func _save_on_quit() -> void:
+	if _game and _game.is_running() and _autosave.playing and Autosave.is_on():
+		_autosave.save(_game, "When you quit")
+		Autosave.wait()
+
+
+func _quit() -> void:
+	_save_on_quit()
+	get_tree().quit()
 
 
 func _tell(text: String) -> void:
@@ -431,7 +462,9 @@ func send_key(code: Key, pressed: bool) -> void:
 func _notification(what: int) -> void:
 	if _game == null:
 		return
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_save_on_quit()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		# Their release goes to another window, for example Alt in Alt+Tab.
 		_release_keys()
 		_focused = false

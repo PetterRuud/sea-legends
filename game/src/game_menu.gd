@@ -4,11 +4,42 @@ extends CenterContainer
 signal closed
 signal save_chosen
 signal load_chosen
+signal autosave_chosen(path: String)
+signal quit_chosen
 
 var _panel: Control
 
 
 func open(has_quick_save: bool) -> void:
+	var column := _start_column()
+	var first := _button(column, "Back to the game", closed.emit)
+	if GameData.setting("save_anywhere", false):
+		_button(column, "Quick save (Ctrl+S)", func() -> void:
+			save_chosen.emit()
+			closed.emit())
+		_button(column, "Quick load (Ctrl+L)", func() -> void:
+			load_chosen.emit()
+			closed.emit()).disabled = not has_quick_save
+	if Autosave.is_on():
+		_button(column, "Load autosave", _show_autosaves.bind(has_quick_save)).disabled = Autosave.all().is_empty()
+	_button(column, "Settings", _show_settings.bind(has_quick_save))
+	_button(column, "Quit" if Autosave.is_on() else "Quit without saving", quit_chosen.emit)
+	show()
+	first.grab_focus.call_deferred()
+
+
+func _show_autosaves(has_quick_save: bool) -> void:
+	var column := _start_column()
+	for save in Autosave.all():
+		_button(column, Autosave.describe(save), func() -> void:
+			autosave_chosen.emit(save.path)
+			closed.emit())
+	_button(column, "Back", open.bind(has_quick_save))
+	(column.get_child(1) as Button).grab_focus.call_deferred()
+
+
+## An empty menu with the title.
+func _start_column() -> VBoxContainer:
 	for child in get_children():
 		child.queue_free()
 	var frame := PanelContainer.new()
@@ -23,18 +54,7 @@ func open(has_quick_save: bool) -> void:
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", Color("f5cc75"))
 	column.add_child(title)
-	var first := _button(column, "Back to the game", closed.emit)
-	if GameData.setting("save_anywhere", false):
-		_button(column, "Quick save (Ctrl+S)", func() -> void:
-			save_chosen.emit()
-			closed.emit())
-		_button(column, "Quick load (Ctrl+L)", func() -> void:
-			load_chosen.emit()
-			closed.emit()).disabled = not has_quick_save
-	_button(column, "Settings", _show_settings.bind(has_quick_save))
-	_button(column, "Quit without saving", get_tree().quit)
-	show()
-	first.grab_focus.call_deferred()
+	return column
 
 
 func _button(column: Control, text: String, action: Callable) -> Button:

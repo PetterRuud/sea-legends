@@ -14,6 +14,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `godot.cpp` | the Godot class |
 | `wide.h` | wide sea battles |
 | `notes.h` | the price notebook |
+| `moments.h` | tells when a town, a battle or a room begins, for the autosave |
 | `headless.cpp` | runs without a window from a list of steps, for tests |
 
 The install and the CD are only read. Saves and the changed `SL.COM` go to a folder of their own.
@@ -23,6 +24,10 @@ A quick save is a snapshot of the whole machine: memory, processor, screen, soun
 a battle or a sentence. Continuing from one gives exactly the same picture and sound as never having stopped; tested in the
 introduction, a church and a sea battle. A snapshot only fits the version of the port that made it when the list in `state()`
 is unchanged: change the number in its `ID` whenever that list changes. The game's own saves are not affected.
+
+Autosaves (`game/src/autosave.gd`) are the same, three files in turn, compressed and written on another thread. `moments.h` puts
+`int 0xfb` at the start of four functions of the original (`town_process_enter`, `start_battle`, `process_room` and `sl_start_screen`) to
+know when. Leaving through the original's own "Exit Game" makes none, because the game has ended by then.
 
 ## Wide sea battles
 

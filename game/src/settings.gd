@@ -103,6 +103,7 @@ func _ready() -> void:
 	_toggle(rows, "Large fleets find new crew (off: as in the original)", "recruits", true)
 	_toggle(rows, "Price notebook (off: as in the original)", "notes", true)
 	_toggle(rows, "Save anywhere (off: only in a church, as in the original)", "save_anywhere", false)
+	_toggle(rows, "Autosave: in towns, at sea and when you quit (off: as in the original)", "autosave", false)
 
 	rows = _page("Keys")
 	for action: Key in ACTIONS:

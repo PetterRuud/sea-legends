@@ -52,6 +52,7 @@ func shot(name: String) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
+	var start_screen_offers := "Continue quick save"
 	out = args[1]
 	var data := root.get_node("GameData")
 	data._use(data.locate(args[0]))
@@ -340,6 +341,47 @@ func _run() -> void:
 		scene._close_menu()
 		await wait(0.3)
 		check("and back", scene._icons == null and game.picture_icons().is_empty())
+	if args.size() > 8:
+		var autosave: GDScript = load("res://src/autosave.gd")
+		for path in autosave.FILES:
+			DirAccess.remove_absolute(path)
+		for on in [false, true]:
+			data.save_setting("autosave", on)
+			game.load_state(FileAccess.get_file_as_bytes(args[6]))
+			await wait(0.5)
+			scene._autosave._last = -1000000
+			check("no autosave without a reason", autosave.all().is_empty())
+			await click(game, Vector2i(540, 330))  # out of the church
+			await wait(6)
+			autosave.wait()
+			var made: Array = autosave.all()
+			check("leaving a room makes an autosave" if on else "but not when it is off", made.size() == int(on) and (not on or made[0].text == "Bridgetown"), made)
+		var begun := Time.get_ticks_msec()
+		scene._autosave.save(game, "Test")
+		var took := Time.get_ticks_msec() - begun
+		check("an autosave hardly stops the game", took < 60, took)
+		for i in 4:
+			scene._autosave.save(game, "Test %d" % i)
+		autosave.wait()
+		var saves: Array = autosave.all()
+		check("the last three stay", saves.size() == 3 and saves[0].text == "Test 3" and saves[2].text == "Test 1", saves)
+		var then: float = game.get_time()
+		await wait(1)
+		scene._open_menu()
+		scene.menu._show_autosaves(false)
+		await wait(0.3)
+		await shot("12_autosaves")
+		scene._close_menu()
+		scene.load_autosave(saves[0].path)
+		await wait(0.3)
+		check("loads one", game.get_time() < then + 800 and scene.notice.text == "Loaded.", scene.notice.text)
+		scene._open_menu()
+		await wait(0.3)
+		await shot("12_menu")
+		scene._close_menu()
+		scene._save_on_quit()
+		check("saves when you quit", autosave.all()[0].text == "When you quit", autosave.all())
+		start_screen_offers = "Continue autosave"
 	scene.queue_free()
 	await wait(0.5)
 	var start: Node = load("res://src/main.tscn").instantiate()
@@ -352,7 +394,8 @@ func _run() -> void:
 	await wait(1.5)
 	check("prepared on the start screen", new_icons.is_ready() and new_icons._prepared_for != "" and not new_icons.fonts.is_empty())
 	data.save_setting("new_graphics", false)
-	check("start screen offers the quick save", start.get_node("%Resume").visible)
+	start._offer_to_continue()
+	check("start screen offers the newest save", start.get_node("%Resume").visible and start.get_node("%Resume").text == start_screen_offers, start.get_node("%Resume").text)
 	await shot("7_start")
 	root.size = Vector2i(1280, 720)
 	await wait(0.3)

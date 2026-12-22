@@ -14,6 +14,7 @@ extends Control
 var _items: Array[Dictionary] = []
 var _current := 0
 var _palette_shift := 0
+var _autosave := ""  # what "Continue" loads; the quick save when empty
 
 
 func _ready() -> void:
@@ -26,7 +27,8 @@ func _ready() -> void:
 	dialog.dir_selected.connect(_on_folder_chosen)
 	play.pressed.connect(_play)
 	%Resume.pressed.connect(func() -> void:
-		Game.load_at_start = true
+		Game.load_at_start = _autosave.is_empty()
+		Game.autosave_at_start = _autosave
 		_play())
 	%Settings.pressed.connect(_show_settings)
 	SettingsPanel.apply()
@@ -71,10 +73,21 @@ func _ready_to_play() -> void:
 	message.hide()
 	play.show()
 	_show_map()
-	%Resume.visible = GameData.setting("save_anywhere", false) and FileAccess.file_exists(Game.QUICK_SAVE)
+	_offer_to_continue()
 	play.grab_focus()
 	%Choose.hide()
 	%Another.show()
+
+
+## With the newest of the quick save and the automatic ones, as far as the settings allow them.
+func _offer_to_continue() -> void:
+	var quick: bool = GameData.setting("save_anywhere", false) and FileAccess.file_exists(Game.QUICK_SAVE)
+	var saves := Autosave.all() if Autosave.is_on() else ([] as Array[Dictionary])
+	_autosave = ""
+	if saves and not (quick and FileAccess.get_modified_time(Game.QUICK_SAVE) > saves[0].made):
+		_autosave = saves[0].path
+	%Resume.visible = quick or not _autosave.is_empty()
+	%Resume.text = "Continue autosave" if _autosave else "Continue quick save"
 
 
 ## The original's map of the Caribbean, from the player's own files, fills the window.

@@ -55,6 +55,8 @@ public:
 	void set_battle_width(int w) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_battle_width(w); }
 	bool set_icons(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->icons.set(d); }
 	bool set_fonts(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->texts.set(d); }
+	// What began since the last call, a Moments::Moment, and in which town.
+	std::pair<int, std::string> moment() { std::lock_guard<std::mutex> l(lock_); return std::exchange(moment_, {}); }
 	std::vector<Icons::Hit> taken; std::vector<Written> written; // what the picture taken last had, see icons.h and texts.h
 	std::vector<u8> snapshot() { std::lock_guard<std::mutex> l(machine_lock_); return running ? machine->snapshot() : std::vector<u8>(); }
 	// Returns an error text, or nothing.
@@ -65,7 +67,7 @@ public:
 
 private:
 	struct Input { int key, x, y, b; };
-	std::mutex lock_, machine_lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_;
+	std::mutex lock_, machine_lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_; std::pair<int, std::string> moment_;
 	void show() { int w, h; next_picture_ = machine->ms() + 14; if (!machine->picture(px_, w, h)) return; std::lock_guard<std::mutex> l(lock_); rgba_.swap(px_); icons_.swap(machine->taken); texts_.swap(machine->written); w_ = w; h_ = h; fresh_ = true; }
 	void loop() {
 		using Clock = std::chrono::steady_clock; auto last = Clock::now(); double owed = 0; const double speed = machine->speed;
@@ -79,7 +81,8 @@ private:
 				// The processor is slowed down for this, so that it needs little more of the computer than usual.
 				const int FAST = 4; const bool f = fast; machine->speed = f ? std::min(speed, 100e6 / FAST) : speed; machine->run_ms(f ? n * FAST : n); playing = machine->playing(); game_ms = machine->ms(); load = load * 0.95 + 0.05 * std::chrono::duration<double, std::milli>(Clock::now() - t).count() / n;
 				if (machine->ms() >= next_picture_) { show(); if (f) next_picture_ += 14 * (FAST - 1); }
-				std::lock_guard<std::mutex> l(lock_); auto &o = machine->sound.out; if (f) o.clear(); sound_.insert(sound_.end(), o.begin(), o.end()); o.clear(); if (sound_.size() > 40000) sound_.erase(sound_.begin(), sound_.end() - 20000);
+				int began = machine->moments.take(); std::string place = began ? machine->moments.place() : "";
+				std::lock_guard<std::mutex> l(lock_); if (began) moment_ = { began, place }; auto &o = machine->sound.out; if (f) o.clear(); sound_.insert(sound_.end(), o.begin(), o.end()); o.clear(); if (sound_.size() > 40000) sound_.erase(sound_.begin(), sound_.end() - 20000);
 			}
 		} catch (std::exception &e) { std::lock_guard<std::mutex> l(lock_); error_ = e.what(); }
 		running = false;

@@ -62,6 +62,7 @@ const Method METHODS[] = {
 	// The whole state of the game, for saving anywhere. load_state returns an error text, or nothing.
 	{ "save_state", {}, BYTES, [](Game &g, Args, Ret r) { auto d = g.p->snapshot(); void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size()); } },
 	{ "load_state", { BYTES }, STRING, [](Game &g, Args a, Ret r) { give_text(r, g.p->resume(as_bytes(a[0]))); } },
+	{ "take_moment", {}, STRING, [](Game &g, Args, Ret r) { auto [began, place] = g.p->moment(); give_text(r, began ? std::to_string(began) + " " + place : ""); } }, // the number is a Moments::Moment
 	{ "key", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->key((int)as_int(a[0]) & 255); } },
 	{ "mouse", { INT, INT, INT }, NIL, [](Game &g, Args a, Ret) { g.p->mouse((int)as_int(a[0]), (int)as_int(a[1]), (int)as_int(a[2])); } },
 	// RGBA pixels of the newest picture; empty when nothing changed since the last call.
