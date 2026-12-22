@@ -1,0 +1,49 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/main.gd" id="1"]
+[ext_resource type="Shader" path="res://shaders/indexed.gdshader" id="2"]
+
+[sub_resource type="ShaderMaterial" id="mat"]
+shader = ExtResource("2")
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1")
+
+[node name="Picture" type="TextureRect" parent="."]
+material = SubResource("mat")
+offset_right = 640.0
+offset_bottom = 480.0
+
+[node name="Caption" type="Label" parent="."]
+offset_left = 8.0
+offset_top = 454.0
+offset_right = 632.0
+offset_bottom = 476.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 12
+
+[node name="Setup" type="VBoxContainer" parent="."]
+offset_left = 80.0
+offset_top = 120.0
+offset_right = 560.0
+offset_bottom = 380.0
+theme_override_constants/separation = 16
+
+[node name="Message" type="Label" parent="Setup"]
+text = "Sea Legends needs the files from your own copy of the original game. Choose the folder where the game is installed."
+autowrap_mode = 2
+
+[node name="Choose" type="Button" parent="Setup"]
+size_flags_horizontal = 0
+text = "Choose folder..."
+
+[node name="FileDialog" type="FileDialog" parent="."]
+title = "Choose the original game folder"
+file_mode = 2
+access = 2
+use_native_dialog = true

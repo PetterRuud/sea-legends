@@ -1,0 +1,246 @@
+{
+	"BATSHIP.RES": {
+		"size": 588051,
+		"sha256": "17e1b5ba10d348a0b274aa1ce668955285311218d5ea02b0d9155b37dbc1bea1"
+	},
+	"BATTLE.RES": {
+		"size": 1278113,
+		"sha256": "78312b54e4f029e0d1db7e858e2bae86095525da0a032adf98564508a8355cbe"
+	},
+	"BOARD.ANR": {
+		"size": 722937,
+		"sha256": "e03eaee3da1abe26f861d5b7419226aae9ee2143905d0e6171d0eff1484fc533"
+	},
+	"BOXES.RES": {
+		"size": 408223,
+		"sha256": "d782310eb6a4e811bc95a354acd292467f141ec86dffac9cd3e4a239585633ed"
+	},
+	"BRIG.RES": {
+		"size": 349992,
+		"sha256": "2577220597f7cbe3c69692cd96de1f828bb37d45e6c6dc60d88a96cfe72f0dc6"
+	},
+	"CARIBMAP.RES": {
+		"size": 18485,
+		"sha256": "1258146d920deb016faac82f54a7ea1ffdc60d8ae987ccd6997929acb90be412"
+	},
+	"CITIES0.RES": {
+		"size": 197467,
+		"sha256": "b20d33ac30c82aaa1974dbfafa73cc74dfe2001b953f5b38bd04d63210cf94d8"
+	},
+	"DEATH10.ANR": {
+		"size": 3012680,
+		"sha256": "3675789f789a50692b1cec36d5857bceeff206bcb5038f5a5195ffb4af83b96a"
+	},
+	"DEATH20.ANR": {
+		"size": 2894005,
+		"sha256": "a3d9926ea2474cd1dfc496627bd275f3d39aee24efc6b91c09bbad9f11872e9e"
+	},
+	"DEATH30.ANR": {
+		"size": 4031472,
+		"sha256": "98ace9195d376d4bffca3d8d84e08b8b85b0d222f7ee8dd23d9129980be69db3"
+	},
+	"DIALOG0.RES": {
+		"size": 126165,
+		"sha256": "da9b2af75de8b44ed53eb486bed2d4d4708ff30531f27a53e9bbfd306aed7242"
+	},
+	"DWARF0.ANR": {
+		"size": 15117137,
+		"sha256": "3061090366bf47caaa75a057543035cf52b12c5e40afcf12b52b1829b85d7c2f"
+	},
+	"EFFECT.RES": {
+		"size": 1015279,
+		"sha256": "809e51d6641c1dd1df6d925697aa9ba7c58527ee608fae70e1bfd86a22e7ee68"
+	},
+	"ENEMY.RES": {
+		"size": 1018679,
+		"sha256": "ac15f75bcbe4f04040f779a4461906980595582b08bedeca70d3c41375abe242"
+	},
+	"ENTER.ANR": {
+		"size": 1239767,
+		"sha256": "c7245cbbcbbcf6454cf100956d4d6f2e87842437b2c224497bc559c3448afc6d"
+	},
+	"FENCING.RES": {
+		"size": 218667,
+		"sha256": "e7182091a9aa063c36702db6870081db0a77fc77be5362843c2803d824c92214"
+	},
+	"FGROUND.RES": {
+		"size": 134758,
+		"sha256": "7cc919cc90de7b7c4f689f0740a10f599644aaf0db30296da6926bd5e287399c"
+	},
+	"FLIP.ANR": {
+		"size": 4149837,
+		"sha256": "b00a0d28a8cf20c230a4f210ab0ccc853328cbcc782e837f2da456764709f54b"
+	},
+	"FLUYT.RES": {
+		"size": 410769,
+		"sha256": "772775feffbe77fc7827020ea03e239909e846333a9da11ca8ddb55015d5f3fc"
+	},
+	"FRIGATE.RES": {
+		"size": 438041,
+		"sha256": "3b60febb82269b308f885a7053619c8e5c29534a33805c8e021ea72216c843b3"
+	},
+	"GALLEON.RES": {
+		"size": 404507,
+		"sha256": "2b37358a985df7cec796a2fe6fb94683f6e640c814089eace814938dba64a9b5"
+	},
+	"GBKG.RES": {
+		"size": 4821567,
+		"sha256": "9472c6569c792dd14f689cf14e09106d35f15d24b4ab12e6db65b77ef5f91752"
+	},
+	"GDISKS0.RES": {
+		"size": 24705,
+		"sha256": "5034160587c82a4167bcc5da5ceaf57c08fee4672b1a01b1707477d8f990706e"
+	},
+	"GLOBOBJ0.RES": {
+		"size": 57011,
+		"sha256": "6ed32c412f8854c7f708d94b45354942de811b8c2b53a5ffd08536a8ed516aff"
+	},
+	"HERO.RES": {
+		"size": 273575,
+		"sha256": "df5ec6412179d818f8414f5bbaf7bbcfbb8ff29944da2d87255a511e6627e23d"
+	},
+	"HOOKER.RES": {
+		"size": 88580,
+		"sha256": "1bbba2a90d4d59d4b1cf74eccf4d129f0c404ccf3b90c8da0d71fade0c359433"
+	},
+	"LAND.RES": {
+		"size": 9638904,
+		"sha256": "eea663cccec8b37fbf504f09ed92849e68da8159173b02a40db7db0002b6330f"
+	},
+	"LANDPRG.RES": {
+		"size": 245671,
+		"sha256": "9febc65271e36155b1c331b6b284f9b15f29daf4e59d6ceca27d82e61f037469"
+	},
+	"MAP.RES": {
+		"size": 485373,
+		"sha256": "4f60e3c2141a6e60e3000367a5b13804c661ed7d7d34f8cc083a5a755f272ef3"
+	},
+	"MENUMAP.RES": {
+		"size": 260126,
+		"sha256": "fb08f5310ddbd3721d80a343b95ce72099909fd523d26520ae1010c0d0b5deca"
+	},
+	"MUSIC.RES": {
+		"size": 270090,
+		"sha256": "64d93dd856cc9811257d7a971d56d0e2e3dd0e9e8eb26f93c41170c0e8da4f0c"
+	},
+	"OBJECT.RES": {
+		"size": 257111,
+		"sha256": "4861467cac40a7d7d88708b7e17176586586218367d7b6c997e4fd163a4fbe3b"
+	},
+	"PERSON.RES": {
+		"size": 3708296,
+		"sha256": "1fc4bbdc8667a4ce037ed606542718c259ca201a3f5603d2f129e9ef84f85b16"
+	},
+	"PINK.RES": {
+		"size": 370090,
+		"sha256": "370995592fb3058520953582de23292281b41f63811cd8f54e86928a6c5138a8"
+	},
+	"PINNACE.RES": {
+		"size": 250354,
+		"sha256": "15b8717cc03f95f340872589641951633081d960d97a97efd4a022d34577a35a"
+	},
+	"ROOM.RES": {
+		"size": 32676,
+		"sha256": "dc7581d3427caad6304c99469ff0607c6a31a45a92c30d4ec046ab055f2e1374"
+	},
+	"SAILS0.ANR": {
+		"size": 437324,
+		"sha256": "3b284eb4361b6e7819f57b4eb949dcd932b10ef8458637c03350085300ea944e"
+	},
+	"SAVE.ANR": {
+		"size": 5117727,
+		"sha256": "9aa851b166164f22a56c651ee97a3418fa7d695de7bcf6ca5e4eedb85ad7a55f"
+	},
+	"SCENAR0.RES": {
+		"size": 48914,
+		"sha256": "ba5f688160145eda8939a74cfbbbded7df3b9e3ae0552b966802e2f7615ca9ef"
+	},
+	"SCENE.RES": {
+		"size": 19068850,
+		"sha256": "1534c54c30519f26c0a5f0d13c92ff048dd5a67fe436d4026cebc17e11262181"
+	},
+	"SCENPRG.RES": {
+		"size": 23068,
+		"sha256": "4d5138f32e2bea61e4bb4eff8d03ebd56e6acdb58377717d8e4b0654b6c02dea"
+	},
+	"SFORT.RES": {
+		"size": 290645,
+		"sha256": "2367c56030b8d4cd08620b4c5e10cd74fe2b1de208cb797b5ba3535c7caafef7"
+	},
+	"SKY.RES": {
+		"size": 200376,
+		"sha256": "f39cf62f24123b983e794ff9cc5c94ec49d690680dbaf185bb20c5584e089bd5"
+	},
+	"SKYS.RES": {
+		"size": 432213,
+		"sha256": "f2f97be21ed411add690cd8546049e1c03bc14795a388ed54877bb8c45e0f2cf"
+	},
+	"SLINST.RES": {
+		"size": 431529,
+		"sha256": "b9627033a44dd5c444244944420573a0e25cd58d5b127cedec715490a430b498"
+	},
+	"SLUP.ANR": {
+		"size": 1761752,
+		"sha256": "2dfab34a11fa853837d3a1fc7eab3d1b365e7663debc54afdf1c8c8604a32d48"
+	},
+	"SPEECH0.RES": {
+		"size": 818997,
+		"sha256": "96729614214705034962b8b6da0fe38ff2066a1a99becfe4d43cd2cf490bdb5f"
+	},
+	"START0.ANR": {
+		"size": 11548329,
+		"sha256": "ba637335c03eba13c93e8e5ab2c1fca07fc2a8dfb49d588b3c2f39c8c57c6e5e"
+	},
+	"STEAL0.ANR": {
+		"size": 1095417,
+		"sha256": "6d67854726608738f85b56df3379492b96d667338b5d4198050ab3bfbbafd8e2"
+	},
+	"STONE0.ANR": {
+		"size": 6105100,
+		"sha256": "4667023e01e692f995ac8a5b3c8796a35625d834a62fb700dc324cc55c917d09"
+	},
+	"TEMPLE0.ANR": {
+		"size": 8990245,
+		"sha256": "694a88b23e6a17832de52360ca9e0e1b7822e9646107f3960a5d2c71c81934d7"
+	},
+	"TFORT.RES": {
+		"size": 181116,
+		"sha256": "c68ed16bf2d131ee19ae266ae189f3c3d1160dd4f3d34ff9acbf8475012d497a"
+	},
+	"THINGS.RES": {
+		"size": 12667,
+		"sha256": "847767dbf35b2aff8f3cd01a2aa7ce8f677542d83b38bddd32bc5f32dc972096"
+	},
+	"TREE.RES": {
+		"size": 54533,
+		"sha256": "e0b8f0cd0e3a7bf0a7d498e3332aff50b5f94b3e5c34d9a2bd7cbef0a3b2bae5"
+	},
+	"TRUM0.ANR": {
+		"size": 2619481,
+		"sha256": "47345574647104f344511fa4fdd8110905a01b6578809214f07520bd29a23f8f"
+	},
+	"TURMA0.ANR": {
+		"size": 2454699,
+		"sha256": "2a62e0f77ef378b3aeac228ca4f8ba2943aec06ac1acf1f6c47db236178c9b65"
+	},
+	"UNCLE0.ANR": {
+		"size": 11752309,
+		"sha256": "9abfb42f402f270c169501798f83386513ae47799e7bb3152365bc457fb8073d"
+	},
+	"VOXELSEA.RES": {
+		"size": 6433122,
+		"sha256": "de3be22559126fe5feb8d538f6e5c33288d159ed3898a19158ae39b534bf9a33"
+	},
+	"WARGAL.RES": {
+		"size": 607252,
+		"sha256": "e743a8489dc9bab8191b3576650ee1bb346611c2dfc86fae99add1469f02adcb"
+	},
+	"WARSHIP.RES": {
+		"size": 321389,
+		"sha256": "03645467aae8518858a18aefd20ea33dc419913c98926909de075c9b145d24d3"
+	},
+	"WFORT.RES": {
+		"size": 198933,
+		"sha256": "fee2dc194e2c33dc749a29fd66136ef9d71c13716a4a0a2e3f0818b312e801ff"
+	}
+}

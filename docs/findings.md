@@ -18,13 +18,16 @@
   in `symbols/script_builtins.csv`. 11 more byte matches were not decoded (some may not be real calls).
 
 ## Resource archives (.RES and .ANR)
-- `u16 n`, `char[14] name`, further header bytes up to 0x1e, then `n-1` records of 28 bytes:
-  `char[14] name, u16 kind, u16 children, u32 offset, u32 size, i16 id`.
-- Leaf data covers all 60 installed archives exactly, with no gaps at the end or overlaps.
+- `u16 n`, then `n` records of 28 bytes. Record 0 is the archive itself:
+  `char[13] name, u8 packed, u16 kind, u16 descendants, u32 offset, u32 size, i16 -index`.
+- Records are a tree in preorder; `descendants` counts entries at any depth. `kind` is unknown.
+- Leaf data covers all 61 installed archives exactly, with no gaps at the end or overlaps.
 - Packed leaf: `u16 5, u32 raw size, u32 packed size`, then a PKWARE DCL "implode" stream.
 - `res_unpack.py --check` over installed + CD language files: 7916 packed leaves decode to the declared size, 0 failures.
   25352 are stored without this wrapper; some use other encodings (e.g. animation frames).
-- Known: `.pal` = 768 bytes, 6-bit VGA. `.bkg` = u16 width, u16 height, 8-bit pixels (640x480).
+- Packing method 4 (first u16) is used by 3 leaves and not decoded: `small.fnt` and `gotic400.fnt` in BATTLE.RES,
+  `scene10.bk1` in SCENE.RES.
+- Known: `.pal` = 768 bytes, 6-bit VGA. `.bkg` = u16 width, u16 height, 8-bit pixels (640x480; one is 640x336).
 - Not decoded yet: `.kdr` (animation frames), `.spr`, `.vgp`, `.xlt`, `.map`, `.txp`, land and voxel data.
   `.voc` and `.hmp` look like standard sound/music formats by name; not checked.
 
@@ -37,3 +40,7 @@
 ## Decisions
 - 2026-12-22: the new engine is built in Godot (4.8, standard build), not C++/SDL. TODOs live in GitHub issues.
 - Original assets are loaded from the player's own copy and never committed.
+
+## Godot project
+- `game/`. Test: `python3 tools/leaf_hashes.py original/SeaLegen/SL/*.RES original/SeaLegen/SL/*.ANR > work/expected.tsv`, then
+  `godot --headless --path game -s tests/run.gd -- <repo>/original <repo>/work/expected.tsv`.

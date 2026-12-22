@@ -1,0 +1,105 @@
+extends Node
+## Locates the player's own copy of the original game and opens its archives.
+
+const SETTINGS_PATH := "user://settings.cfg"
+const MANIFEST_PATH := "res://data/original_files.json"
+
+## Folder holding the .RES files; empty until a valid copy is chosen.
+var folder := ""
+var _files := {}
+var _archives := {}
+
+
+func _ready() -> void:
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) == OK:
+		var saved: String = config.get_value("game", "folder", "")
+		if saved and check(saved, false).is_empty():
+			_use(saved)
+
+
+## Checks a folder, or its SL subfolders, and remembers it if it is complete.
+## Returns the problems found; empty means success.
+func choose(picked: String) -> PackedStringArray:
+	var found := locate(picked)
+	if found.is_empty():
+		return ["No Sea Legends files (such as SCENE.RES) were found in this folder."]
+	var problems := check(found, true)
+	if problems.is_empty():
+		_use(found)
+		var config := ConfigFile.new()
+		config.load(SETTINGS_PATH)
+		config.set_value("game", "folder", found)
+		var err := config.save(SETTINGS_PATH)
+		if err != OK:
+			push_warning("Could not save settings: %s" % error_string(err))
+	return problems
+
+
+## Finds the folder that holds SCENE.RES, looking at most three levels down.
+static func locate(start: String, depth := 3) -> String:
+	if _list(start).has("SCENE.RES"):
+		return start
+	if depth > 0:
+		for sub in DirAccess.get_directories_at(start):
+			var found := locate(start.path_join(sub), depth - 1)
+			if found:
+				return found
+	return ""
+
+
+## Compares a folder with the known original. Hashing is thorough but reads every file.
+static func check(path: String, with_hashes: bool) -> PackedStringArray:
+	var problems := PackedStringArray()
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MANIFEST_PATH))
+	var present := _list(path)
+	for file_name: String in manifest:
+		if not present.has(file_name):
+			problems.append("%s is missing" % file_name)
+			continue
+		var full := path.path_join(present[file_name])
+		var file := FileAccess.open(full, FileAccess.READ)
+		if file == null:
+			problems.append("%s cannot be read" % file_name)
+		elif file.get_length() != int(manifest[file_name].size):
+			problems.append("%s has the wrong size" % file_name)
+		elif with_hashes and FileAccess.get_sha256(full) != manifest[file_name].sha256:
+			problems.append("%s differs from the known original" % file_name)
+	return problems
+
+
+## Opens an archive by its original name, e.g. "SKYS.RES". Null if unavailable.
+func archive(archive_name: String) -> ResArchive:
+	var key := archive_name.to_upper()
+	if not _archives.has(key):
+		if not _files.has(key):
+			push_error("No archive named %s" % key)
+			return null
+		var opened := ResArchive.open(folder.path_join(_files[key]))
+		if opened == null:
+			return null
+		_archives[key] = opened
+	return _archives[key]
+
+
+func archive_names() -> PackedStringArray:
+	var names := PackedStringArray()
+	for key: String in _files:
+		if key.get_extension() in ["RES", "ANR"]:
+			names.append(key)
+	names.sort()
+	return names
+
+
+func _use(path: String) -> void:
+	folder = path
+	_files = _list(path)
+	_archives.clear()
+
+
+## Upper-case name to actual name, since DOS copies vary in case.
+static func _list(path: String) -> Dictionary:
+	var result := {}
+	for file_name in DirAccess.get_files_at(path):
+		result[file_name.to_upper()] = file_name
+	return result
