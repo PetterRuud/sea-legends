@@ -74,7 +74,9 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
   (0x16fb28), so `Machine::lift` can take it off and put it on top again. Nothing is hidden, and moving it needs no new search.
 - Text is only read again around the pixels that changed: up to 13 ms for a new screen, usually about 1 ms.
 - Everything needed is prepared in the background, on the start screen already if the setting is on. With the setting off none of this runs.
-- Not replaced: words that are part of pictures (the book with New Game, the introduction, the credits) and pictures of other sizes (battles, fencing).
+- The words of the book at the start (New Game, Load Game, Quit, also in German and French) are pictures. They are found at their fixed
+  places and drawn in Quintessential (`game/src/new_words.gd`), below everything else, so that a dialog covers them.
+- Not replaced: words that are part of other pictures (the introduction, the credits) and pictures of other sizes (battles, fencing).
 
 ## Building
 

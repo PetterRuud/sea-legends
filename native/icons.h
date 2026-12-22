@@ -14,18 +14,23 @@ public:
 	struct Hit { int icon, state, x, y, w, h; float tint[3]; std::vector<u8> front; }; // front: 1 for each pixel that something else covers, such as the pointer
 
 	// All numbers have 16 bits. The colours the icons are painted in: 768 bytes. Count of pictures; for each its icon, state, width, height and pixels.
-	// Count of backgrounds, the likeliest last; for each its x, y, width, height and pixels. Nothing at all: no icons are looked for.
+	// Count of backgrounds, the likeliest last; for each its x, y, width, height and pixels.
+	// A page with painted words: its colours (768 bytes) and 640x480 pixels, then the count of words; for each its icon, state, x, y, width, height and pixels.
+	// Nothing at all: no icons are looked for.
 	bool changed = false; // since somebody last put this back
 	bool on() const { return !pictures_.empty(); }
 	bool set(const std::vector<u8> &d) {
 		changed = true;
-		pictures_.clear(); grounds_.clear(); anchors_.clear(); if (d.empty()) return true;
+		pictures_.clear(); grounds_.clear(); anchors_.clear(); words_.clear(); if (d.empty()) return true;
 		size_t at = 768; bool ok = d.size() > at; auto num = [&] { if (at + 2 > d.size()) { ok = false; return 0; } at += 2; return d[at - 2] | d[at - 1] << 8; };
 		auto pixels = [&](int w, int h) { std::vector<u8> p; if (!ok || !w || !h || at + (size_t)w * h > d.size()) { ok = false; return p; } p.assign(d.begin() + at, d.begin() + at + w * h); at += w * h; return p; };
 		if (ok) memcpy(colours_, d.data(), 768);
 		for (int n = num(); ok && n--;) { Picture p; p.icon = num(); p.state = num(); p.w = num(); p.h = num(); p.px = pixels(p.w, p.h); p.solid = (int)(p.px.size() - std::count(p.px.begin(), p.px.end(), 0)); pictures_.push_back(std::move(p)); }
 		for (int n = num(); ok && n--;) { Ground g; g.x = num(); g.y = num(); g.w = num(); g.h = num(); g.px = pixels(g.w, g.h); grounds_.push_back(std::move(g)); }
-		if (!ok) { pictures_.clear(); grounds_.clear(); return false; }
+		if (ok && at + 768 <= d.size()) memcpy(page_colours_, &d[at], 768), at += 768; else ok = false;
+		page_ = pixels(640, 480);
+		for (int n = num(); ok && n--;) { Word o; o.icon = num(); o.state = num(); o.x = num(); o.y = num(); o.w = num(); o.h = num(); if (o.x + o.w > 640 || o.y + o.h > 480) ok = false; o.px = pixels(o.w, o.h); words_.push_back(std::move(o)); }
+		if (!ok) { pictures_.clear(); grounds_.clear(); words_.clear(); return false; }
 		prepare(); return true;
 	}
 
@@ -53,7 +58,7 @@ public:
 			int now[3] = {}, was[3] = {}; for (u8 c : p.px) if (c) for (int k = 0; k < 3; k++) now[k] += palette[3 * c + k], was[k] += colours_[3 * c + k];
 			for (int k = 0; k < 3; k++) hit.tint[k] = was[k] ? std::min(2.0f, (float)now[k] / was[k]) : 1; out.push_back(std::move(hit));
 		}
-		return out;
+		take_words(px, w, palette, out); return out;
 	}
 
 	// The menu background behind a part of the picture, given as colours or -1 for what is in front; nothing if it is another one.
@@ -72,7 +77,8 @@ private:
 	struct Picture { int icon, state, w, h; std::vector<u8> px; int solid = 0; }; struct Ground { int x, y, w, h; std::vector<u8> px; };
 	struct Anchor { u32 key; int picture, x, y; bool operator<(const Anchor &o) const { return key < o.key; } }; // four pixels in a row
 	std::vector<Picture> pictures_; std::vector<Ground> grounds_; std::vector<Anchor> anchors_; std::vector<u8> filter_; u8 colours_[768] = {};
-	static constexpr int RIM = 2, POINTER_W = 26, POINTER_H = 34;
+	struct Word { int icon, state, x, y, w, h; std::vector<u8> px; }; std::vector<Word> words_; std::vector<u8> page_; u8 page_colours_[768] = {};
+	static constexpr int RIM = 2, POINTER_W = 26, POINTER_H = 34, WORD_MARGIN = 12;
 	static u32 hash(u32 k) { return k * 2654435761u >> 16; }
 
 	// Looks for each picture by a few places that are rare in all of them, far enough apart that the pointer does not hide them all.
@@ -123,5 +129,32 @@ private:
 		for (int y = 1; y < p.h - 1; y++) for (int x = 1; x < p.w - 1; x++) { const u8 *f = &front[y * p.w + x]; if (!*f && f[-1] + f[1] + f[-p.w] + f[p.w] >= 3) hit.front[y * p.w + x] = 1; }
 		for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) if (!hit.front[y * p.w + x]) px[(hit.y + y) * w + hit.x + x] = behind(x, y);
 		return true;
+	}
+
+	// The words painted on a page are always at the same place. A dialog may be in front of most of them.
+	void take_words(std::vector<u8> &px, int w, const u8 *palette, std::vector<Hit> &out) const {
+		struct Found { const Word *o; int fit; }; std::vector<Found> found;
+		for (auto &o : words_) {
+			int word = 0, page = 0, all = 0;
+			for (int y = 0; y < o.h; y++) for (int x = 0; x < o.w; x++) { int i = (o.y + y) * w + o.x + x; u8 c = o.px[y * o.w + x], b = page_[i]; bool same = px[i] == c; all += same; if (c != b) word += same, page += px[i] == b; }
+			if (word >= 20 && word > 2 * page && all * 20 >= o.w * o.h) found.push_back({ &o, all });
+		}
+		std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b) { return a.fit > b.fit; }); std::vector<const Word *> kept;
+		for (auto &f : found) {
+			const Word &o = *f.o; if (std::any_of(kept.begin(), kept.end(), [&](const Word *k) { return o.x < k->x + k->w && k->x < o.x + o.w && o.y < k->y + k->h && k->y < o.y + o.h; })) continue;
+			// With a margin, as the new letters may be a little larger. The page is there.
+			kept.push_back(&o); const int m = WORD_MARGIN, W = o.w + 2 * m, H = o.h + 2 * m; Hit hit{ o.icon, o.state, o.x - m, o.y - m, W, H, {}, std::vector<u8>(W * H) }; int now[3] = {}, was[3] = {};
+			auto place = [&](int x, int y) { return (o.y + y - m) * w + o.x + x - m; };
+			auto differs = [&](int x, int y) { int i = place(x, y), a = x - m, b = y - m; return px[i] != (a >= 0 && b >= 0 && a < o.w && b < o.h ? o.px[b * o.w + a] : page_[i]); };
+			// A letter of a dialog may happen to have the colour of the word: what is mostly surrounded by something else belongs to that.
+			std::vector<int> sum((W + 1) * (H + 1)); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) sum[(y + 1) * (W + 1) + x + 1] = differs(x, y) + sum[y * (W + 1) + x + 1] + sum[(y + 1) * (W + 1) + x] - sum[y * (W + 1) + x];
+			for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+				int l = std::max(x - 4, 0), r = std::min(x + 5, W), t = std::max(y - 4, 0), b = std::min(y + 5, H), n = sum[b * (W + 1) + r] - sum[t * (W + 1) + r] - sum[b * (W + 1) + l] + sum[t * (W + 1) + l];
+				hit.front[y * W + x] = differs(x, y) || n * 5 > (r - l) * (b - t) * 3;
+			}
+			for (u8 c : o.px) for (int k = 0; k < 3; k++) now[k] += palette[3 * c + k], was[k] += page_colours_[3 * c + k];
+			for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (!hit.front[y * W + x]) px[place(x, y)] = page_[place(x, y)];
+			for (int k = 0; k < 3; k++) hit.tint[k] = was[k] ? std::min(2.0f, (float)now[k] / was[k]) : 1; out.push_back(std::move(hit));
+		}
 	}
 };

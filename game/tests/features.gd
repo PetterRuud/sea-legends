@@ -1,6 +1,6 @@
 extends SceneTree
 ## Tests what the port adds. Changes settings, so give it a home folder of its own:
-##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [one in a battle] [one in the main menu] [one in a shop] [and one next to someone to talk to]
+##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [one in a battle] [one in the main menu] [one in a shop] [one next to someone to talk to] [and one of the book at the start]
 
 var scene: Node
 var out := ""
@@ -279,6 +279,29 @@ func _run() -> void:
 			await click(game, Vector2i(300, 440))
 			await wait(3)
 			await shot("10_text_save")
+		if args.size() > 7:
+			check("loads the book", game.load_state(FileAccess.get_file_as_bytes(args[7])) == "")
+			game.mouse(330, 400, 0)
+			await wait(1)
+			var words: Array = scene._icons._words.texts()
+			check("words of the book", words.size() == 3 and "Quit" in words or "Quitter" in words or "Spiel verlassen" in words, words)
+			await shot("10_book")
+			game.mouse(155, 140, 0)
+			await wait(1)
+			await shot("10_book_pointer")
+			await click(game, Vector2i(155, 140))
+			await wait(6)
+			check("behind a dialog", scene._icons._words.texts().size() >= 1 and scene._icons.text.texts().size() >= 5, scene._icons._words.texts())
+			await shot("10_book_dialog")
+			var seen := root.get_texture().get_image()
+			var lines: Array = scene._icons.text.texts()
+			check("the chosen level is whole", lines.count("Novice") == 2 or lines.count("Anfänger") == 2, lines)
+			var specks := 0
+			for y in range(176, 240):
+				for x in range(90, 480):
+					var at: Vector2 = root.get_final_transform() * scene._icons.get_global_transform() * Vector2(x, y)
+					specks += int(absf(seen.get_pixelv(at).get_luminance() - 0.65) > 0.12)
+			check("the dialog hides the words", specks == 0, specks)
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
 		await wait(0.3)

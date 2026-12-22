@@ -23,6 +23,7 @@ const PEOPLE: Array[String] = [
 	"crew", "captain", "prison", "person", "fighter", "sailor", "gunner", "hero", "boatsw", "team", "herobut", "crewbut", "boatbut",
 ]
 const LEAVE := 0xffff
+const FIRST_WORD := 1000  # the words of the book come after the icons and buttons
 ## What the menus are painted on. The panels are on the left or on the right half.
 const PANELS: Array[String] = ["crew.spr", "sea.spr", "fleet.spr", "shopbkg.spr", "boatsw.spr", "orugbkg.spr", "verfbkg.spr", "stdbkg.spr"]
 const PANEL_AT: Array[Vector2i] = [Vector2i(8, 97), Vector2i(328, 97)]
@@ -40,6 +41,7 @@ static var _task := -1
 var text := _text
 
 var _places: Array[Dictionary] = []
+var _words := NewWords.new()
 var _front: ImageTexture  # white where the pointer or something else covers an icon
 var _covered := false
 
@@ -57,11 +59,12 @@ static func prepare() -> void:
 		return ResArchive.open(shared.path) if shared else null
 	var pictures: ResArchive = own.call(ARCHIVE)
 	var letters: ResArchive = own.call(NewText.ARCHIVE)
+	var boxes: ResArchive = own.call(NewWords.ARCHIVE)
 	var sheet: Image = (load(SHEET) as Texture2D).get_image()
 	var made := NewText.new()
 	_text = made
 	_task = WorkerThreadPool.add_task(func() -> void:
-		icons = description(pictures)
+		icons = description(pictures, boxes)
 		fonts = made.description(letters)
 		if _textures.is_empty():
 			for i in NAMES.size() * 2 + BUTTONS.size() * 3:
@@ -78,7 +81,7 @@ static func is_ready() -> bool:
 
 
 ## From the player's own files; the format is in native/icons.h.
-static func description(archive: ResArchive) -> PackedByteArray:
+static func description(archive: ResArchive, boxes: ResArchive) -> PackedByteArray:
 	if archive == null:
 		return PackedByteArray()
 	var files := {}
@@ -122,7 +125,30 @@ static func description(archive: ResArchive) -> PackedByteArray:
 	out.append_array(pictures)
 	_numbers(out, [ground_count])
 	out.append_array(grounds)
-	return out
+	return out if _add_page(out, boxes) else PackedByteArray()
+
+
+## The book at the start of the game, with its painted words.
+static func _add_page(to: PackedByteArray, archive: ResArchive) -> bool:
+	if archive == null:
+		return false
+	var files := {}
+	for entry in archive.entries:
+		files[entry.name.to_lower()] = entry
+	if not files.has("startscr.pal") or not files.has("startscr.bkg"):
+		return false
+	to.append_array(archive.read(files["startscr.pal"]).slice(0, 768))
+	to.append_array(archive.read(files["startscr.bkg"]).slice(4, 4 + 640 * 480))
+	var words := PackedByteArray()
+	var count := 0
+	for i in NewWords.WORDS.size():
+		for state in 2:
+			var file: String = "%s_%s.spr" % [NewWords.WORDS[i].file, "gw"[state]]
+			var at: Vector2i = NewWords.WORDS[i].at
+			count += int(_add(words, archive, files, file, [FIRST_WORD + i, state, at.x, at.y]))
+	_numbers(to, [count])
+	to.append_array(words)
+	return true
 
 
 static func _add(to: PackedByteArray, archive: ResArchive, files: Dictionary, file_name: String, first: Array) -> bool:
@@ -147,11 +173,21 @@ func _ready() -> void:
 	var made := ShaderMaterial.new()
 	made.shader = load("res://shaders/new_icons.gdshader")
 	material = made
+	set_notify_transform(true)
+	NewWords.place(self)
+	_words.show_behind_parent = true
+	add_child(_words)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED and material:
+		NewWords.place(self)
 
 
 ## Takes what picture_icons() and picture_texts() of the library return.
 func show_picture(data: PackedByteArray, texts: PackedByteArray) -> void:
 	_places.clear()
+	_words.clear()
 	var front := Image.create_empty(640, 480, false, Image.FORMAT_L8)
 	var covered := text.read(texts, front)
 	var at := 0
@@ -162,6 +198,9 @@ func show_picture(data: PackedByteArray, texts: PackedByteArray) -> void:
 		var part := Rect2i(n[2], n[3], n[4], n[5])
 		var mask := data.slice(at + 18, at + 18 + part.get_area())
 		at += 18 + part.get_area()
+		if n[0] >= FIRST_WORD:
+			_words.add(n[0] - FIRST_WORD, n[1] == 1, part, Color(n[6] / 256.0, n[7] / 256.0, n[8] / 256.0), mask)
+			continue
 		_places.append({"icon": n[0], "state": n[1], "part": part, "tint": Color(n[6] / 256.0, n[7] / 256.0, n[8] / 256.0)})
 		if mask.has(255):
 			covered = true
@@ -173,6 +212,7 @@ func show_picture(data: PackedByteArray, texts: PackedByteArray) -> void:
 		else:
 			_front = ImageTexture.create_from_image(front)
 			(material as ShaderMaterial).set_shader_parameter("front", _front)
+	_words.finish()
 	queue_redraw()
 
 
