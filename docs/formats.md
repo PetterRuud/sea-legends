@@ -90,8 +90,8 @@ A 0x8F byte header (`SL`, name at 14), then one packed block (method 5) with the
 The starting values of ships, objects, hero, captains and crew are the entries of the same names in `GLOBOBJ0`. Most fields
 inside the records are not mapped.
 
-Checked: a save made by the running game parses with no bytes left. The game loads it again, in all three languages. Saves
-from the original under DOS have not been tried.
+Checked: a save made by the running game parses with no bytes left. The game loads it again, in all three languages. A save
+written by the original in DOSBox-X also parses completely and loads in the port.
 
 ## Settings (SL.COM)
 
