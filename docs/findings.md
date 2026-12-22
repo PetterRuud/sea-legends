@@ -62,8 +62,8 @@
 
 - Goods: table at 0xcc71c, 22 bytes each: number, icon, seen, then the extreme prices so far with town and day. Shops sell at 1.04 and buy at
   0.96 times the price of the town.
-- Bug: on the page of one kind of goods the labels are swapped. "Maximum price was" shows the lowest price a shop paid, "Minimum price was"
-  the highest price a shop asked. Not changed yet.
+- Bug: on the page of one kind of goods the original has the two prices the wrong way round. "Maximum price was" shows the lowest price a
+  shop paid, "Minimum price was" the highest price a shop asked. The port shows them the right way (`PRICES` in `native/fixes.h`).
 - "Trade Info" lists the towns visited, with what they produce and need, but no prices.
 
 ## Compared with DOSBox-X
