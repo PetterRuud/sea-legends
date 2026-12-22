@@ -20,6 +20,11 @@ func _ready() -> void:
 	$Setup/Choose.pressed.connect(dialog.popup_centered)
 	dialog.dir_selected.connect(_on_folder_chosen)
 	play.pressed.connect(_play)
+	$Setup/Resume.pressed.connect(func() -> void:
+		Game.load_at_start = true
+		_play())
+	$Setup/Settings.pressed.connect(_show_settings)
+	SettingsPanel.apply()
 	$Setup/ShowLicences.pressed.connect(licences.popup_centered)
 	($Licences/Text as TextEdit).text = "Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s" % [
 		Engine.get_license_text(), FileAccess.get_file_as_string("res://data/ymfm_license.txt")]
@@ -42,8 +47,19 @@ func _ready_to_play() -> void:
 		GameData.save_setting("language", 0)
 	message.text = "Sea Legends"
 	play.show()
+	$Setup/Resume.visible = GameData.setting("save_anywhere", false) and FileAccess.file_exists(Game.QUICK_SAVE)
 	play.grab_focus()
 	$Setup/Choose.text = "Use another folder..."
+
+
+func _show_settings() -> void:
+	var panel := SettingsPanel.new()
+	add_child(panel)
+	panel.closed.connect(func() -> void:
+		panel.queue_free()
+		$Setup/Settings.grab_focus()
+		if GameData.folder:
+			_ready_to_play())
 
 
 func _play() -> void:

@@ -33,6 +33,10 @@ public:
 		}
 		if (out.size() > (size_t)RATE * 2) out.erase(out.begin(), out.end() - (size_t)RATE * 2);
 	}
+	void state(State &s) {
+		std::vector<u8> chip; if (s.saving) { ymfm::ymfm_saved_state c(chip, true); opl_.save_restore(c); } s(chip); if (!s.saving) { ymfm::ymfm_saved_state c(chip, false); opl_.save_restore(c); out.clear(); }
+		s(irq, us_, made_, opl_reg_, t_, opl_status_, t_ctl_, t_end_, dma_, flip_, reply_, last_, test_, cmd_, reset_, irq8_, irq16_, playing_, paused_, auto_, wide_, signed_, stereo_, dac_on_, rate_, phase_, block_, left_in_block_, left_, right_, dac_l_, dac_r_, dac_gain_, next_block_, mix_i_, mix_);
+	}
 	bool handles(u16 p) const { return (p >= 0x220 && p <= 0x22f) || (p >= 0x388 && p <= 0x38b) || p < 0x10 || (p >= 0x81 && p <= 0x8f) || (p >= 0xc0 && p <= 0xdf); }
 
 	u8 in(u16 p) {

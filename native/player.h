@@ -32,23 +32,32 @@ public:
 	std::string log() { std::lock_guard<std::mutex> l(lock_); std::string s; s.swap(log_); return s; }
 	std::string error() { std::lock_guard<std::mutex> l(lock_); return error_; }
 	std::atomic<double> game_ms{ 0 }, load{ 0 };
+	std::atomic<bool> fast{ false }; // four times the speed, without sound
+	std::atomic<int> playing{ 0 };   // Machine::Mode
+	std::vector<u8> snapshot() { std::lock_guard<std::mutex> l(machine_lock_); return running ? machine->snapshot() : std::vector<u8>(); }
+	// Returns an error text, or nothing.
+	std::string resume(std::vector<u8> d) {
+		std::lock_guard<std::mutex> l(machine_lock_); if (!running) return "The game is not running.";
+		try { machine->resume(std::move(d)); } catch (std::exception &e) { return e.what(); } next_picture_ = 0; { std::lock_guard<std::mutex> q(lock_); input_.clear(); sound_.clear(); } show(); return "";
+	}
 
 private:
 	struct Input { int key, x, y, b; };
-	std::mutex lock_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_;
+	std::mutex lock_, machine_lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_;
+	void show() { int w, h; next_picture_ = machine->ms() + 14; if (!machine->picture(px_, w, h)) return; std::lock_guard<std::mutex> l(lock_); rgba_.swap(px_); w_ = w; h_ = h; fresh_ = true; }
 	void loop() {
-		using Clock = std::chrono::steady_clock; auto last = Clock::now(); double owed = 0, next_picture = 0; std::vector<u8> px;
+		using Clock = std::chrono::steady_clock; auto last = Clock::now(); double owed = 0; const double speed = machine->speed;
 		try {
 			while (running && !machine->quit) {
 				auto t = Clock::now(); owed += std::chrono::duration<double, std::milli>(t - last).count(); last = t; if (paused) owed = 0;
 				if (owed < 2) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); continue; }
-				double n = std::min(owed, 8.0); owed = std::min(owed - n, 100.0); // too slow a computer: the game slows down instead of catching up
+				std::lock_guard<std::mutex> m(machine_lock_); double n = std::min(owed, 8.0); owed = std::min(owed - n, 100.0); // too slow a computer: the game slows down instead of catching up
 				std::vector<Input> in; { std::lock_guard<std::mutex> l(lock_); in.swap(input_); }
 				for (auto &i : in) if (i.key >= 0) machine->key((u8)i.key); else machine->mouse(i.x, i.y, i.b);
-				machine->run_ms(n); game_ms = machine->ms(); load = load * 0.95 + 0.05 * std::chrono::duration<double, std::milli>(Clock::now() - t).count() / n;
-				int w, h; bool shown = false; if (machine->ms() >= next_picture) { next_picture = machine->ms() + 14; shown = machine->picture(px, w, h); }
-				std::lock_guard<std::mutex> l(lock_); auto &o = machine->sound.out; sound_.insert(sound_.end(), o.begin(), o.end()); o.clear(); if (sound_.size() > 40000) sound_.erase(sound_.begin(), sound_.end() - 20000);
-				if (shown) { rgba_.swap(px); w_ = w; h_ = h; fresh_ = true; }
+				// The processor is slowed down for this, so that it needs little more of the computer than usual.
+				const int FAST = 4; const bool f = fast; machine->speed = f ? std::min(speed, 100e6 / FAST) : speed; machine->run_ms(f ? n * FAST : n); playing = machine->playing(); game_ms = machine->ms(); load = load * 0.95 + 0.05 * std::chrono::duration<double, std::milli>(Clock::now() - t).count() / n;
+				if (machine->ms() >= next_picture_) { show(); if (f) next_picture_ += 14 * (FAST - 1); }
+				std::lock_guard<std::mutex> l(lock_); auto &o = machine->sound.out; if (f) o.clear(); sound_.insert(sound_.end(), o.begin(), o.end()); o.clear(); if (sound_.size() > 40000) sound_.erase(sound_.begin(), sound_.end() - 20000);
 			}
 		} catch (std::exception &e) { std::lock_guard<std::mutex> l(lock_); error_ = e.what(); }
 		running = false;

@@ -25,6 +25,12 @@ std::string as_text(GDExtensionConstVariantPtr v) {
 	API(GDExtensionInterfaceStringToUtf8Chars, string_to_utf8_chars); alignas(8) u8 t[8]; take<GDEXTENSION_VARIANT_TYPE_STRING>(t, v);
 	std::string s((size_t)string_to_utf8_chars(t, nullptr, 0), 0); string_to_utf8_chars(t, s.data(), (GDExtensionInt)s.size()); destroy_string(t); return s;
 }
+std::vector<u8> as_bytes(GDExtensionConstVariantPtr v) {
+	API(GDExtensionInterfaceVariantCall, variant_call); API(GDExtensionInterfaceVariantDestroy, variant_destroy); API(GDExtensionInterfacePackedByteArrayOperatorIndexConst, packed_byte_array_operator_index_const);
+	static const auto inside = api<GDExtensionInterfaceGetVariantGetInternalPtrFunc>("variant_get_ptr_internal_getter")(GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY);
+	alignas(8) u8 n[40]; GDExtensionCallError e; Name size("size"); variant_call((GDExtensionVariantPtr)v, size.d, nullptr, 0, n, &e); s64 count = as_int(n); variant_destroy(n); if (count <= 0) return {};
+	const u8 *p = packed_byte_array_operator_index_const(inside((GDExtensionVariantPtr)v), 0); return std::vector<u8>(p, p + count);
+}
 // A new packed array in r; returns its data.
 template <int TYPE> void *give_array(GDExtensionVariantPtr r, s64 size) {
 	API(GDExtensionInterfaceVariantCall, variant_call); API(GDExtensionInterfaceVariantDestroy, variant_destroy);
@@ -47,6 +53,12 @@ const Method METHODS[] = {
 	{ "set_paused", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->paused = as_int(a[0]) != 0; } },
 	{ "set_speed", { FLOAT }, NIL, [](Game &g, Args a, Ret) { if (!g.p->running) g.p->machine->speed = std::max(1.0, as_double(a[0])) * 1e6; } },
 	{ "set_clock", { INT, INT, INT, FLOAT }, NIL, [](Game &g, Args a, Ret) { if (g.p->running) return; auto &m = *g.p->machine; m.year = (int)as_int(a[0]); m.month = (int)as_int(a[1]); m.day = (int)as_int(a[2]); m.day_ms = as_double(a[3]) * 1000; } },
+	{ "set_skip_intro", { BOOL }, NIL, [](Game &g, Args a, Ret) { if (!g.p->running) g.p->machine->skip_intro = as_int(a[0]) != 0; } },
+	{ "set_fast", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->fast = as_int(a[0]) != 0; } },
+	{ "get_mode", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.p->playing); } }, // 0 scenes, 1 battle, 2 fencing
+	// The whole state of the game, for saving anywhere. load_state returns an error text, or nothing.
+	{ "save_state", {}, BYTES, [](Game &g, Args, Ret r) { auto d = g.p->snapshot(); void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size()); } },
+	{ "load_state", { BYTES }, STRING, [](Game &g, Args a, Ret r) { give_text(r, g.p->resume(as_bytes(a[0]))); } },
 	{ "key", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->key((int)as_int(a[0]) & 255); } },
 	{ "mouse", { INT, INT, INT }, NIL, [](Game &g, Args a, Ret) { g.p->mouse((int)as_int(a[0]), (int)as_int(a[1]), (int)as_int(a[2])); } },
 	// RGBA pixels of the newest picture; empty when nothing changed since the last call.

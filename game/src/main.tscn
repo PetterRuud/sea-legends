@@ -29,9 +29,9 @@ theme_override_font_sizes/font_size = 12
 
 [node name="Setup" type="VBoxContainer" parent="."]
 offset_left = 80.0
-offset_top = 120.0
+offset_top = 60.0
 offset_right = 560.0
-offset_bottom = 380.0
+offset_bottom = 420.0
 theme_override_constants/separation = 16
 
 [node name="Message" type="Label" parent="Setup"]
@@ -44,6 +44,12 @@ custom_minimum_size = Vector2(160, 0)
 size_flags_horizontal = 0
 text = "Play"
 
+[node name="Resume" type="Button" parent="Setup"]
+visible = false
+custom_minimum_size = Vector2(160, 0)
+size_flags_horizontal = 0
+text = "Continue quick save"
+
 [node name="Language" type="OptionButton" parent="Setup"]
 visible = false
 custom_minimum_size = Vector2(160, 0)
@@ -52,6 +58,10 @@ size_flags_horizontal = 0
 [node name="Choose" type="Button" parent="Setup"]
 size_flags_horizontal = 0
 text = "Choose folder..."
+
+[node name="Settings" type="Button" parent="Setup"]
+size_flags_horizontal = 0
+text = "Settings..."
 
 [node name="ShowLicences" type="Button" parent="Setup"]
 size_flags_horizontal = 0

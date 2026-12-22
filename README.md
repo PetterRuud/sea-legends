@@ -9,7 +9,33 @@ No files of the original game are in this repository.
 
 Build it as described in `docs/runtime.md`, start it, and pick the folder that holds your copy.
 
-Keys, from the original's own README:
+The port adds these. The game itself plays as in the original unless you change the settings.
+
+| Key | Controller | |
+|---|---|---|
+| F12 | Start | port menu: settings, quick save and load, quit |
+| Ctrl+F | hold right trigger | fast-forward, four times the speed, without sound |
+| Ctrl+S, Ctrl+L | | quick save and load, anywhere. Off until you turn on "Save anywhere": the original only saves in a church |
+| Alt+Enter | | full screen |
+
+The settings also have the volume, a sharp or smooth picture, skipping the introduction, and other keys. Moving a letter key also
+affects typing the name of a saved game.
+
+Controller:
+
+| | Towns, ship, map | Battle | Fencing |
+|---|---|---|---|
+| Left stick | pointer | steer, sails | step, cuts, thrusts |
+| Right stick | | look around; press for the next view | |
+| A | click | fire | |
+| B | Esc | salvo | |
+| X | Enter | attack, confirm | |
+| Y | map | tactical map | |
+| Shoulders | boatswain, main menu | previous, next target | |
+| D-pad | arrow keys | up hull, left masts, right deck; down: next kind of shot | same as the stick |
+| Back | Esc | leave the battle | Esc |
+
+Keys of the game, from the original's own README. They can be moved in the settings:
 
 | Where | Key | |
 |---|---|---|

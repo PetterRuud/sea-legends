@@ -1,0 +1,168 @@
+extends SceneTree
+## Tests what the port adds. Changes settings, so give it a home folder of its own:
+##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures>
+
+var scene: Node
+var out := ""
+var failed := 0
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func check(what: String, ok: bool, detail: Variant = "") -> void:
+	print("ok   " if ok else "FAIL ", what, "  ", detail)
+	failed += int(not ok)
+
+
+func wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func press(code: Key, ctrl := false) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = code
+		e.keycode = code
+		e.ctrl_pressed = ctrl
+		e.pressed = down
+		Input.parse_input_event(e)
+		await wait(0.1)
+
+
+func axis(which: JoyAxis, value: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = which
+	e.axis_value = value
+	Input.parse_input_event(e)
+
+
+func button(which: JoyButton, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = which
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(out.path_join(name + ".png"))
+
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	out = args[1]
+	var data := root.get_node("GameData")
+	data._use(data.locate(args[0]))
+	data.save_setting("skip_intro", true)
+	data.save_setting("save_anywhere", false)
+	data.save_setting("keys", {})
+
+	var settings: GDScript = load("res://src/settings.gd")
+	var bindings := {KEY_ALT: KEY_F, KEY_F: KEY_ALT}
+	check("moved key", settings.translate(KEY_F, bindings) == KEY_ALT)
+	check("old key is free", settings.translate(KEY_ALT, {KEY_ALT: KEY_F}) == KEY_NONE)
+	check("other keys stay", settings.translate(KEY_A, bindings) == KEY_A)
+
+	scene = load("res://src/game.tscn").instantiate()
+	root.add_child(scene)
+	await wait(7)
+	var game: Object = scene._game
+	await shot("1_menu_after_skip")
+	check("menu reached in 7 s", scene._texture.get_width() == 640 and scene._texture.get_height() == 480, scene._texture.get_size())
+
+	var old := FileAccess.get_md5(scene.QUICK_SAVE)  # empty if there is none
+	await press(KEY_S, true)
+	check("no quick save when it is off", FileAccess.get_md5(scene.QUICK_SAVE) == old)
+	data.save_setting("save_anywhere", true)
+	await press(KEY_S, true)
+	check("quick save", FileAccess.file_exists(scene.QUICK_SAVE), FileAccess.get_file_as_bytes(scene.QUICK_SAVE).size())
+	var saved_at: float = game.get_time()
+
+	await press(KEY_ENTER)
+	await wait(1)
+	await press(KEY_ENTER)
+	await wait(3)
+	await shot("2_sailing")
+	var from: float = game.get_time()
+	var clock := Time.get_ticks_usec()
+	await press(KEY_F, true)
+	await wait(4)
+	check("fast forward", (game.get_time() - from) / ((Time.get_ticks_usec() - clock) / 1000.0) > 2.5, (game.get_time() - from) / ((Time.get_ticks_usec() - clock) / 1000.0))
+	await shot("3_fast")
+	await press(KEY_F, true)
+
+	await press(KEY_L, true)
+	check("quick load goes back in time", game.get_time() < saved_at + 1500, [saved_at, game.get_time()])
+	await wait(0.5)
+	await shot("4_loaded")
+	scene.quick_load()
+	check("still running after loading twice", game.is_running() == 1, game.get_error())
+
+	# A damaged quick save must not harm the running game.
+	check("damaged save is refused", game.load_state(game.save_state().slice(0, 5000000)) != "", game.load_state(PackedByteArray([1, 2, 3])))
+	await wait(0.5)
+	check("and the game goes on", game.is_running() == 1)
+
+	# The controller, if the system lets the test pretend there is one.
+	var before: Vector2 = scene._pointer
+	scene.pad._read(0, 0, 0.1, {})
+	axis(JOY_AXIS_LEFT_X, 1.0)
+	await wait(0.1)
+	scene.pad._read(0, 0, 0.1, {})
+	check("stick moves the pointer", scene._pointer.x > before.x + 20, scene._pointer)
+	var want := {}
+	scene.pad._read(0, 1, 0.1, want)
+	check("stick turns the ship", want.has(KEY_RIGHT), want)
+	want = {}
+	axis(JOY_AXIS_LEFT_Y, -1.0)
+	await wait(0.1)
+	scene.pad._read(0, 2, 0.1, want)
+	check("diagonal while fencing", want.has(KEY_KP_9), want)
+	axis(JOY_AXIS_LEFT_X, 0)
+	axis(JOY_AXIS_LEFT_Y, 0)
+	button(JOY_BUTTON_A, true)
+	await wait(0.1)
+	want = {}
+	scene.pad._read(0, 1, 0.1, want)
+	check("A fires", want.has(KEY_ALT), want)
+	button(JOY_BUTTON_A, false)
+	button(JOY_BUTTON_START, true)
+	await wait(0.2)
+	button(JOY_BUTTON_START, false)
+	check("Start opens the menu", scene.menu.visible)
+	var paused_at: float = game.get_time()
+	await wait(0.5)
+	check("the game waits meanwhile", game.get_time() - paused_at < 20)
+	await shot("5_port_menu")
+	scene.menu._show_settings(true)
+	await wait(0.3)
+	check("settings fill the window", scene.menu._panel.size == Vector2(640, 480), scene.menu._panel.size)
+	await shot("6_settings")
+	# Move "Fire" to F, which nothing else uses.
+	scene.menu._panel._wait_for_key(KEY_ALT)
+	await press(KEY_F)
+	check("key moved in the settings", data.setting("keys", {}) == {KEY_ALT: KEY_F}, data.setting("keys", {}))
+	# Then to the key of "Balls": the two change places.
+	scene.menu._panel._wait_for_key(KEY_ALT)
+	await press(KEY_C)
+	check("keys change places", data.setting("keys", {}) == {KEY_ALT: KEY_C, KEY_C: KEY_F}, data.setting("keys", {}))
+	scene.menu._panel.closed.emit()
+	await press(KEY_F12)
+	check("F12 closes it", not scene.menu.visible)
+	await press(KEY_F12)
+	check("F12 opens it", scene.menu.visible)
+	scene.queue_free()
+	await wait(0.5)
+	var start: Node = load("res://src/main.tscn").instantiate()
+	root.add_child(start)
+	await wait(0.5)
+	check("start screen offers the quick save", start.get_node("Setup/Resume").visible)
+	await shot("7_start")
+	start.get_node("Setup/Resume").pressed.emit()
+	start.queue_free()
+	await wait(2)
+	check("and continues it", current_scene != null and current_scene._game.get_time() > saved_at, current_scene._game.get_time() if current_scene else 0)
+	print("failed: ", failed)
+	quit(failed)

@@ -1,6 +1,6 @@
 // Runs the game without a window, following a steps file. For tests and reference pictures.
 // usage: headless <game folder> <cd image or folder> <user folder> <out folder> <steps file, or - for standard input> [speed in million instructions/s] [language 0-2]
-// Steps: wait <ms>, shot <name>, move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, sound on|off, set <script variable> <number>, script <line | line ...>, trace on|off,
+// Steps: wait <ms>, shot <name>, move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, sound on|off, set <script variable> <number>, script <line | line ...>, save <name>, load <name>, trace on|off,
 // where (code addresses on the stack). The sound goes to <out>/sound.raw.
 #include "machine.h"
 #include <chrono>
@@ -23,6 +23,8 @@ int main(int n, char **a) {
 			if (c == "wait") { s >> x; run(x); } else if (c == "shot") { s >> name; shot(name); } else if (c == "move") { s >> x >> y; m.mouse(x, y, 0); run(60); }
 			else if (c == "click" || c == "rclick") { s >> x >> y; click(x, y, c == "click" ? 1 : 2); } else if (c == "key") { s >> name; x = std::stoi(name, nullptr, 0); m.key((u8)x); run(60); m.key((u8)(x | 0x80)); run(60); }
 			else if (c == "down" || c == "up") { s >> name; m.key((u8)(std::stoi(name, nullptr, 0) | (c == "up" ? 0x80 : 0))); run(20); }
+			else if (c == "save") { s >> name; auto d = m.snapshot(); fwrite(d.data(), 1, d.size(), FilePtr(open_file(out / name, "wb")).get()); }
+			else if (c == "load") { s >> name; std::ifstream in(out / name, std::ios::binary); m.resume(std::vector<u8>(std::istreambuf_iterator<char>(in), {})); }
 			else if (c == "set") { s >> name >> x; m.call(0x52960, name, (u32)x); run(5); }
 			else if (c == "script") { std::getline(s, name); std::replace(name.begin(), name.end(), '|', '\n'); m.call(0x54210, name + "\n", 0); run(5); }
 			else if (c == "trace") { s >> name; m.trace = name == "on"; }

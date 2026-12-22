@@ -48,7 +48,20 @@ public:
 	// Runs the game for this much of its own time.
 	void run_ms(double n) { double end = us_ + n * 1000; while (us_ < end && !quit) { try { slice(std::min(end, us_ + 250)); } catch (Quit &q) { quit = true; exit_code = q.code; } } }
 
-	void key(u8 scancode) { keys_.push_back(scancode); }
+	// Everything the game is doing at this moment. Only between calls of run_ms.
+	std::vector<u8> snapshot() { State s; state(s); return std::move(s.data); }
+	// Continues from a snapshot. When it cannot be used, this throws and nothing has changed.
+	void resume(std::vector<u8> d) {
+		std::vector<u8> before = snapshot(); auto files = std::move(open_); open_.clear();
+		try { State s(std::move(d)); state(s); if (!s.finished()) throw std::runtime_error("The quick save is damaged."); }
+		catch (...) { State s(std::move(before)); state(s); open_ = std::move(files); throw; }
+		for (int i = 0; i < 128; i++) if (down_[i]) key((u8)(i | 0x80)); // nobody holds these keys any more
+	}
+	enum Mode { SCENE, BATTLE, FENCING };
+	Mode playing() const { u32 fence, battle; memcpy(&fence, &mem[SHIFT + 0x1561cc], 4); memcpy(&battle, &mem[SHIFT + 0x14e408], 4); return fence ? FENCING : battle ? BATTLE : SCENE; }
+	bool skip_intro = false; // presses Escape in each animation before the first menu
+
+	void key(u8 scancode) { if (scancode != 0xe0) down_[scancode & 127] = !(scancode & 128); keys_.push_back(scancode); }
 	void mouse(int x, int y, int buttons) {
 		int ev = x != mx_ || y != my_; for (int i = 0; i < 2; i++) if ((buttons ^ mb_) >> i & 1) { bool down = buttons >> i & 1; ev |= (down ? 2 : 4) << 2 * i; (down ? press_ : release_)[i]++; }
 		mx_ = x; my_ = y; mb_ = buttons; if (!ev) return;
@@ -77,7 +90,19 @@ private:
 	struct Vector { u16 sel; u32 off; } vec_[256] = {};
 	double us_ = 0; u32 top_ = HEAP, low_ = LOWDOS; u16 next_sel_ = 0x80; u32 dta_ = 0; int depth_ = 0;
 	std::map<int, std::unique_ptr<Drives::File>> open_; std::vector<Drives::Found> found_;
-	std::map<std::string, int> odd_;
+	std::map<std::string, int> odd_; bool down_[128] = {}; double skip_at_ = 0;
+
+	void state(State &s) {
+		static constexpr char ID[] = "Sea Legends quick save 1"; char id[sizeof ID]; memcpy(id, ID, sizeof ID); s(id); if (memcmp(id, ID, sizeof ID)) throw std::runtime_error("The quick save is from another version.");
+		u32 n = (u32)open_.size(); s(n);
+		if (s.saving) for (auto &[h, f] : open_) { int number = h; s(number, f->dos, f->pos); }
+		else for (u32 i = 0; i < n; i++) { int h; std::string dos; s64 pos; s(h, dos, pos); auto f = drives.open(dos); if (!f) throw std::runtime_error("A file the quick save needs is missing: " + dos); f->pos = pos; open_[h] = std::move(f); }
+		n = (u32)found_.size(); s(n); if (!s.saving) found_.assign(std::min<u32>(n, 10000), {}); for (auto &f : found_) s(f.name, f.size);
+		Cpu::state(s); sound.state(s);
+		s(year, month, day, day_ms, vec_, us_, top_, low_, next_sel_, dta_, depth_, down_, skip_at_, tick_at_, pit_, pit_byte_, pit_low_, tick_, keys_, scan_, slice_us_, slice_start_, mouse_, saved_, in_mouse_, mx_, my_, mb_, press_, release_, range_, mouse_mask_, callback_, callback_regs_, pending_, serving_, pic_mask_);
+		s(mode_, bank_, pal_, dac_, dac_read_, planar_, latch_copy_, latch_, mask_, read_plane_, crtc_, seq_, gc_, seq_i_, gc_i_, crtc_i_); s.memory(vram_.data(), vram_.size()); s.memory(planes_[0], sizeof planes_);
+		if (!s.saving) { bank_ &= 15; window = planar_ ? nullptr : &vram_[bank_ << 16]; }
+	}
 
 	static std::string hex(u32 v) { char b[12]; snprintf(b, sizeof b, "%x", v); return b; }
 	u32 where() const { return real ? base[CS] + eip : eip - SHIFT; }
@@ -94,6 +119,7 @@ private:
 	void slice(double until) {
 		if (tick_at_ > us_ && tick_at_ < until) until = tick_at_;
 		if (us_ >= tick_at_) { tick_ = true; tick_at_ = std::max(tick_at_ + pit_ * 1e6 / 1193182, us_); }
+		if (skip_at_ && us_ >= skip_at_) { skip_at_ = 0; key(1); key(0x81); }
 		deliver(); slice_us_ = us_; slice_start_ = executed; run(std::max<u64>(1, (u64)((until - us_) * speed / 1e6)));
 		us_ = std::max(now(), us_); slice_us_ = us_; slice_start_ = executed; housekeeping();
 	}
@@ -285,7 +311,7 @@ private:
 	void graphics(int i, u8 v) { gc_[i] = v; if (i == 4) read_plane_ = v & 3; else if (i == 5) { latch_copy_ = (v & 3) == 1; if (v & 2 && planar_) odd("vga write mode"); } else if (i == 8 && v != 255 && planar_) odd("vga bit mask"); }
 	int video(u16 ax, u16 bx, u16 dx) {
 		if (ax == 0x4f05) { if (!(bx >> 8)) { bank_ = dx & 15; if (!planar_) window = &vram_[bank_ << 16]; } return 0x4f; }
-		if (ax == 0x4f02 || ax >> 8 == 0) { mode_ = ax == 0x4f02 ? bx & 0x3fff : ax & 0x7f; log("video mode " + hex(mode_)); std::fill(vram_.begin(), vram_.end(), 0); bank_ = 0; crtc_[12] = crtc_[13] = 0; set_planar(false); return ax == 0x4f02 ? 0x4f : ax; }
+		if (ax == 0x4f02 || ax >> 8 == 0) { mode_ = ax == 0x4f02 ? bx & 0x3fff : ax & 0x7f; log("video mode " + hex(mode_)); if (mode_ > 0x100) skip_intro = false, skip_at_ = 0; else if (skip_intro && mode_ == 0x13) skip_at_ = now() + 300e3; std::fill(vram_.begin(), vram_.end(), 0); bank_ = 0; crtc_[12] = crtc_[13] = 0; set_planar(false); return ax == 0x4f02 ? 0x4f : ax; }
 		if (ax == 0x4f03 || ax == 0x4f07) return 0x4f;
 		odd("int 10 ax=" + hex(ax) + " bx=" + hex(bx)); return -1;
 	}

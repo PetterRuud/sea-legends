@@ -1,6 +1,9 @@
+class_name Game
 extends Control
 ## The game: shows the picture of the original program, plays its sound and passes on mouse and keyboard.
 
+## The quick save: one snapshot of the whole game. Set `load_at_start` before opening this scene to continue from it.
+const QUICK_SAVE := "user://quick.save"
 const SOUND_RATE := 49716.0  # what the emulated sound card makes
 const SCANCODES := {
 	KEY_ESCAPE: 0x01, KEY_1: 0x02, KEY_2: 0x03, KEY_3: 0x04, KEY_4: 0x05, KEY_5: 0x06, KEY_6: 0x07, KEY_7: 0x08, KEY_8: 0x09,
@@ -23,11 +26,22 @@ const EXTENDED := {  # these send E0 first
 @onready var picture: TextureRect = $Picture
 @onready var speaker: AudioStreamPlayer = $Speaker
 @onready var message: Label = $Message
+@onready var notice: Label = $Notice
+@onready var menu: Control = $Menu
+@onready var pad: Node = $Pad
 
 var _game: Object
 var _texture: ImageTexture
 var _buttons := 0
 var _held := {}  # keys the game believes are down
+var _pointer := Vector2(320, 240)
+var _bindings := {}
+var _fast := false
+var _pad_fast := false
+var _focused := true
+var _notice_until := 0
+
+static var load_at_start := false
 
 
 func _ready() -> void:
@@ -37,6 +51,7 @@ func _ready() -> void:
 	var now := Time.get_datetime_dict_from_system()
 	_game.set_clock(now.year, now.month, now.day, now.hour * 3600.0 + now.minute * 60.0 + now.second)
 	_game.set_speed(GameData.setting("speed", 60.0))
+	_game.set_skip_intro(GameData.setting("skip_intro", false))
 	var error: String = _game.start(GameData.folder, GameData.cd, ProjectSettings.globalize_path("user://game"), true, GameData.setting("language", 0))
 	if error:
 		return _fail(error)
@@ -45,7 +60,13 @@ func _ready() -> void:
 	stream.buffer_length = 0.12
 	speaker.stream = stream
 	speaker.play()
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	menu.closed.connect(_close_menu)
+	menu.save_chosen.connect(quick_save)
+	menu.load_chosen.connect(quick_load)
+	_close_menu()
+	if load_at_start:
+		load_at_start = false
+		quick_load()
 
 
 func _exit_tree() -> void:
@@ -61,9 +82,12 @@ func _fail(text: String) -> void:
 	picture.hide()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	notice.visible = Time.get_ticks_msec() < _notice_until or (_fast or _pad_fast)
 	if _game == null:
 		return
+	if not menu.visible and _focused:
+		pad.update(_game.get_mode(), delta)
 	if OS.is_debug_build():
 		var lines: String = _game.take_log()
 		if lines and "--log" in OS.get_cmdline_user_args():
@@ -81,6 +105,73 @@ func _process(_delta: float) -> void:
 		_fail("The game stopped unexpectedly:\n" + error)
 		_game.free()
 		_game = null
+
+
+## Saves everywhere, if the player allowed it. The original only saves in a church.
+func quick_save() -> void:
+	if not GameData.setting("save_anywhere", false):
+		return
+	var data: PackedByteArray = _game.save_state()
+	var file := FileAccess.open_compressed(QUICK_SAVE + ".new", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	if data.is_empty() or file == null or not file.store_buffer(data):
+		return _tell("The game could not be saved.")
+	file.close()
+	# The old save stays until the new one is complete.
+	var err := DirAccess.rename_absolute(QUICK_SAVE + ".new", QUICK_SAVE)
+	_tell("Saved." if err == OK else "The game could not be saved.")
+
+
+func quick_load() -> void:
+	if not GameData.setting("save_anywhere", false):
+		return
+	var file := FileAccess.open_compressed(QUICK_SAVE, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if file == null:
+		return _tell("There is no quick save yet.")
+	var error: String = _game.load_state(file.get_buffer(file.get_length()))
+	_tell(error if error else "Loaded.")
+
+
+func _tell(text: String) -> void:
+	notice.text = text
+	_notice_until = Time.get_ticks_msec() + 2500
+
+
+func set_fast(on: bool) -> void:
+	_fast = on
+	_update_fast()
+
+
+## Fast-forward for as long as a controller's trigger is held.
+func hold_fast(on: bool) -> void:
+	if on != _pad_fast:
+		_pad_fast = on
+		_update_fast()
+
+
+func _update_fast() -> void:
+	_game.set_fast(_fast or _pad_fast)
+	if _fast or _pad_fast:
+		notice.text = "Fast forward"
+		_notice_until = 0
+
+
+func _open_menu() -> void:
+	_release_keys()
+	menu.open(FileAccess.file_exists(QUICK_SAVE))
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_update_pause()
+
+
+func _close_menu() -> void:
+	menu.hide()
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	_bindings = GameData.setting("keys", {})
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if GameData.setting("smooth", true) else CanvasItem.TEXTURE_FILTER_NEAREST
+	_update_pause()
+
+
+func _update_pause() -> void:
+	_game.set_paused(menu.visible or not _focused)
 
 
 func show_picture(pixels: PackedByteArray, width: int, height: int) -> void:
@@ -102,24 +193,58 @@ func _play(frames: PackedVector2Array) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _game == null:
+	if _game == null or menu.visible:
 		return
 	if event is InputEventMouse:
 		if event is InputEventMouseButton:
 			var bit := 1 if event.button_index == MOUSE_BUTTON_LEFT else 2 if event.button_index == MOUSE_BUTTON_RIGHT else 0
 			_buttons = _buttons | bit if event.pressed else _buttons & ~bit
 		var at := picture.get_global_transform().affine_inverse() * (event as InputEventMouse).position / picture.size
-		_game.mouse(clampi(int(at.x * 640), 0, 639), clampi(int(at.y * 480), 0, 479), _buttons)
+		_pointer = (at * Vector2(640, 480)).clamp(Vector2.ZERO, Vector2(639, 479))
+		_game.mouse(int(_pointer.x), int(_pointer.y), _buttons)
+	elif event is InputEventJoypadButton:
+		if event.pressed and event.button_index == JOY_BUTTON_START:
+			get_viewport().set_input_as_handled()  # it would press a button of the menu
+			_open_menu()
 	elif event is InputEventKey:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo and key.physical_keycode == KEY_ENTER and key.alt_pressed:
-			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+			GameData.save_setting("fullscreen", not GameData.setting("fullscreen", false))
+			SettingsPanel.apply()
 			return
-		_key(key.physical_keycode, key.pressed)
+		if key.pressed and key.ctrl_pressed and key.physical_keycode in [KEY_S, KEY_L, KEY_F]:
+			if not key.echo:
+				match key.physical_keycode:
+					KEY_S: quick_save()
+					KEY_L: quick_load()
+					KEY_F: set_fast(not _fast)
+			return
+		var code := SettingsPanel.translate(key.physical_keycode, _bindings)
+		if code == KEY_F12:
+			if key.pressed and not key.echo:
+				_open_menu()
+			return
+		send_key(code, key.pressed)
 
 
-func _key(code: Key, pressed: bool) -> void:
+## Moves the original's pointer, by a distance in its own pixels.
+func move_pointer(by: Vector2) -> void:
+	_pointer = (_pointer + by).clamp(Vector2.ZERO, Vector2(639, 479))
+	_game.mouse(int(_pointer.x), int(_pointer.y), _buttons)
+
+
+func click(down: bool) -> void:
+	_buttons = _buttons | 1 if down else _buttons & ~1
+	_game.mouse(int(_pointer.x), int(_pointer.y), _buttons)
+
+
+func _release_keys() -> void:
+	for code: Key in _held.keys():
+		send_key(code, false)
+
+
+## Presses or releases a key of the original.
+func send_key(code: Key, pressed: bool) -> void:
 	if pressed:
 		_held[code] = true
 	else:
@@ -137,8 +262,9 @@ func _notification(what: int) -> void:
 		return
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		# Their release goes to another window, for example Alt in Alt+Tab.
-		for code: Key in _held.keys():
-			_key(code, false)
-		_game.set_paused(true)
+		_release_keys()
+		_focused = false
+		_update_pause()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
-		_game.set_paused(false)
+		_focused = true
+		_update_pause()

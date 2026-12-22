@@ -77,21 +77,15 @@ class Drives {
 public:
 	fs::path game, user, cd_folder; CdImage cd; bool has_image = false;
 	struct File {
-		FilePtr f; const CdImage::Entry *entry = nullptr; std::string name; bool own = false; s64 pos = 0, size = 0;
+		FilePtr f; const CdImage::Entry *entry = nullptr; std::string name, dos; // dos: as the game asked for it
+		bool own = false; s64 pos = 0, size = 0;
 	};
 	struct Found { std::string name; u32 size; };
 
-	std::unique_ptr<File> open(const std::string &dos) {
-		auto [drive, name] = split(dos); auto r = std::make_unique<File>(); r->name = name;
-		if (drive == 'D' && has_image) { auto it = cd.files.find(name); if (it == cd.files.end()) return nullptr; r->entry = &it->second; r->size = it->second.size; return r; }
-		fs::path p; if (drive == 'C') { p = find(user, name); r->own = !p.empty(); if (p.empty() && !gone_.count(name)) p = find(game, name); } else if (drive == 'D') p = find(cd_folder, name);
-		if (p.empty() && drive == 'C' && !gone_.count(name)) return on_cd(name); // e.g. the other languages, which are not installed
-		if (p.empty() || !(r->f = FilePtr(open_file(p, r->own ? "r+b" : "rb")))) return nullptr;
-		r->size = seek_end(r->f.get()); return r;
-	}
+	std::unique_ptr<File> open(const std::string &dos) { auto f = find_file(dos); if (f) f->dos = dos; return f; }
 	std::unique_ptr<File> create(const std::string &dos) {
 		auto [drive, name] = split(dos); if (drive != 'C') return nullptr;
-		auto r = std::make_unique<File>(); r->name = name; r->own = true; fs::path p = target(name);
+		auto r = std::make_unique<File>(); r->name = name; r->dos = dos; r->own = true; fs::path p = target(name);
 		if (!(r->f = FilePtr(open_file(p, "w+b")))) return nullptr;
 		gone_.erase(name); return r;
 	}
@@ -134,6 +128,14 @@ public:
 		std::vector<Found> v; for (auto &[k, s] : r) v.push_back({ k, s }); return v;
 	}
 private:
+	std::unique_ptr<File> find_file(const std::string &dos) {
+		auto [drive, name] = split(dos); auto r = std::make_unique<File>(); r->name = name;
+		if (drive == 'D' && has_image) { auto it = cd.files.find(name); if (it == cd.files.end()) return nullptr; r->entry = &it->second; r->size = it->second.size; return r; }
+		fs::path p; if (drive == 'C') { p = find(user, name); r->own = !p.empty(); if (p.empty() && !gone_.count(name)) p = find(game, name); } else if (drive == 'D') p = find(cd_folder, name);
+		if (p.empty() && drive == 'C' && !gone_.count(name)) return on_cd(name); // e.g. the other languages, which are not installed
+		if (p.empty() || !(r->f = FilePtr(open_file(p, r->own ? "r+b" : "rb")))) return nullptr;
+		r->size = seek_end(r->f.get()); return r;
+	}
 	std::unique_ptr<File> on_cd(const std::string &name) {
 		if (has_image) for (auto &[k, e] : cd.files) if (k == name || (k.size() > name.size() && k.find('\\') == k.size() - name.size() - 1 && k.compare(k.size() - name.size(), name.size(), name) == 0)) { auto r = std::make_unique<File>(); r->name = name; r->entry = &e; r->size = e.size; return r; }
 		for (const char *dir : { "", "SL\\" }) { fs::path p = find(cd_folder, dir + name); if (p.empty()) continue; auto r = std::make_unique<File>(); r->name = name; if (!(r->f = FilePtr(open_file(p, "rb")))) return nullptr; r->size = seek_end(r->f.get()); return r; }

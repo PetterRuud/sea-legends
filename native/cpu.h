@@ -2,6 +2,7 @@
 // Protected mode is 32-bit with flat code, one privilege level, no paging. Real mode is for its sound drivers.
 // x87 uses double precision.
 #pragma once
+#include "state.h"
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -95,6 +96,11 @@ public:
 	struct Context { u32 r[8], eip, flags; u16 sel[6]; bool real; };
 	Context save() const { Context c; memcpy(c.r, r, 32); c.eip = eip; c.flags = flags(); memcpy(c.sel, sel, 12); c.real = real; return c; }
 	void restore(const Context &c) { memcpy(r, c.r, 32); eip = c.eip; real = c.real; set_flags(c.flags); for (int i = 0; i < 6; i++) load_seg(i, c.sel[i]); }
+
+	// Between two instructions only.
+	void state(State &s) {
+		s(r, eip, sel, base, cf, of, df, intf, real, stop, executed, zr_, sr_, pr_, af_, st_, sti_, isint_, top_, fcw_, fsw_); s.memory(mem.data(), mem.size());
+	}
 
 	double st_value(int i) const { return st_[(top_ + i) & 7]; }
 	int fpu_top() const { return top_; }

@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://src/game.gd" id="1"]
+[ext_resource type="Script" path="res://src/pad.gd" id="2"]
+[ext_resource type="Script" path="res://src/game_menu.gd" id="3"]
 
 [node name="Game" type="Control"]
 layout_mode = 3
@@ -24,3 +26,23 @@ offset_top = 160.0
 offset_right = 580.0
 offset_bottom = 320.0
 autowrap_mode = 2
+
+[node name="Pad" type="Node" parent="."]
+script = ExtResource("2")
+
+[node name="Notice" type="Label" parent="."]
+visible = false
+offset_left = 12.0
+offset_top = 446.0
+offset_right = 628.0
+offset_bottom = 472.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+
+[node name="Menu" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("3")
