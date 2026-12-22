@@ -42,7 +42,7 @@ template <int TYPE> void *give_array(GDExtensionVariantPtr r, s64 size) {
 	else { API(GDExtensionInterfacePackedVector2ArrayOperatorIndex, packed_vector2_array_operator_index); return packed_vector2_array_operator_index(p, 0); }
 }
 
-struct Game { std::unique_ptr<Player> p = std::make_unique<Player>(); std::vector<u8> px; std::vector<s16> pcm; int w = 0, h = 0; };
+struct Game { std::unique_ptr<Player> p = std::make_unique<Player>(); std::vector<u8> px, before; std::vector<s16> pcm; int w = 0, h = 0, old_w = 0, old_h = 0; };
 using Args = const GDExtensionConstVariantPtr *; using Ret = GDExtensionVariantPtr;
 struct Method { const char *name; std::vector<int> args; int result; void (*call)(Game &, Args, Ret); };
 enum { NIL = GDEXTENSION_VARIANT_TYPE_NIL, BOOL = GDEXTENSION_VARIANT_TYPE_BOOL, INT = GDEXTENSION_VARIANT_TYPE_INT, FLOAT = GDEXTENSION_VARIANT_TYPE_FLOAT, STRING = GDEXTENSION_VARIANT_TYPE_STRING, BYTES = GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, VECTORS = GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR2_ARRAY };
@@ -64,8 +64,13 @@ const Method METHODS[] = {
 	{ "key", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->key((int)as_int(a[0]) & 255); } },
 	{ "mouse", { INT, INT, INT }, NIL, [](Game &g, Args a, Ret) { g.p->mouse((int)as_int(a[0]), (int)as_int(a[1]), (int)as_int(a[2])); } },
 	// RGBA pixels of the newest picture; empty when nothing changed since the last call.
-	{ "take_picture", {}, BYTES, [](Game &g, Args, Ret r) { bool ok = g.p->picture(g.px, g.w, g.h); size_t n = ok ? g.px.size() : 0; void *d = give_array<BYTES>(r, (s64)n); if (n) memcpy(d, g.px.data(), n); } },
+	{ "take_picture", {}, BYTES, [](Game &g, Args, Ret r) { if (!g.px.empty()) g.before = g.px, g.old_w = g.w, g.old_h = g.h; bool ok = g.p->picture(g.px, g.w, g.h); size_t n = ok ? g.px.size() : 0; void *d = give_array<BYTES>(r, (s64)n); if (n) memcpy(d, g.px.data(), n); } },
 	{ "picture_width", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.w); } }, { "picture_height", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.h); } },
+	// Where it differs from the picture taken before it: position and size of each part. Everything when the size is another.
+	{ "picture_changes", {}, VECTORS, [](Game &g, Args, Ret r) {
+		std::vector<int> c{ 0, 0, g.w, g.h }; if (g.w == g.old_w && g.h == g.old_h && g.before.size() == g.px.size()) c = Player::changes(g.before, g.px, g.w, g.h);
+		float *d = (float *)give_array<VECTORS>(r, (s64)c.size() / 2); for (size_t i = 0; i < c.size(); i++) d[i] = (float)c[i];
+	} },
 	// Stereo sound made since the last call, at 49716 samples a second.
 	{ "take_sound", {}, VECTORS, [](Game &g, Args, Ret r) { g.p->sound(g.pcm); s64 n = (s64)g.pcm.size() / 2; float *d = (float *)give_array<VECTORS>(r, n); for (s64 i = 0; i < 2 * n; i++) d[i] = g.pcm[i] / 32768.0f; } },
 	{ "take_log", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.p->log()); } }, { "get_error", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.p->error()); } },

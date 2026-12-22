@@ -4,7 +4,7 @@ extends PanelContainer
 
 signal closed
 
-enum Look { SHARP, SMOOTH, ENHANCED }
+enum Look { SHARP, SMOOTH, ENHANCED, REPAINTED }
 
 ## Keys that can be moved. The original's own key stays the name of the action.
 const ACTIONS := {
@@ -88,8 +88,9 @@ func _ready() -> void:
 	_row(rows, "Volume", volume)
 	_toggle(rows, "Full screen (Alt+Enter)", "fullscreen", false)
 	var look := OptionButton.new()
-	for text in ["Sharp", "Smooth", "Enhanced"]:  # in the order of Look
+	for text in ["Sharp", "Smooth", "Enhanced", "Repainted"]:  # in the order of Look
 		look.add_item(text)
+	look.set_item_disabled(Look.REPAINTED, RenderingServer.get_rendering_device() == null)  # needs a newer graphics card
 	look.select(GameData.setting("look", Look.SHARP))
 	look.item_selected.connect(func(index: int) -> void: _change("look", index))
 	_row(rows, "Picture", look)

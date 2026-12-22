@@ -5,6 +5,7 @@ extends Control
 ## The quick save: one snapshot of the whole game. Set `load_at_start` before opening this scene to continue from it.
 const QUICK_SAVE := "user://quick.save"
 const SOUND_RATE := 49716.0  # what the emulated sound card makes
+const REPAINT_AT_ONCE := 45.0  # milliseconds
 const SCANCODES := {
 	KEY_ESCAPE: 0x01, KEY_1: 0x02, KEY_2: 0x03, KEY_3: 0x04, KEY_4: 0x05, KEY_5: 0x06, KEY_6: 0x07, KEY_7: 0x08, KEY_8: 0x09,
 	KEY_9: 0x0a, KEY_0: 0x0b, KEY_MINUS: 0x0c, KEY_EQUAL: 0x0d, KEY_BACKSPACE: 0x0e, KEY_TAB: 0x0f, KEY_Q: 0x10, KEY_W: 0x11,
@@ -36,6 +37,10 @@ var _texture: ImageTexture
 var _sides: ImageTexture
 var _look := 0
 var _materials := {}
+var _repaint: Repaint  # while that look is chosen and possible
+var _stale := true  # what it has does not fit the picture
+var _calm_since := 0  # when a large part of the picture last changed
+var _pixels: PackedByteArray
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -83,6 +88,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_drop_repaint()
 	if _game:
 		_game.stop()
 		_game.free()
@@ -106,7 +112,9 @@ func _process(delta: float) -> void:
 			print(lines.strip_edges())
 	var pixels: PackedByteArray = _game.take_picture()
 	if pixels:
-		show_picture(pixels, _game.picture_width(), _game.picture_height())
+		show_picture(pixels, _game.picture_width(), _game.picture_height(), _game.picture_changes() if _repaint else PackedVector2Array())
+	elif _repaint and _stale:
+		_repaint_rest()
 	_play(_game.take_sound())
 	if not _game.is_running():
 		var error: String = _game.get_error()
@@ -182,6 +190,7 @@ func _close_menu() -> void:
 	_game.set_recruits(GameData.setting("recruits", true))
 	_set_battle_width()
 	_look = GameData.setting("look", SettingsPanel.Look.SHARP)
+	_prepare_repaint()
 	_choose_shader()
 	sides.visible = GameData.setting("sides", false)
 	_update_pause()
@@ -201,7 +210,7 @@ func _set_battle_width() -> void:
 	_game.set_battle_width(width)
 
 
-func show_picture(pixels: PackedByteArray, width: int, height: int) -> void:
+func show_picture(pixels: PackedByteArray, width: int, height: int, changes := PackedVector2Array()) -> void:
 	var image := Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, pixels)
 	if _texture and _texture.get_size() == Vector2(width, height):
 		_texture.update(image)
@@ -212,6 +221,9 @@ func show_picture(pixels: PackedByteArray, width: int, height: int) -> void:
 		picture.offset_left = -half
 		picture.offset_right = half
 		_choose_shader()
+	if _repaint:
+		_pixels = pixels
+		_repaint_changes(changes)
 	if sides.visible:
 		# A few blurred pixels of the picture, stretched over the window behind it.
 		image.resize(16, 12, Image.INTERPOLATE_TRILINEAR)
@@ -227,13 +239,70 @@ func _choose_shader() -> void:
 	var name := ""
 	if _look == SettingsPanel.Look.SHARP:
 		name = "sharp"
-	elif _look == SettingsPanel.Look.ENHANCED:
+	elif _look != SettingsPanel.Look.SMOOTH:
 		name = "outlines" if _texture and _texture.get_height() < 400 else "painted"
 	if name and not _materials.has(name):
 		var made := ShaderMaterial.new()
 		made.shader = load("res://shaders/%s.gdshader" % name)
 		_materials[name] = made
-	picture.material = _materials.get(name)
+	var repainted := _repaint != null and not _stale
+	picture.material = null if repainted else _materials.get(name)
+	picture.texture = _repaint.texture if repainted else _texture
+
+
+func _prepare_repaint() -> void:
+	if _look != SettingsPanel.Look.REPAINTED:
+		_drop_repaint()
+	elif _repaint == null:
+		# A scene in half a second, or it is no pleasure.
+		if Repaint.measure() * 640 * 480 / 1000.0 < 500:
+			_repaint = Repaint.create(RenderingServer.get_rendering_device())
+		if _repaint == null:
+			_tell("This computer is not fast enough for \"Repainted\".")
+		_stale = true
+
+
+func _drop_repaint() -> void:
+	if _repaint:
+		_stale = true
+		picture.texture = _texture
+		_repaint.free_all()
+		_repaint = null
+
+
+## Small changes are redrawn at once, and so are battles if there is time. While more than that moves, as in a fade, the picture is
+## shown as with "Enhanced"; it is redrawn as soon as it is calm.
+func _repaint_changes(changes: PackedVector2Array) -> void:
+	var parts: Array[Rect2i] = []
+	var area := 0
+	for i in range(0, changes.size(), 2):
+		var part := Rect2i(changes[i], changes[i + 1])
+		parts.append(part)
+		area += part.get_area()
+	var size_now := Vector2i(_texture.get_size())
+	if Repaint.measure() * (size_now.x * size_now.y if _stale else area) / 1000.0 > REPAINT_AT_ONCE:
+		_stale = true
+		_calm_since = Time.get_ticks_msec() if area > 20000 or _calm_since == 0 else _calm_since
+		_choose_shader()
+		_repaint_rest()
+		return
+	if parts or _stale:
+		_repaint.draw(_pixels, size_now, [Rect2i(Vector2i.ZERO, size_now)] if _stale else parts)
+	_repainted()
+
+
+func _repaint_rest() -> void:
+	if _pixels.is_empty() or Time.get_ticks_msec() - _calm_since < 80:
+		return
+	var size_now := Vector2i(_texture.get_size())
+	_repaint.draw(_pixels, size_now, [Rect2i(Vector2i.ZERO, size_now)])
+	_repainted()
+
+
+func _repainted() -> void:
+	if _stale or picture.texture != _repaint.texture:
+		_stale = false
+		_choose_shader()
 
 
 func _play(frames: PackedVector2Array) -> void:

@@ -28,6 +28,22 @@ public:
 	void mouse(int x, int y, int b) { std::lock_guard<std::mutex> l(lock_); input_.push_back({ -1, x, y, b }); }
 	// The newest picture, if there is one since the last call.
 	bool picture(std::vector<u8> &out, int &w, int &h) { std::lock_guard<std::mutex> l(lock_); if (!fresh_) return false; fresh_ = false; out.swap(rgba_); w = w_; h = h_; return true; }
+	// Which parts of a picture differ from the one before: x, y, width, height of each, in steps of 16 pixels.
+	static std::vector<int> changes(const std::vector<u8> &a, const std::vector<u8> &b, int w, int h) {
+		std::vector<int> out; const int S = 16;
+		for (int y = 0; y < h; y += S) for (int x = 0; x < w; x += S) {
+			const int right = std::min(x + S, w), bottom = std::min(y + S, h); bool same = true;
+			for (int j = y; j < bottom && same; j++) same = !memcmp(&a[4 * (w * j + x)], &b[4 * (w * j + x)], 4 * (right - x));
+			if (same) continue;
+			size_t i = 0; for (; i < out.size(); i += 4) if (x <= out[i + 2] && right >= out[i] && y <= out[i + 3]) break; // touches this part
+			if (i == out.size()) { out.insert(out.end(), { x, y, right, bottom }); continue; }
+			out[i] = std::min(out[i], x); out[i + 2] = std::max(out[i + 2], right); out[i + 3] = std::max(out[i + 3], bottom);
+		}
+		if (out.size() > 16) for (size_t i = 4; i < out.size(); i += 4) { out[0] = std::min(out[0], out[i]); out[1] = std::min(out[1], out[i + 1]); out[2] = std::max(out[2], out[i + 2]); out[3] = std::max(out[3], out[i + 3]); }
+		if (out.size() > 16) out.resize(4); // many small ones: everything between them
+		for (size_t i = 0; i < out.size(); i += 4) out[i + 2] -= out[i], out[i + 3] -= out[i + 1];
+		return out;
+	}
 	void sound(std::vector<s16> &out) { std::lock_guard<std::mutex> l(lock_); out.swap(sound_); sound_.clear(); }
 	std::string log() { std::lock_guard<std::mutex> l(lock_); std::string s; s.swap(log_); return s; }
 	std::string error() { std::lock_guard<std::mutex> l(lock_); return error_; }

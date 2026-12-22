@@ -161,13 +161,20 @@ func _run() -> void:
 	scene.menu._panel.closed.emit()
 	await press(KEY_F12)
 	check("F12 closes it", not scene.menu.visible)
-	for look in 3:
+	for look in 4:
 		data.save_setting("look", look)
 		scene._close_menu()
-		await wait(0.3)
+		await wait(1 if look == 3 else 0.3)
 		await shot("look_%d" % look)
+	if RenderingServer.get_rendering_device():
+		check("repainted", scene._repaint != null and not scene._stale and scene.picture.texture == scene._repaint.texture, Repaint.measure())
+		scene.move_pointer(Vector2(-60, -40))
+		await wait(0.2)
+		check("follows small changes", not scene._stale)
+		await shot("look_3_moved")
 	data.save_setting("look", 0)
 	scene._close_menu()
+	check("can be left", scene._repaint == null and scene.picture.texture == scene._texture)
 	await press(KEY_F12)
 	check("F12 opens it", scene.menu.visible)
 	if args.size() > 2:
@@ -196,6 +203,17 @@ func _run() -> void:
 		check("a battle is as wide as the window", scene._texture.get_size() == Vector2(428, 200), scene._texture.get_size())
 		check("and covers it", scene.picture.position.x <= 0 and scene.picture.position.x + scene.picture.size.x >= scene.size.x and scene.picture.position.x > -8, scene.picture.get_rect())
 		await shot("9_wide")
+		if RenderingServer.get_rendering_device():
+			data.save_setting("look", 3)
+			scene._close_menu()
+			await wait(1)
+			var begin := Engine.get_frames_drawn()
+			await wait(2)
+			check("battles are repainted", not scene._stale, "%d frames a second" % ((Engine.get_frames_drawn() - begin) / 2))
+			await shot("9_repainted")
+			data.save_setting("look", 0)
+			scene._close_menu()
+			await wait(0.2)
 		var middle := InputEventMouseMotion.new()
 		middle.position = root.size / 2
 		Input.parse_input_event(middle)

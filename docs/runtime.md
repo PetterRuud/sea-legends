@@ -42,6 +42,20 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
 
 When the program is not the known version, nothing is changed and battles stay 4:3.
 
+## Repainted pictures
+
+`game/src/repaint.gd` and `game/shaders/repaint.glsl` run the network realesr-animevideov3 of
+[Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD licence) as compute shaders. `tools/repaint_weights.py` makes
+`game/data/repaint.bin` from the published file. Compared with PyTorch the result differs by at most 2 of 255 levels in full precision and
+3 in half precision, which is used on Metal only: Godot cannot say which other cards have it.
+
+- The library says which parts of a picture changed; only these and 18 pixels around them are redrawn. The result is the same as
+  redrawing everything.
+- On an M1 Pro: 35 ms for a wide battle, 120 ms for a full scene, about 15 ms when only the pointer moves.
+- `Repaint.measure()` times it once. What would take longer than 45 ms waits until the picture is calm, and shows "Enhanced" until then.
+- It needs Godot's "Mobile" renderer. Where that does not work, Godot falls back to OpenGL and the choice is disabled.
+- Tested on macOS only so far.
+
 ## Building
 
 - `native/build.sh` makes the library for Godot on the current system. Windows needs MinGW.

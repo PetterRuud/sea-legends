@@ -75,7 +75,7 @@ template <class M> class Wide {
 			const int down = (by < 0 ? -1 : 1) * std::max(n, n + (first + k) / step);
 			for (int right = 0; right < 2; right++) {
 				u8 *p = &m.mem[PICTURE + (right ? side() + 320 + k : side() - 1 - k)]; for (int y = 0; y < 200; y++) column[y] = p[w_ * y];
-				for (int y = 0; y < 200; y++) p[w_ * y] = column[std::clamp(right ? y + down : y - down, 0, 199)];
+				for (int y = 0; y < 200; y++) { const int from = right ? y + down : y - down; if (from >= 0 && from < 200) p[w_ * y] = column[from]; }
 			}
 		}
 	}

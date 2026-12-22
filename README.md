@@ -18,9 +18,13 @@ The port adds these. The game itself plays as in the original, except for the ch
 | Ctrl+S, Ctrl+L | | quick save and load, anywhere. Off until you turn on "Save anywhere": the original only saves in a church |
 | Alt+Enter | | full screen |
 
-The settings also have the volume, the picture (sharp, smooth or enhanced), a fill for the sides of a wide screen, skipping the
+The settings also have the volume, the picture (sharp, smooth, enhanced or repainted), a fill for the sides of a wide screen, skipping the
 introduction, and other keys. The picture keeps its shape, 4:3, and is as large as the screen allows; only sea battles use the whole width
 of a wide screen. Moving a letter key also affects typing the name of a saved game.
+
+"Repainted" redraws every picture at four times its size with a small neural network, on your own graphics card. It needs Metal, Vulkan
+or Direct3D 12 and a reasonably fast card; otherwise the port says so and shows "Enhanced". While most of the picture moves in a scene, as in
+a fade, you also see "Enhanced".
 
 Changes to the game. Each can be turned off in the settings:
 
