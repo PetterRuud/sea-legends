@@ -22,6 +22,7 @@ const FENCING := {
 	KEY_KP_1: ["Down and left", KEY_Z], KEY_KP_2: ["Down", KEY_X], KEY_KP_3: ["Down and right", KEY_C],
 }
 
+var _tabs: TabContainer
 var _keys := {}  # action -> its button
 var _waiting := KEY_NONE  # the action that gets the next key
 var _group := "keys"  # and the setting it is in
@@ -63,21 +64,22 @@ static func fencing_key(code: Key, bindings: Dictionary) -> Key:
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var background := StyleBoxFlat.new()
-	background.bg_color = Color(0.11, 0.12, 0.15)
-	background.set_content_margin_all(16)
+	theme = Style.theme()
+	var background := Style.panel()
+	background.set_corner_radius_all(0)
+	background.set_content_margin_all(14)
 	add_theme_stylebox_override("panel", background)
 	var column := VBoxContainer.new()
+	# On a wide screen the page stays in the middle.
+	column.custom_minimum_size.x = 600
+	column.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_theme_constant_override("separation", 10)
 	add_child(column)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.follow_focus = true
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(scroll)
-	var rows := VBoxContainer.new()
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(rows)
+	_tabs = TabContainer.new()
+	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(_tabs)
 
+	var rows := _page("Picture and sound")
 	var volume := HSlider.new()
 	volume.max_value = 1.0
 	volume.step = 0.05
@@ -93,14 +95,18 @@ func _ready() -> void:
 	_row(rows, "Picture", look)
 	_toggle(rows, "Wide sea battles on a wide screen", "wide_battles", true)
 	_toggle(rows, "Fill the sides of a wide screen", "sides", false)
+
+	rows = _page("Game")
 	_toggle(rows, "Skip the introduction", "skip_intro", false)
 	_toggle(rows, "Large fleets find new crew (off: as in the original)", "recruits", true)
 	_toggle(rows, "Save anywhere (off: only in a church, as in the original)", "save_anywhere", false)
 
-	_heading(rows, "Keys")
+	rows = _page("Keys")
 	for action: Key in ACTIONS:
 		_key_row(rows, ACTIONS[action], "keys", action)
-	_heading(rows, "Keys while fencing (the arrows and the keypad always work too)")
+
+	rows = _page("Fencing")
+	_heading(rows, "The arrows and the keypad always work too.")
 	for action: Key in FENCING:
 		_key_row(rows, FENCING[action][0], "fencing_keys", action)
 	var reset := Button.new()
@@ -109,14 +115,34 @@ func _ready() -> void:
 		GameData.save_setting("keys", {})
 		GameData.save_setting("fencing_keys", {})
 		_show_keys())
-	rows.add_child(reset)
 	_show_keys()
 
 	var done := Button.new()
 	done.text = "Done"
 	done.pressed.connect(func() -> void: closed.emit())
-	column.add_child(done)
+	var bottom := HBoxContainer.new()
+	done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(reset)
+	bottom.add_child(done)
+	column.add_child(bottom)
+	# Only where there are keys.
+	reset.hide()
+	_tabs.tab_changed.connect(func(tab: int) -> void: reset.visible = tab >= 2)
 	done.grab_focus.call_deferred()
+
+
+## A page of the settings, with a scroll bar when it is long. Returns where its rows go.
+func _page(title: String) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = title
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tabs.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 6)
+	scroll.add_child(rows)
+	return rows
 
 
 func _row(parent: Control, text: String, control: Control) -> void:

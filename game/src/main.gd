@@ -5,9 +5,9 @@ extends Control
 @onready var picture: TextureRect = $Picture
 @onready var caption: Label = $Caption
 @onready var setup: Control = $Setup
-@onready var message: Label = $Setup/Message
-@onready var play: Button = $Setup/Play
-@onready var language: OptionButton = $Setup/Language
+@onready var message: Label = %Message
+@onready var play: Button = %Play
+@onready var language: OptionButton = %Language
 @onready var dialog: FileDialog = $FileDialog
 @onready var licences: AcceptDialog = $Licences
 
@@ -17,25 +17,33 @@ var _palette_shift := 0
 
 
 func _ready() -> void:
-	$Setup/Choose.pressed.connect(dialog.popup_centered)
+	theme = Style.theme()
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	%Choose.pressed.connect(dialog.popup_centered)
+	%Another.pressed.connect(dialog.popup_centered)
+	%Quit.pressed.connect(get_tree().quit)
 	dialog.dir_selected.connect(_on_folder_chosen)
 	play.pressed.connect(_play)
-	$Setup/Resume.pressed.connect(func() -> void:
+	%Resume.pressed.connect(func() -> void:
 		Game.load_at_start = true
 		_play())
-	$Setup/Settings.pressed.connect(_show_settings)
+	%Settings.pressed.connect(_show_settings)
 	SettingsPanel.apply()
 	SettingsPanel.fit_window()
-	$Setup/ShowLicences.pressed.connect(licences.popup_centered)
-	($Licences/Text as TextEdit).text = "Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s\n\nPicture filters\n\n%s\n%s" % [
+	%ShowLicences.pressed.connect(licences.popup_centered)
+	($Licences/Text as TextEdit).text = "Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s\n\nPicture filters\n\n%s\n%s\nLettering (IM Fell English)\n\n%s" % [
 		Engine.get_license_text(), FileAccess.get_file_as_string("res://data/ymfm_license.txt"),
-		_notice("res://shaders/painted.gdshader"), _notice("res://shaders/outlines.gdshader")]
+		_notice("res://shaders/painted.gdshader"), _notice("res://shaders/outlines.gdshader"),
+		FileAccess.get_file_as_string("res://data/fell_english_license.txt")]
 	for text in ["English", "Deutsch", "Français"]:  # the numbers the original uses
 		language.add_item(text)
 	language.select(GameData.setting("language", 0))
 	language.item_selected.connect(func(index: int) -> void: GameData.save_setting("language", index))
 	if GameData.folder:
 		_ready_to_play()
+	else:
+		%Choose.grab_focus()
 
 
 ## The comment at the top of a shader, which holds its licence.
@@ -57,11 +65,26 @@ func _ready_to_play() -> void:
 	language.visible = not GameData.cd.is_empty()
 	if not language.visible:
 		GameData.save_setting("language", 0)
-	message.text = "Sea Legends"
+	message.hide()
 	play.show()
-	$Setup/Resume.visible = GameData.setting("save_anywhere", false) and FileAccess.file_exists(Game.QUICK_SAVE)
+	_show_map()
+	%Resume.visible = GameData.setting("save_anywhere", false) and FileAccess.file_exists(Game.QUICK_SAVE)
 	play.grab_focus()
-	$Setup/Choose.text = "Use another folder..."
+	%Choose.hide()
+	%Another.show()
+
+
+## The original's map of the Caribbean, from the player's own files, fills the window.
+func _show_map() -> void:
+	var archive := GameData.archive("MAP.RES")
+	var pixels := archive.find("map0.bkg") if archive else null
+	var colours := archive.find("map.pal") if archive else null
+	if pixels == null or colours == null:
+		return
+	$Map.texture = IndexedImage.painting(archive.read(pixels), archive.read(colours))
+	var material_ := ShaderMaterial.new()
+	material_.shader = load("res://shaders/painted.gdshader")
+	$Map.material = material_
 
 
 func _show_settings() -> void:
@@ -69,7 +92,7 @@ func _show_settings() -> void:
 	add_child(panel)
 	panel.closed.connect(func() -> void:
 		panel.queue_free()
-		$Setup/Settings.grab_focus()
+		%Settings.grab_focus()
 		if GameData.folder:
 			_ready_to_play())
 
@@ -79,7 +102,8 @@ func _play() -> void:
 
 
 func _on_folder_chosen(path: String) -> void:
-	message.text = "Checking files..."
+	message.show()
+	message.text = "Checking the files..."
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var problems := GameData.choose(path)
@@ -94,6 +118,9 @@ func _on_folder_chosen(path: String) -> void:
 
 func _browse() -> void:
 	setup.hide()
+	$Map.hide()
+	$Sea.hide()
+	$Emblem.hide()
 	for archive_name in GameData.archive_names():
 		var archive := GameData.archive(archive_name)
 		if archive == null:

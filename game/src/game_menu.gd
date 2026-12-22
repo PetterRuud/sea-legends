@@ -17,6 +17,12 @@ func open(has_quick_save: bool) -> void:
 	column.add_theme_constant_override("separation", 10)
 	frame.add_child(column)
 	add_child(frame)
+	var title := Label.new()
+	title.text = "Sea Legends"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", Color("f5cc75"))
+	column.add_child(title)
 	var first := _button(column, "Back to the game", closed.emit)
 	if GameData.setting("save_anywhere", false):
 		_button(column, "Quick save (Ctrl+S)", func() -> void:
@@ -25,7 +31,7 @@ func open(has_quick_save: bool) -> void:
 		_button(column, "Quick load (Ctrl+L)", func() -> void:
 			load_chosen.emit()
 			closed.emit()).disabled = not has_quick_save
-	_button(column, "Settings...", _show_settings.bind(has_quick_save))
+	_button(column, "Settings", _show_settings.bind(has_quick_save))
 	_button(column, "Quit without saving", get_tree().quit)
 	show()
 	first.grab_focus.call_deferred()

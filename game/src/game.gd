@@ -51,6 +51,7 @@ static var load_at_start := false
 
 
 func _ready() -> void:
+	theme = Style.theme()
 	# The window may be wider than the picture, which stays 4:3 except in wide sea battles.
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	if not ClassDB.class_exists("OriginalGame"):
