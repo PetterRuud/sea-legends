@@ -28,7 +28,8 @@ a fade, you also see "Enhanced".
 
 Changes to the game. Each can be turned off in the settings:
 
-- **New graphics** (off unless you turn it on). So far 57 of the menu icons, rendered anew. The ones with people are still the original's.
+- **New graphics** (off unless you turn it on). So far 57 of the menu icons, the arrows and the button to the sea, made
+  anew. The icons with people are still the original's.
 - **Wide sea battles.** On a wide screen or window you see more sky, sea, land and ships to the left and right. The middle is as in the
   original, with the instruments where they were. Towns, menus, maps and fencing stay 4:3.
 - **Large fleets find new crew.** In the original no town offers anyone once the men on all your ships outnumber your leadership.

@@ -4,7 +4,7 @@ extends Control
 ## ones are drawn there. Lies over the picture, with the same coordinates.
 
 const ARCHIVE := "GBKG.RES"
-const SHEET := "res://data/icons.png"  # made by art/frame.py
+const SHEET := "res://data/icons.png"  # made by art/frame.py: the icons in two states each, then the buttons in three
 const CELL := 144
 const COLUMNS := 12
 const NAMES: Array[String] = [
@@ -14,11 +14,13 @@ const NAMES: Array[String] = [
 	"powder", "rum", "sails", "save", "ship", "shipslg", "shop", "slbook", "sound", "spflg", "sugar", "sword", "tobacco",
 	"trade", "verf", "wait", "wine",
 ]
-## Buttons with the same picture as an icon. They have a third state: not possible now.
-const BUTTONS := {"exitbut": "exit", "shopbut": "shop", "verfbut": "verf", "mmbut": "mmenu"}
+## The third state of a button is: not possible now.
+const BUTTONS: Array[String] = ["ardn", "arup", "l1", "l2", "l3", "left", "pgdn", "pgup", "r1", "r2", "r3", "rig", "sea"]
+## Buttons with the same picture as an icon.
+const ICON_BUTTONS := {"exitbut": "exit", "shopbut": "shop", "verfbut": "verf", "mmbut": "mmenu"}
 ## These show people and stay as they are. The library has to know them, because some hold a sword or stand at a cannon.
 const PEOPLE: Array[String] = [
-	"crew", "captain", "prison", "person", "fighter", "sailor", "gunner", "hero", "boatsw", "team", "herobut", "seabut", "crewbut", "boatbut",
+	"crew", "captain", "prison", "person", "fighter", "sailor", "gunner", "hero", "boatsw", "team", "herobut", "crewbut", "boatbut",
 ]
 const LEAVE := 0xffff
 ## What the menus are painted on. The panels are on the left or on the right half.
@@ -48,10 +50,12 @@ static func description() -> PackedByteArray:
 			if not _add(pictures, archive, files, "%s%d.ico" % [NAMES[i], state], [i, state]):
 				return PackedByteArray()
 			count += 1
-	for button: String in BUTTONS:
+	for button: String in ICON_BUTTONS:
 		for state in 3:
-			if _add(pictures, archive, files, "%s%d.spr" % [button, state], [NAMES.find(BUTTONS[button]), state]):
-				count += 1
+			count += int(_add(pictures, archive, files, "%s%d.spr" % [button, state], [NAMES.find(ICON_BUTTONS[button]), state]))
+	for i in BUTTONS.size():
+		for state in 3:
+			count += int(_add(pictures, archive, files, "%sbut%d.spr" % [BUTTONS[i], state], [NAMES.size() + i, state]))
 	for person in PEOPLE:
 		for state in 3:
 			for kind in ["ico", "spr"]:
@@ -101,7 +105,7 @@ func _ready() -> void:
 	material = made
 	if _textures.is_empty():
 		var all: Image = (load(SHEET) as Texture2D).get_image()
-		for i in NAMES.size() * 2:
+		for i in NAMES.size() * 2 + BUTTONS.size() * 3:
 			var one := all.get_region(Rect2i(i % COLUMNS * CELL, i / COLUMNS * CELL, CELL, CELL))
 			one.generate_mipmaps()
 			_textures.append(ImageTexture.create_from_image(one))
@@ -138,9 +142,14 @@ func show_icons(data: PackedByteArray) -> void:
 
 func _draw() -> void:
 	for place in _places:
-		# The buttons that are a pixel wider than the icons have it on the right.
+		# Some buttons are a pixel wider than the others: those with two arrows up or down on the left, the rest on the right.
+		var button: int = place.icon - NAMES.size()
 		var part := Rect2(place.part.position, Vector2(25, 25))
 		var colour: Color = place.tint
-		if place.state == 2:
+		var cell: int = place.icon * 2 + int(place.state == 1)
+		if button >= 0:
+			cell = NAMES.size() * 2 + button * 3 + place.state
+			part.position.x += int(BUTTONS[button].begins_with("pg"))
+		elif place.state == 2:
 			colour.a = 0.4
-		draw_texture_rect(_textures[place.icon * 2 + int(place.state == 1)], part, false, colour)
+		draw_texture_rect(_textures[cell], part, false, colour)

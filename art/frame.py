@@ -1,7 +1,7 @@
 """Puts the pictures from icons.py in a bevelled edge: python art/frame.py <finished icons> <pictures>...
 Writes <name>0.png (normal) and <name>1.png (pressed). They are see-through, like the
 original's icons: the wood of the menu is what is seen behind the object.
-python art/frame.py --sheet game/data/icons.png <finished icons>... puts them all in the picture the game uses."""
+python art/frame.py --sheet game/data/icons.png art/icons art/buttons puts them all in the picture the game uses."""
 import pathlib, sys
 from PIL import Image, ImageChops, ImageDraw
 
@@ -20,16 +20,20 @@ def framed(picture, pressed):
     inside = Image.new("L", (SIZE, SIZE))
     ImageDraw.Draw(inside).rectangle((EDGE, EDGE, SIZE - EDGE - 1, SIZE - EDGE - 1), fill=255)
     t.putalpha(ImageChops.multiply(t.getchannel("A"), inside))
+    return bevel(t, pressed).resize((FINAL, FINAL), Image.LANCZOS)
+
+
+def bevel(t, pressed):
     d, n, e = ImageDraw.Draw(t), SIZE - 1, EDGE
     top, bottom = (DARK, LIGHT) if pressed else (LIGHT, DARK)
     d.polygon([(0, 0), (n, 0), (n - e, e), (e, e), (e, n - e), (0, n)], top)
     d.polygon([(n, n), (0, n), (e, n - e), (n - e, n - e), (n - e, e), (n, 0)], bottom)
-    return t.resize((FINAL, FINAL), Image.LANCZOS)
+    return t
 
 
-def sheet(files):
-    """In the order of the names, 12 in a row. game/src/new_icons.gd has the same names."""
-    files, cell = sorted(files, key=lambda f: f.stem), 144
+def sheet(folders):
+    """In the order of the names, one folder after the other, 12 in a row. game/src/new_icons.gd has the same names."""
+    files, cell = [f for folder in folders for f in sorted(folder.glob("*.png"), key=lambda f: f.stem)], 144
     s = Image.new("RGBA", (12 * cell, -(-len(files) // 12) * cell))
     for i, f in enumerate(files):
         s.paste(Image.open(f).resize((cell, cell), Image.LANCZOS), (i % 12 * cell, i // 12 * cell))
