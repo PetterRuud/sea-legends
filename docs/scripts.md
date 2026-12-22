@@ -43,6 +43,9 @@ Deliberate differences, none of which a shipped script triggers in these runs:
 
 - `x[1] = y[2]` assigns to the wrong variable in the original (both names share one buffer).
 - Arithmetic on texts works on memory addresses in the original; the port reports an error.
-- Division by zero and `-function()` crash the original; the port reports an error.
+- Division by zero and `-function()` crash the original; `script_runner.gd` reports an error.
 - After a malformed value in a text the original's error state lingers; the port carries on.
 - Error positions can differ.
+
+The game itself runs the original interpreter, with one change (`DIVISION` in `native/fixes.h`): division by zero leaves the number as it
+is instead of ending the game. `-function()` still ends it; no shipped script has one.

@@ -36,7 +36,7 @@ public:
 		mem[IDLE] = 0xcf; memcpy(&mem[IDLE + 16], "\xcd\xfe\xeb\xfc", 4); // default handler: iretd. Then the return from the mouse callback.
 		mem[REAL] = 0xcf; mem[REAL + 16] = 0xf4;                          // the same two for real mode
 		for (int i = 0; i < 256; i++) { wr<u16>(i * 4, 0); wr<u16>(i * 4 + 2, REAL >> 4); vec_[i] = { CODE_SEL, IDLE }; }
-		vram_.assign(0x100000, 0); window = vram_.data(); dta_ = PSP + 0x80; fix(RECRUITS, recruits); wide_.insert();
+		vram_.assign(0x100000, 0); window = vram_.data(); dta_ = PSP + 0x80; fix(RECRUITS, recruits); fix(DIVISION, true); wide_.insert();
 	}
 	// 0 English, 1 or 2 as on the CD. It is part of the settings the game keeps inside SL.COM; the changed copy goes to the user folder.
 	// Call before boot(). The files of the other languages are read from the CD.
@@ -63,7 +63,7 @@ public:
 		try { State s(std::move(d)); state(s); if (!s.finished()) throw std::runtime_error("The quick save is damaged."); }
 		catch (...) { State s(std::move(before)); state(s); open_ = std::move(files); wide_.reset(); throw; }
 		for (int i = 0; i < 128; i++) if (down_[i]) key((u8)(i | 0x80)); // nobody holds these keys any more
-		wide_.reset(); fix(RECRUITS, recruits); // the snapshot has the code as it was then
+		wide_.reset(); fix(RECRUITS, recruits); fix(DIVISION, true); // the snapshot has the code as it was then
 	}
 	enum Mode { SCENE, BATTLE, FENCING };
 	Mode playing() const { u32 fence, battle; memcpy(&fence, &mem[SHIFT + 0x1561cc], 4); memcpy(&battle, &mem[SHIFT + 0x14e408], 4); return fence ? FENCING : battle ? BATTLE : SCENE; }
