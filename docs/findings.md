@@ -44,3 +44,14 @@
 ## Godot project
 - `game/`. Test: `python3 tools/leaf_hashes.py original/SeaLegen/SL/*.RES original/SeaLegen/SL/*.ANR > work/expected.tsv`, then
   `godot --headless --path game -s tests/run.gd -- <repo>/original <repo>/work/expected.tsv`.
+
+## Decompiling
+- `tools/ghidra/export.sh` (about 1 minute) builds a Ghidra project in `work/ghidra` and writes all pseudocode to
+  `work/decomp/sl.c`. It adds a `__watcall` convention and the script builtin names. The Ghidra install is not changed.
+- Result: 2027 functions, all decompiled. 147 of them are script handlers that Ghidra's own analysis had missed.
+- REA opens the ELF with its own temporary project, so it does not see this convention. Use `sl.c` for arguments, and REA
+  for cross-references and assembly.
+- Reading the output: `unaff_EDX`, `unaff_EBX`, `unaff_ECX` in a parameter list are normal 2nd, 3rd and 4th arguments.
+  Registers saved with `push` sometimes show up as extra arguments at the end of a call. Check the assembly when the
+  argument count matters.
+- This is derived from the original program: `work/` stays out of the repo.
