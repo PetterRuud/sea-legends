@@ -14,8 +14,8 @@
 - Ghidra (via REA) finds 1880 functions. This includes the Watcom runtime and Miles AIL.
 - **Limitation:** Ghidra's default ELF/gcc convention hides Watcom register arguments (EAX, EDX, EBX, ECX), so call
   arguments are missing from pseudocode. Needs a Watcom compiler spec, or arguments read from the assembly.
-- Script builtins are registered by `0x52d20(name=EAX, handler=EDX)`. 249 registrations named, 245 distinct handlers,
-  in `symbols/script_builtins.csv`. 11 more byte matches were not decoded (some may not be real calls).
+- Script builtins are registered by `0x52d20(name=EAX, handler=EDX)`: 260 registrations, 256 distinct handlers,
+  in `symbols/script_builtins.csv`. The scripts call no function outside this list. See `docs/scripts.md`.
 
 ## Resource archives (.RES and .ANR)
 - `u16 n`, then `n` records of 28 bytes. Record 0 is the archive itself:
