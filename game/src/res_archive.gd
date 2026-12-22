@@ -3,6 +3,7 @@ extends RefCounted
 ## Read-only access to an original .RES or .ANR archive. Layout: docs/findings.md.
 
 const RECORD_SIZE := 28
+const METHOD_RUNS := 4
 const METHOD_DCL := 5
 
 
@@ -103,12 +104,64 @@ func read(e: Entry) -> PackedByteArray:
 	if raw.size() < 10:
 		push_error("%s: %s: packed entry is too short" % [path, e.name])
 		return PackedByteArray()
-	var method := raw.decode_u16(0)
-	if method != METHOD_DCL:
-		push_error("%s: %s: unsupported packing method %d" % [path, e.name, method])
-		return PackedByteArray()
 	var raw_size := raw.decode_u32(2)
-	var out := Dcl.explode(raw, 10, 10 + raw.decode_u32(6), raw_size)
+	var end := 10 + raw.decode_u32(6)
+	var out: PackedByteArray
+	match raw.decode_u16(0):
+		METHOD_RUNS:
+			out = _expand_runs(raw, 10, end, raw_size)
+		METHOD_DCL:
+			out = Dcl.explode(raw, 10, end, raw_size)
+		var method:
+			push_error("%s: %s: unsupported packing method %d" % [path, e.name, method])
+			return PackedByteArray()
 	if out.is_empty() and raw_size > 0:
 		push_error("%s: %s: damaged data" % [path, e.name])
 	return out
+
+
+## Packing method 4. Each command byte holds an operation (2 bits), a long-count
+## flag (1 bit) and a count (5 or 13 bits). Empty if the data is damaged.
+static func _expand_runs(src: PackedByteArray, start: int, end: int, raw_size: int) -> PackedByteArray:
+	var fail := PackedByteArray()
+	if end > src.size():
+		return fail
+	var out := PackedByteArray()
+	var pos := start
+	while pos < end:
+		var command := src[pos]
+		pos += 1
+		var count := command & 31
+		if command & 32:
+			if pos >= end:
+				return fail
+			count = count << 8 | src[pos]
+			pos += 1
+		match command >> 6:
+			0: # Copy from an absolute position in the output; may overlap.
+				if pos + 2 > end:
+					return fail
+				var from := src.decode_u16(pos)
+				pos += 2
+				if from >= out.size():
+					return fail
+				for i in count:
+					out.append(out[from + i])
+			2: # Literal bytes.
+				if pos + count > end:
+					return fail
+				out.append_array(src.slice(pos, pos + count))
+				pos += count
+			3: # Repeated byte.
+				if pos >= end:
+					return fail
+				var run := PackedByteArray()
+				run.resize(count)
+				run.fill(src[pos])
+				out.append_array(run)
+				pos += 1
+			_:
+				return fail
+		if out.size() > raw_size:
+			return fail
+	return out if out.size() == raw_size else fail

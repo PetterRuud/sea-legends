@@ -25,11 +25,25 @@
 - Packed leaf: `u16 5, u32 raw size, u32 packed size`, then a PKWARE DCL "implode" stream.
 - `res_unpack.py --check` over installed + CD language files: 7916 packed leaves decode to the declared size, 0 failures.
   25352 are stored without this wrapper; some use other encodings (e.g. animation frames).
-- Packing method 4 (first u16) is used by 3 leaves and not decoded: `small.fnt` and `gotic400.fnt` in BATTLE.RES,
-  `scene10.bk1` in SCENE.RES.
+- Packing method 4 (same 10-byte header, 3 leaves: `small.fnt`, `gotic400.fnt`, `scene10.bk1`): each command byte is
+  operation (2 bits), long-count flag (1), count (5, or 13 with the next byte). 0 = copy from absolute output offset (u16),
+  2 = literals, 3 = repeated byte.
 - Known: `.pal` = 768 bytes, 6-bit VGA. `.bkg` = u16 width, u16 height, 8-bit pixels (640x480; one is 640x336).
-- Not decoded yet: `.kdr` (animation frames), `.spr`, `.vgp`, `.xlt`, `.map`, `.txp`, land and voxel data.
-  `.voc` and `.hmp` look like standard sound/music formats by name; not checked.
+- Run-length images (`tools/sprite.py`): `.spr`, `.ico`, `.vgp`, `.map`, `.sns`, characters in PERSON.RES and others,
+  1890 in total. Some `.spr` and `.sns` end with two s16 values, probably an anchor point.
+- Raw images: `.cur`, ship views (`bat.00`, `f.012`, ...) and most `.vga` look like u16 width, u16 height, pixels. Not verified.
+- `.hmp` music is XMIDI (`FORM....XDIR`) despite its name. `.voc` is Creative Voice.
+- `small.fnt`: 256 glyphs of 44 bytes: u16 width, u16 height, pixels.
+- Not decoded yet: `.kdr` (animation frames), `.txp`, land and voxel data. `.xlt` in scenes is 65536 bytes, probably a
+  256x256 colour blending table for `describe_glass`.
+
+## Scenes
+- `SCENE.RES/sceneNN` holds `.bkg`, `.pal`, `.xlt` and `.map`. `.map` is a 640x480 image of area numbers for clicking.
+  `describe_VD_thing("barrel1", 9)` refers to area 9, which covers the barrel in scene00.
+- `PERSON.RES/persNNN` has image 0, the full body, and image 1, the 112x142 portrait.
+- `describe_person(name, ?, x, y, ?)`: x, y is the top-left corner of the body. `describe_face(image, x, y)`: top-left corner
+  of the portrait. Colour 0 is transparent in bodies. Backgrounds have colour 0 where the sky shows.
+- These come from composing scene00 and scene02, not from comparing with the running game yet.
 
 ## Scripts
 - Scenes, dialogue and scenarios are stored as plain script source, interpreted at runtime.

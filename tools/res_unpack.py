@@ -1,4 +1,5 @@
-"""Unpack resource leaves. Packed leaf = u16 method(5), u32 raw size, u32 packed size, PKWARE DCL 'implode' stream.
+"""Unpack resource leaves. Packed leaf = u16 method, u32 raw size, u32 packed size, stream.
+Method 5 is PKWARE DCL 'implode'; method 4 is run-length coding plus copies from earlier output.
 usage: res_unpack.py FILE.RES outdir   |   res_unpack.py --check FILES..."""
 import struct,sys,os,collections
 def tab(rep):
@@ -44,10 +45,24 @@ def leaves(d):
     for i in range(struct.unpack_from('<H',d)[0]-1):
         r=struct.unpack_from('<14sHHIIh',d,0x1e+28*i)
         if r[3]: yield i,r[0].split(b'\0')[0].decode('latin1'),d[r[3]:r[3]+r[4]]
-def packed(b): return len(b)>12 and b[:2]==b'\5\0' and struct.unpack_from('<I',b,6)[0]+10==len(b)
+def expand4(s):
+    o=0;out=bytearray()
+    while o<len(s):
+        c=s[o];o+=1;n=c&31
+        if c&32: n=n<<8|s[o];o+=1
+        k=c>>6
+        if k==0:
+            a=s[o]|s[o+1]<<8;o+=2
+            if a>=len(out): raise ValueError('offset')
+            for i in range(n): out.append(out[a+i])
+        elif k==2: out+=s[o:o+n];o+=n
+        elif k==3: out+=s[o:o+1]*n;o+=1
+        else: raise ValueError('op')
+    return bytes(out)
+def packed(b): return len(b)>12 and b[:2] in(b'\4\0',b'\5\0') and struct.unpack_from('<I',b,6)[0]+10==len(b)
 def unpack(b):
     if not packed(b): return b
-    o=explode(b[10:]); want,=struct.unpack_from('<I',b,2)
+    o=(explode if b[0]==5 else expand4)(b[10:]); want,=struct.unpack_from('<I',b,2)
     if len(o)!=want: raise ValueError(f'size {len(o)} != {want}')
     return o
 if __name__=='__main__':
