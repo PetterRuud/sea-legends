@@ -51,6 +51,7 @@ public:
 	std::atomic<bool> fast{ false }; // four times the speed, without sound
 	std::atomic<int> playing{ 0 };   // Machine::Mode
 	void set_recruits(bool on) { std::lock_guard<std::mutex> l(machine_lock_); if (running) machine->set_recruits(on); else machine->recruits = on; }
+	void set_notes(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_notes(on); }
 	void set_battle_width(int w) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_battle_width(w); }
 	bool set_icons(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->icons.set(d); }
 	bool set_fonts(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->texts.set(d); }

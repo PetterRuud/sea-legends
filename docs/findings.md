@@ -58,6 +58,14 @@
 - Seen in the code but not changed: 0x397c0 sets `money_displayed` to 1 when the pay is settled, so from then on overdue pay counts from the first of the month, not from when the boatswain asks. And he does not mention a debt below 10 coins, though it counts.
 - Fencing: two arrow keys together do not reliably give a diagonal; the move depends on which key came first.
 
+## Prices
+
+- Goods: table at 0xcc71c, 22 bytes each: number, icon, seen, then the extreme prices so far with town and day. Shops sell at 1.04 and buy at
+  0.96 times the price of the town.
+- Bug: on the page of one kind of goods the labels are swapped. "Maximum price was" shows the lowest price a shop paid, "Minimum price was"
+  the highest price a shop asked. Not changed yet.
+- "Trade Info" lists the towns visited, with what they produce and need, but no prices.
+
 ## Compared with DOSBox-X
 `tools/dosbox_capture.sh` records the original without anyone at the keyboard; `tools/compare_picture.py` finds a screenshot
 of the port in the recording.

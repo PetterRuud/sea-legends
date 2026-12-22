@@ -33,6 +33,9 @@ Changes to the game. Each can be turned off in the settings:
   The text in menus, lists and conversations is written in a real font, Josefin Slab.
 - **Wide sea battles.** On a wide screen or window you see more sky, sea, land and ships to the left and right. The middle is as in the
   original, with the instruments where they were. Towns, menus, maps and fencing stay 4:3.
+- **Price notebook.** The game remembers the prices you have seen in each town and when. The list of towns for one kind of goods (the eye on
+  the goods in a shop, then click) shows them, best place to sell first. "Trade Info" has a new line, "All prices": where each kind of goods
+  was cheapest and where it sold best. The notes are part of the saved game.
 - **Large fleets find new crew.** In the original no town offers anyone once the men on all your ships outnumber your leadership.
 
 Controller:

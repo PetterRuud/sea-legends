@@ -101,6 +101,7 @@ func _ready() -> void:
 	rows = _page("Game")
 	_toggle(rows, "Skip the introduction", "skip_intro", false)
 	_toggle(rows, "Large fleets find new crew (off: as in the original)", "recruits", true)
+	_toggle(rows, "Price notebook (off: as in the original)", "notes", true)
 	_toggle(rows, "Save anywhere (off: only in a church, as in the original)", "save_anywhere", false)
 
 	rows = _page("Keys")

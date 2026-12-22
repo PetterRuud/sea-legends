@@ -1,6 +1,6 @@
 extends SceneTree
 ## Tests what the port adds. Changes settings, so give it a home folder of its own:
-##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [one in a battle] [one in the main menu] [one in a shop] [one next to someone to talk to] [and one of the book at the start]
+##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [one in a battle] [one in the main menu] [one in a shop] [one next to someone to talk to] [one of the book at the start] [and one with prices in the notebook]
 
 var scene: Node
 var out := ""
@@ -302,6 +302,40 @@ func _run() -> void:
 					var at: Vector2 = root.get_final_transform() * scene._icons.get_global_transform() * Vector2(x, y)
 					specks += int(absf(seen.get_pixelv(at).get_luminance() - 0.65) > 0.12)
 			check("the dialog hides the words", specks == 0, specks)
+		if args.size() > 8:
+			check("loads a game with prices", game.load_state(FileAccess.get_file_as_bytes(args[8])) == "")
+			await wait(0.5)
+			await key(game, 0x44)
+			await wait(2)
+			await click(game, Vector2i(25, 280))
+			await wait(2)
+			check("prices in Trade Info", "All prices" in scene._icons.text.texts(), scene._icons.text.texts())
+			await shot("11_notes_info")
+			await click(game, Vector2i(25, 140))
+			await wait(2)
+			var prices: Array = scene._icons.text.texts()
+			check("the best prices", "Buy cheapest" in prices and "Santiago" in prices and "Gold" in prices and "Jul 19" in prices, prices)
+			await shot("11_notes_new")
+			data.save_setting("new_graphics", false)
+			scene._close_menu()
+			await wait(0.5)
+			await shot("11_notes")
+			await click(game, Vector2i(300, 440))
+			await wait(1.5)
+			await shot("11_notes_2")
+			data.save_setting("notes", false)
+			data.save_setting("new_graphics", true)
+			scene._close_menu()
+			await click(game, Vector2i(20, 20))
+			await wait(2)
+			await click(game, Vector2i(20, 20))
+			await wait(2)
+			await key(game, 0x44)
+			await wait(2)
+			await click(game, Vector2i(25, 280))
+			await wait(2)
+			check("no notebook when it is off", "Trade Info" in scene._icons.text.texts() and not "All prices" in scene._icons.text.texts(), scene._icons.text.texts())
+			data.save_setting("notes", true)
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
 		await wait(0.3)
@@ -330,6 +364,12 @@ func _run() -> void:
 	check("and continues it", current_scene != null and current_scene._game.get_time() > saved_at, current_scene._game.get_time() if current_scene else 0)
 	print("failed: ", failed)
 	quit(failed)
+
+
+func key(game: Object, code: int) -> void:
+	game.key(code)
+	await wait(0.1)
+	game.key(code | 0x80)
 
 
 func click(game: Object, at: Vector2i) -> void:

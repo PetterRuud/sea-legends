@@ -55,6 +55,7 @@ const Method METHODS[] = {
 	{ "set_clock", { INT, INT, INT, FLOAT }, NIL, [](Game &g, Args a, Ret) { if (g.p->running) return; auto &m = *g.p->machine; m.year = (int)as_int(a[0]); m.month = (int)as_int(a[1]); m.day = (int)as_int(a[2]); m.day_ms = as_double(a[3]) * 1000; } },
 	{ "set_skip_intro", { BOOL }, NIL, [](Game &g, Args a, Ret) { if (!g.p->running) g.p->machine->skip_intro = as_int(a[0]) != 0; } },
 	{ "set_recruits", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_recruits(as_int(a[0]) != 0); } }, // see fixes.h
+	{ "set_notes", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_notes(as_int(a[0]) != 0); } }, // the price notebook
 	{ "set_battle_width", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_width((int)as_int(a[0])); } }, // see wide.h
 	{ "set_fast", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->fast = as_int(a[0]) != 0; } },
 	{ "get_mode", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.p->playing); } }, // 0 scenes, 1 battle, 2 fencing

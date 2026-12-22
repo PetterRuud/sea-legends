@@ -13,6 +13,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `player.h` | runs the machine in a thread; fast-forward |
 | `godot.cpp` | the Godot class |
 | `wide.h` | wide sea battles |
+| `notes.h` | the price notebook |
 | `headless.cpp` | runs without a window from a list of steps, for tests |
 
 The install and the CD are only read. Saves and the changed `SL.COM` go to a folder of their own.
@@ -41,6 +42,19 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
 - Snapshots are taken between two worlds and without the changes, so they fit any width.
 
 When the program is not the known version, nothing is changed and battles stay 4:3.
+
+## Price notebook
+
+`notes.h` puts `int 0xfc` at a few places of the original's code and does its work there, with the original's own functions for text and
+pictures (`Machine::invoke` runs one of them at once).
+
+- Notes are taken where a shop compares its prices with the highest and lowest so far. They are one text variable of the scripts,
+  `port_price_notes`: 20 towns x 31 goods x 7 characters (price to buy, price to sell, day; digits to the base of 90 from `#` on). So the
+  original writes them into its saves, an older save has the older notes, and a new game starts without any.
+- "All prices" is one more row in the list of towns of "Trade Info". The row exists always and is hidden when the notebook is off or
+  empty. Its page is the page of a town with other contents.
+- Switched off, no notes are taken; the ones already there stay.
+- Snapshots are taken without the changes, as with wide battles. When the program is not the known version, nothing is changed.
 
 ## Repainted pictures
 
