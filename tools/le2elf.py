@@ -1,5 +1,5 @@
 """Convert the LE module in a DOS/4GW executable to a relocated ELF32 i386 image for analysis.
-usage: le2elf.py in.cod out.elf"""
+usage: le2elf.py in.cod out.elf [load offset, e.g. 0x400000]"""
 import struct,sys,re,collections
 d=open(sys.argv[1],'rb').read()
 u=lambda f,o:struct.unpack_from('<'+f,d,o)
@@ -11,6 +11,8 @@ else: raise SystemExit('no LE module')
 mz=next(m.start() for m in re.finditer(b'MZ',d[:h]) if m.start()+u('I',m.start()+0x3c)[0]==h)
 f=u('44I',h); npages,ps,last=f[5],f[10],f[11]; nobj=f[17]; data=mz+f[32]
 objs=[u('6I',h+f[16]+24*i) for i in range(nobj)]
+shift=int(sys.argv[3],0) if len(sys.argv)>3 else 0
+objs=[(v,b+shift,*r) for v,b,*r in objs]
 mem=[]
 for v,b,fl,pi,pn,_ in objs:
     buf=bytearray(v+ps)
@@ -42,7 +44,7 @@ for i,(v,b,fl,pi,pn,_) in enumerate(objs):
                 if st==7: q=struct.pack('<I',tgt)
                 elif st==8: q=struct.pack('<I',(tgt-(b+a+4))&0xffffffff)
                 elif st==5: q=struct.pack('<H',tgt&0xffff)
-                else: bad+=1; continue
+                else: bad+=1; print('not applied',hex(b+a),'type',st,'target',hex(tgt)); continue
                 if a<0: q=q[-a:]; a=0
                 mem[i][a:a+len(q)]=q
         assert p==e
