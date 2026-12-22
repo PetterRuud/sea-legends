@@ -1,47 +1,34 @@
-"""Puts the pictures from icons.py in a bevelled frame: python art/frame.py <pictures> <finished icons>
-Writes <name>0.png (normal) and <name>1.png (pressed)."""
+"""Puts the pictures from icons.py in a bevelled edge: python art/frame.py <finished icons> <pictures>...
+Writes <name>0.png (normal) and <name>1.png (pressed). They are see-through, like the
+original's icons: the wood of the menu is what is seen behind the object."""
 import pathlib, sys
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance
+from PIL import Image, ImageChops, ImageDraw
 
-SIZE, EDGE = 400, 22
-
-
-def tile(pressed):
-    """A recess with light in the middle."""
-    glow = Image.radial_gradient("L").resize((SIZE * 5 // 4,) * 2).crop((SIZE // 8, SIZE // 8, SIZE // 8 + SIZE, SIZE // 8 + SIZE))
-    t = Image.composite(Image.new("RGB", (SIZE,) * 2, (22, 26, 30)), Image.new("RGB", (SIZE,) * 2, (104, 112, 108)), glow)
-    d = ImageDraw.Draw(t)
-    light, dark = ((226, 178, 128), (62, 32, 16))
-    if pressed:
-        light, dark = dark, light
-    n, e = SIZE - 1, EDGE
-    d.polygon([(0, 0), (n, 0), (n - e, e), (e, e), (e, n - e), (0, n)], light)
-    d.polygon([(n, n), (0, n), (e, n - e), (n - e, n - e), (n - e, e), (n, 0)], dark)
-    d.rectangle((e, e, n - e, n - e), outline=(18, 10, 6), width=4)
-    return t
+SIZE, EDGE, ROOM, FINAL = 400, 16, 17, 200
+LIGHT, DARK = (255, 226, 200, 217), (72, 36, 10, 217)
 
 
 def framed(picture, pressed):
-    t = tile(pressed)
     solid = picture.getchannel("A").point(lambda a: 255 if a > 200 else 0)  # not the shadow
     x0, y0, x1, y1 = solid.getbbox()
-    room = SIZE - 2 * EDGE - 24
-    k = room / max(x1 - x0, y1 - y0)
+    k = (SIZE - 2 * EDGE - 2 * ROOM) / max(x1 - x0, y1 - y0)
     p = picture.resize((round(picture.width * k), round(picture.height * k)), Image.LANCZOS)
-    p = Image.merge("RGBA", (*ImageEnhance.Brightness(p.convert("RGB")).enhance(0.8 if pressed else 1.2).split(), p.getchannel("A")))
-    shift = 8 if pressed else 0
-    at = (round(SIZE / 2 - (x0 + x1) / 2 * k) + shift, round(SIZE / 2 - (y0 + y1) / 2 * k) + shift)
-    layer = Image.new("RGBA", (SIZE,) * 2)
-    layer.paste(p, at)
-    inside = Image.new("L", (SIZE,) * 2)
-    ImageDraw.Draw(inside).rectangle((EDGE + 4, EDGE + 4, SIZE - EDGE - 5, SIZE - EDGE - 5), fill=255)
-    t.paste(layer, (0, 0), ImageChops.multiply(layer.getchannel("A"), inside))
-    return t
+    shift = SIZE // 25 if pressed else 0  # one of the original's pixels, down and to the right
+    t = Image.new("RGBA", (SIZE, SIZE))
+    t.paste(p, (round(SIZE / 2 - (x0 + x1) / 2 * k) + shift, round(SIZE / 2 - (y0 + y1) / 2 * k) + shift))
+    inside = Image.new("L", (SIZE, SIZE))
+    ImageDraw.Draw(inside).rectangle((EDGE, EDGE, SIZE - EDGE - 1, SIZE - EDGE - 1), fill=255)
+    t.putalpha(ImageChops.multiply(t.getchannel("A"), inside))
+    d, n, e = ImageDraw.Draw(t), SIZE - 1, EDGE
+    top, bottom = (DARK, LIGHT) if pressed else (LIGHT, DARK)
+    d.polygon([(0, 0), (n, 0), (n - e, e), (e, e), (e, n - e), (0, n)], top)
+    d.polygon([(n, n), (0, n), (e, n - e), (n - e, n - e), (n - e, e), (n, 0)], bottom)
+    return t.resize((FINAL, FINAL), Image.LANCZOS)
 
 
 if __name__ == "__main__":
-    out = pathlib.Path(sys.argv[2])
+    out = pathlib.Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    for f in sorted(pathlib.Path(sys.argv[1]).glob("*.png")):
+    for f in map(pathlib.Path, sys.argv[2:]):
         for state in (0, 1):
-            framed(Image.open(f).convert("RGBA"), state == 1).resize((200, 200), Image.LANCZOS).save(out / f"{f.stem}{state}.png")
+            framed(Image.open(f).convert("RGBA"), state == 1).save(out / f"{f.stem}{state}.png")
