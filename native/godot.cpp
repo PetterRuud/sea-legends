@@ -73,6 +73,18 @@ const Method METHODS[] = {
 	} },
 	// The menu icons to take out of the picture, as in icons.h; nothing to leave them. Returns whether the data was right.
 	{ "set_icons", { BYTES }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.p->set_icons(as_bytes(a[0]))); } },
+	// The fonts of the text to take out of the picture, as in texts.h; nothing to leave it. Returns whether the data was right.
+	{ "set_fonts", { BYTES }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.p->set_fonts(as_bytes(a[0]))); } },
+	// The text taken out of the newest picture. For each 8 numbers of 16 bits: font, x, y, width, height, number of letters, whether there is a shade and
+	// whether something covers it; then the colours of the letters and of the shade (3 bytes each), the letters in code page 437, and if it is covered
+	// 255 for each covered pixel, with 2 pixels more on all sides.
+	{ "picture_texts", {}, BYTES, [](Game &g, Args, Ret r) {
+		std::vector<u8> d; for (auto &t : g.p->written) {
+			bool covered = std::count(t.front.begin(), t.front.end(), 1); for (int v : { t.font, t.x, t.y, t.w, t.h, (int)t.text.size(), (int)(t.shade >= 0), (int)covered }) d.push_back((u8)v), d.push_back((u8)(v >> 8));
+			d.insert(d.end(), t.rgb, t.rgb + 6); d.insert(d.end(), t.text.begin(), t.text.end()); if (covered) for (u8 f : t.front) d.push_back(f ? 255 : 0);
+		}
+		void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size());
+	} },
 	// The icons taken out of the newest picture. For each 9 numbers of 16 bits: icon, state, x, y, width, height and red, green and blue in 1/256;
 	// then a byte for each pixel, 255 where something is in front of the icon.
 	{ "picture_icons", {}, BYTES, [](Game &g, Args, Ret r) {

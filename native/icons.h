@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstring>
+#include <functional>
 #include <vector>
 
 class Icons {
@@ -14,7 +15,10 @@ public:
 
 	// All numbers have 16 bits. The colours the icons are painted in: 768 bytes. Count of pictures; for each its icon, state, width, height and pixels.
 	// Count of backgrounds, the likeliest last; for each its x, y, width, height and pixels. Nothing at all: no icons are looked for.
+	bool changed = false; // since somebody last put this back
+	bool on() const { return !pictures_.empty(); }
 	bool set(const std::vector<u8> &d) {
+		changed = true;
 		pictures_.clear(); grounds_.clear(); anchors_.clear(); if (d.empty()) return true;
 		size_t at = 768; bool ok = d.size() > at; auto num = [&] { if (at + 2 > d.size()) { ok = false; return 0; } at += 2; return d[at - 2] | d[at - 1] << 8; };
 		auto pixels = [&](int w, int h) { std::vector<u8> p; if (!ok || !w || !h || at + (size_t)w * h > d.size()) { ok = false; return p; } p.assign(d.begin() + at, d.begin() + at + w * h); at += w * h; return p; };
@@ -50,6 +54,18 @@ public:
 			for (int k = 0; k < 3; k++) hit.tint[k] = was[k] ? std::min(2.0f, (float)now[k] / was[k]) : 1; out.push_back(std::move(hit));
 		}
 		return out;
+	}
+
+	// The menu background behind a part of the picture, given as colours or -1 for what is in front; nothing if it is another one.
+	std::function<u8(int, int)> under(int l, int t, int w, int h, const std::vector<int> &px) const {
+		const Ground *best = nullptr; int most = -1, all = 0;
+		for (auto &g : grounds_) {
+			if (l < g.x || t < g.y || l + w > g.x + g.w || t + h > g.y + g.h) continue;
+			int same = 0, n = 0; for (int i = 0; i < w * h; i++) if (px[i] >= 0) n++, same += px[i] == g.px[(t + i / w - g.y) * g.w + l + i % w - g.x];
+			if (same >= most) most = same, best = &g, all = n;
+		}
+		if (!best || most * 3 < all * 2) return {};
+		return [=](int x, int y) { return best->px[(t + y - best->y) * best->w + l + x - best->x]; };
 	}
 
 private:

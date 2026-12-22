@@ -58,7 +58,7 @@ When the program is not the known version, nothing is changed and battles stay 4
 
 ## New graphics
 
-So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them). The game itself is not changed:
+So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them) and the text. The game itself is not changed:
 
 - `native/icons.h` looks for the original's icons in the finished picture, as colour numbers, where they are always exactly the same. It
   puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.
@@ -67,6 +67,14 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
   to the sea (`art/buttons.py`, `art/sea.py`). The ten icons with people stay.
 - An icon that something large covers, or in front of an unknown background, stays as it is.
 - The search takes about 1 ms for each picture of 640x480 and none for other sizes.
+- `native/texts.h` reads the text in the same way: each letter is an exact copy of one in the fonts of the player's own `BATTLE.RES`, in
+  one colour. It finds out the colours of the letters and their shade by itself, so it needs no list of screens. Behind the text it puts the
+  background of the menu, or, in conversations, colours from right next to the letters. `game/src/new_text.gd` writes it in Josefin Slab.
+- Both work on the picture without the pointer: the game keeps the pointer's shape (0x16f324), its place (0x16f31c) and what it covers
+  (0x16fb28), so `Machine::lift` can take it off and put it on top again. Nothing is hidden, and moving it needs no new search.
+- Text is only read again around the pixels that changed: up to 13 ms for a new screen, usually about 1 ms.
+- Everything needed is prepared in the background, on the start screen already if the setting is on. With the setting off none of this runs.
+- Not replaced: words that are part of pictures (the book with New Game, the introduction, the credits) and pictures of other sizes (battles, fencing).
 
 ## Building
 

@@ -7,13 +7,23 @@ const BRASS := Color("c89b4c")
 const PAPER := Color("f2e3bd")
 
 static var _theme: Theme
+static var _font: FontVariation
+
+
+## The one font of the port, for its own screens and for the original's text.
+static func font() -> Font:
+	if _font == null:
+		_font = FontVariation.new()
+		_font.base_font = load("res://data/josefin_slab.ttf")
+		_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
+	return _font
 
 
 static func theme() -> Theme:
 	if _theme:
 		return _theme
 	_theme = Theme.new()
-	_theme.default_font = load("res://data/fell_english.ttf")
+	_theme.default_font = font()
 	_theme.default_font_size = 18
 	var normal := _box(Color("56331b"), BRASS.darkened(0.45), 1)
 	var hover := _box(Color("71451f"), BRASS, 1)

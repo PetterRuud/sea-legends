@@ -42,6 +42,7 @@ var _stale := true  # what it has does not fit the picture
 var _calm_since := 0  # when a large part of the picture last changed
 var _pixels: PackedByteArray
 var _icons: NewIcons  # while "New graphics" is on
+var _icons_wanted := false  # as soon as they are prepared
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -111,11 +112,13 @@ func _process(delta: float) -> void:
 		var lines: String = _game.take_log()
 		if lines and "--log" in OS.get_cmdline_user_args():
 			print(lines.strip_edges())
+	if _icons_wanted and NewIcons.is_ready():
+		_prepare_icons()
 	var pixels: PackedByteArray = _game.take_picture()
 	if pixels:
 		show_picture(pixels, _game.picture_width(), _game.picture_height(), _game.picture_changes() if _repaint else PackedVector2Array())
 		if _icons:
-			_icons.show_icons(_game.picture_icons())
+			_icons.show_picture(_game.picture_icons(), _game.picture_texts())
 	elif _repaint and _stale:
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -254,18 +257,25 @@ func _choose_shader() -> void:
 	picture.texture = _repaint.texture if repainted else _texture
 
 
-## With "New graphics", the redrawn icons take the place of the original's.
+## With "New graphics", the redrawn icons and a real font take the place of the original's.
 func _prepare_icons() -> void:
 	var on: bool = GameData.setting("new_graphics", false)
+	_icons_wanted = false
 	if on == (_icons != null):
 		return
 	if not on:
 		_game.set_icons(PackedByteArray())
+		_game.set_fonts(PackedByteArray())
 		_icons.queue_free()
 		_icons = null
 		return
-	var description := NewIcons.description()
-	if description.is_empty() or not _game.set_icons(description):
+	NewIcons.prepare()  # already done if the start screen came first
+	if not NewIcons.is_ready():
+		_icons_wanted = true
+		return
+	if not (_game.set_icons(NewIcons.icons) and _game.set_fonts(NewIcons.fonts)) or NewIcons.fonts.is_empty():
+		_game.set_icons(PackedByteArray())
+		_game.set_fonts(PackedByteArray())
 		return _tell("The new graphics could not be prepared.")
 	_icons = NewIcons.new()
 	picture.add_child(_icons)

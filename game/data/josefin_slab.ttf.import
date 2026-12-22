@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://ceqsnc6ndiuhl"
-path="res://.godot/imported/fell_english.ttf-ed229ae4fea6bdc424eabad585c33c60.fontdata"
+uid="uid://bikisrp86y1mj"
+path="res://.godot/imported/josefin_slab.ttf-75bb56f488b005b153993f1d8ff321a6.fontdata"
 
 [deps]
 
-source_file="res://data/fell_english.ttf"
-dest_files=["res://.godot/imported/fell_english.ttf-ed229ae4fea6bdc424eabad585c33c60.fontdata"]
+source_file="res://data/josefin_slab.ttf"
+dest_files=["res://.godot/imported/josefin_slab.ttf-75bb56f488b005b153993f1d8ff321a6.fontdata"]
 
 [params]
 

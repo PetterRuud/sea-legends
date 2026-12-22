@@ -1,6 +1,6 @@
 extends SceneTree
 ## Tests what the port adds. Changes settings, so give it a home folder of its own:
-##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [one in a battle] [one in the main menu] [and one in a shop]
+##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [one in a battle] [one in the main menu] [one in a shop] [and one next to someone to talk to]
 
 var scene: Node
 var out := ""
@@ -240,8 +240,10 @@ func _run() -> void:
 		check("the original's icons", scene._icons == null and game.picture_icons().is_empty())
 		await shot("10_icons_off")
 		data.save_setting("new_graphics", true)
+		var pressed := Time.get_ticks_msec()
 		scene._close_menu()
-		await wait(0.5)
+		check("prepared without a pause", Time.get_ticks_msec() - pressed < 150, Time.get_ticks_msec() - pressed)
+		await wait(1.5)
 		check("new icons in the main menu", scene._icons != null and scene._icons._places.size() == 21, scene._icons._places.size())
 		await shot("10_icons_menu")
 		scene.move_pointer(Vector2(25, 200) - scene._pointer)
@@ -258,6 +260,25 @@ func _run() -> void:
 		await wait(0.5)
 		check("new icons in the shop", scene._icons._places.size() == 24, scene._icons._places.size())
 		await shot("10_icons_shop")
+		var texts: Array = scene._icons.text.texts()
+		check("text in a real font", "Captain: Richard Gray" in texts and "Cannon 16 lb" in texts and "0.3" in texts and "20" in texts, texts)
+		scene.move_pointer(Vector2(110, 162) - scene._pointer)
+		await wait(0.3)
+		check("text under the pointer", "Captain: Richard Gray" in scene._icons.text.texts() and scene._icons._covered, scene._icons.text.texts())
+		await shot("10_text_pointer")
+		if args.size() > 6:
+			check("loads a room", game.load_state(FileAccess.get_file_as_bytes(args[6])) == "")
+			await wait(0.5)
+			await click(game, Vector2i(225, 370))
+			await wait(2)
+			check("text of a conversation", scene._icons.text.texts().size() == 1, scene._icons.text.texts())
+			await shot("10_text_talk")
+			await click(game, Vector2i(300, 440))
+			await wait(2)
+			await shot("10_text_answer")
+			await click(game, Vector2i(300, 440))
+			await wait(3)
+			await shot("10_text_save")
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
 		await wait(0.3)
@@ -267,6 +288,13 @@ func _run() -> void:
 	var start: Node = load("res://src/main.tscn").instantiate()
 	root.add_child(start)
 	await wait(0.5)
+	data.save_setting("new_graphics", true)
+	var new_icons: GDScript = load("res://src/new_icons.gd")  # not by its name, which this script is too early for
+	new_icons._prepared_for = ""
+	start._ready_to_play()
+	await wait(1.5)
+	check("prepared on the start screen", new_icons.is_ready() and new_icons._prepared_for != "" and not new_icons.fonts.is_empty())
+	data.save_setting("new_graphics", false)
 	check("start screen offers the quick save", start.get_node("%Resume").visible)
 	await shot("7_start")
 	root.size = Vector2i(1280, 720)
@@ -279,3 +307,11 @@ func _run() -> void:
 	check("and continues it", current_scene != null and current_scene._game.get_time() > saved_at, current_scene._game.get_time() if current_scene else 0)
 	print("failed: ", failed)
 	quit(failed)
+
+
+func click(game: Object, at: Vector2i) -> void:
+	game.mouse(at.x, at.y, 0)
+	await wait(0.1)
+	game.mouse(at.x, at.y, 1)
+	await wait(0.1)
+	game.mouse(at.x, at.y, 0)

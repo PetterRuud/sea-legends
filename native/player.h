@@ -27,7 +27,7 @@ public:
 	void key(int code) { std::lock_guard<std::mutex> l(lock_); input_.push_back({ code, 0, 0, 0 }); }
 	void mouse(int x, int y, int b) { std::lock_guard<std::mutex> l(lock_); input_.push_back({ -1, x, y, b }); }
 	// The newest picture, if there is one since the last call.
-	bool picture(std::vector<u8> &out, int &w, int &h) { std::lock_guard<std::mutex> l(lock_); if (!fresh_) return false; fresh_ = false; out.swap(rgba_); taken = icons_; w = w_; h = h_; return true; }
+	bool picture(std::vector<u8> &out, int &w, int &h) { std::lock_guard<std::mutex> l(lock_); if (!fresh_) return false; fresh_ = false; out.swap(rgba_); taken = icons_; written = texts_; w = w_; h = h_; return true; }
 	// Which parts of a picture differ from the one before: x, y, width, height of each, in steps of 16 pixels.
 	static std::vector<int> changes(const std::vector<u8> &a, const std::vector<u8> &b, int w, int h) {
 		std::vector<int> out; const int S = 16;
@@ -53,7 +53,8 @@ public:
 	void set_recruits(bool on) { std::lock_guard<std::mutex> l(machine_lock_); if (running) machine->set_recruits(on); else machine->recruits = on; }
 	void set_battle_width(int w) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_battle_width(w); }
 	bool set_icons(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->icons.set(d); }
-	std::vector<Icons::Hit> taken; // what the picture taken last had, see icons.h
+	bool set_fonts(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->texts.set(d); }
+	std::vector<Icons::Hit> taken; std::vector<Written> written; // what the picture taken last had, see icons.h and texts.h
 	std::vector<u8> snapshot() { std::lock_guard<std::mutex> l(machine_lock_); return running ? machine->snapshot() : std::vector<u8>(); }
 	// Returns an error text, or nothing.
 	std::string resume(std::vector<u8> d) {
@@ -63,8 +64,8 @@ public:
 
 private:
 	struct Input { int key, x, y, b; };
-	std::mutex lock_, machine_lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_;
-	void show() { int w, h; next_picture_ = machine->ms() + 14; if (!machine->picture(px_, w, h)) return; std::lock_guard<std::mutex> l(lock_); rgba_.swap(px_); icons_.swap(machine->taken); w_ = w; h_ = h; fresh_ = true; }
+	std::mutex lock_, machine_lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_;
+	void show() { int w, h; next_picture_ = machine->ms() + 14; if (!machine->picture(px_, w, h)) return; std::lock_guard<std::mutex> l(lock_); rgba_.swap(px_); icons_.swap(machine->taken); texts_.swap(machine->written); w_ = w; h_ = h; fresh_ = true; }
 	void loop() {
 		using Clock = std::chrono::steady_clock; auto last = Clock::now(); double owed = 0; const double speed = machine->speed;
 		try {

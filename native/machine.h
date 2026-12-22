@@ -5,6 +5,7 @@
 #include "files.h"
 #include "fixes.h"
 #include "icons.h"
+#include "texts.h"
 #include "le.h"
 #include "sound.h"
 #include "wide.h"
@@ -85,10 +86,23 @@ public:
 		memcpy(ptr(SCRATCH, text.size() + 1), text.c_str(), text.size() + 1); saved_.push_back(save()); enter({ CODE_SEL, SHIFT + address }); intf = true; wr<u32>(r[ESP], IDLE + 16); r[EAX] = SCRATCH; r[EDX] = value;
 	}
 
-	Icons icons; std::vector<Icons::Hit> taken; // what was taken out of the last picture
+	Icons icons; std::vector<Icons::Hit> taken; Texts texts; std::vector<Written> written; // what was taken out of the last picture
+	// Takes the icons and the text out of a picture. Without the pointer, which the game draws over them, nothing is hidden, and nothing changes while it moves.
+	void replace(std::vector<u8> &px, int w, int h) {
+		taken.clear(); written.clear(); if (w != 640 || h != 480 || (!icons.on() && !texts.on())) return;
+		std::vector<Covered> pointer = lift(px, w, h);
+		if (px != seen_ || memcmp(seen_pal_, pal_, 768) || icons.changed || texts.changed) {
+			seen_ = px; memcpy(seen_pal_, pal_, 768); icons.changed = texts.changed = false; seen_taken_ = icons.take(px, w, h, pal_); seen_written_ = texts.take(px, w, h, icons, pal_); rest_ = px;
+		}
+		px = rest_; taken = seen_taken_; written = seen_written_;
+		auto cover = [&](std::vector<u8> &front, int x, int y, int pw, int ph) { for (auto &c : pointer) if (c.x >= x && c.y >= y && c.x < x + pw && c.y < y + ph) front[(c.y - y) * pw + c.x - x] = 1; };
+		for (auto &t : taken) cover(t.front, t.x, t.y, t.w, t.h);
+		for (auto &t : written) cover(t.front, t.x - Texts::M, t.y - Texts::M, t.w + 2 * Texts::M, t.h + 2 * Texts::M);
+		for (auto &c : pointer) px[c.y * w + c.x] = c.colour;
+	}
 	// The picture as RGBA. Returns false while the screen is in text mode.
 	bool picture(std::vector<u8> &rgba, int &w, int &h) {
-		std::vector<u8> px; if (!indices(px, w, h)) return false; taken = icons.take(px, w, h, pal_);
+		std::vector<u8> px; if (!indices(px, w, h)) return false; replace(px, w, h);
 		rgba.resize((size_t)w * h * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
 		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4); return true;
 	}
@@ -147,6 +161,18 @@ private:
 	void housekeeping() { sound.advance(us_); for (auto &n : sound.notes) odd(n); sound.notes.clear(); wr<u32>(0x46c, (u32)((day_ms + us_ / 1000) * 0.0182065)); }
 	void enter(Vector v) {
 		push(flags()); push(sel[CS]); push(eip); intf = false; load_seg(CS, v.sel); eip = v.off;
+	}
+	std::vector<u8> seen_, rest_; u8 seen_pal_[768] = {}; std::vector<Icons::Hit> seen_taken_; std::vector<Written> seen_written_; // the last picture without the pointer, and what came of it
+	// Puts back what is behind the pointer. The game keeps its place, its picture and the part of the screen it covers. Nothing is done when they do not fit the picture.
+	struct Covered { int x, y; u8 colour; };
+	std::vector<Covered> lift(std::vector<u8> &px, int w, int h) {
+		const u32 at = SHIFT + 0x16f31c, shape = SHIFT + 0x16f324, under = SHIFT + 0x16fb28; int l = rd<s32>(at), t = rd<s32>(at + 4), pw = rd<u16>(shape), ph = rd<u16>(shape + 2);
+		if (!pw || !ph || pw * ph > 2048 || rd<u16>(under) != pw || rd<u16>(under + 2) != ph) return {};
+		std::vector<Covered> out; for (int pass = 0; pass < 2; pass++) for (int y = 0; y < ph; y++) for (int x = 0; x < pw; x++) {
+			int sx = l + x, sy = t + y; if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue; u8 c = mem[shape + 4 + y * pw + x], b = mem[under + 4 + y * pw + x], &p = px[sy * w + sx];
+			if (!pass) { if (p != (c ? c : b)) return {}; } else if (c) out.push_back({ sx, sy, c }), p = b;
+		}
+		return out;
 	}
 	struct MouseEvent { int ev, x, y, b; }; std::deque<MouseEvent> mouse_; std::vector<Context> saved_; bool in_mouse_ = false;
 	int mx_ = 320, my_ = 240, mb_ = 0, press_[2] = {}, release_[2] = {}, range_[4] = { 0, 639, 0, 479 }; u16 mouse_mask_ = 0; u32 callback_ = 0, callback_regs_ = 0;

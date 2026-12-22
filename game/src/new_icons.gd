@@ -1,6 +1,6 @@
 class_name NewIcons
 extends Control
-## The redrawn menu icons. The library takes the original's icons out of the picture (native/icons.h) and says where they were; the new
+## The redrawn menu icons, and the text in a real font (new_text.gd). The library takes the original's icons out of the picture (native/icons.h) and says where they were; the new
 ## ones are drawn there. Lies over the picture, with the same coordinates.
 
 const ARCHIVE := "GBKG.RES"
@@ -26,18 +26,59 @@ const LEAVE := 0xffff
 ## What the menus are painted on. The panels are on the left or on the right half.
 const PANELS: Array[String] = ["crew.spr", "sea.spr", "fleet.spr", "shopbkg.spr", "boatsw.spr", "orugbkg.spr", "verfbkg.spr", "stdbkg.spr"]
 const PANEL_AT: Array[Vector2i] = [Vector2i(8, 97), Vector2i(328, 97)]
+const WHOLE: Array[String] = ["cityinf.bkg", "letter.bkg", "shipslg.bkg", "globmenu.bkg"]
 const BARS := {"infobkg.spr": Vector2i(5, 45), "infobkg1.spr": Vector2i(428, 45)}
 
+## What the library needs to find the icons and to read the text. Empty if something is missing.
+static var icons: PackedByteArray
+static var fonts: PackedByteArray
 static var _textures: Array[ImageTexture] = []
+static var _text: NewText
+static var _prepared_for := ""  # the game folder
+static var _task := -1
+
+var text := _text
 
 var _places: Array[Dictionary] = []
 var _front: ImageTexture  # white where the pointer or something else covers an icon
 var _covered := false
 
 
-## What the library needs to find the icons, from the player's own files; the format is in native/icons.h. Empty if something is missing.
-static func description() -> PackedByteArray:
-	var archive := GameData.archive(ARCHIVE)
+## Prepares everything in the background, which takes about half a second.
+static func prepare() -> void:
+	if _prepared_for == GameData.folder:
+		return
+	if _task != -1:
+		WorkerThreadPool.wait_for_task_completion(_task)
+	_prepared_for = GameData.folder
+	# Files of its own, as these cannot be used from two threads.
+	var own := func(name: String) -> ResArchive:
+		var shared := GameData.archive(name)
+		return ResArchive.open(shared.path) if shared else null
+	var pictures: ResArchive = own.call(ARCHIVE)
+	var letters: ResArchive = own.call(NewText.ARCHIVE)
+	var sheet: Image = (load(SHEET) as Texture2D).get_image()
+	var made := NewText.new()
+	_text = made
+	_task = WorkerThreadPool.add_task(func() -> void:
+		icons = description(pictures)
+		fonts = made.description(letters)
+		if _textures.is_empty():
+			for i in NAMES.size() * 2 + BUTTONS.size() * 3:
+				var one := sheet.get_region(Rect2i(i % COLUMNS * CELL, i / COLUMNS * CELL, CELL, CELL))
+				one.generate_mipmaps()
+				_textures.append(ImageTexture.create_from_image(one)))
+
+
+static func is_ready() -> bool:
+	if _task != -1 and WorkerThreadPool.is_task_completed(_task):
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+	return _task == -1
+
+
+## From the player's own files; the format is in native/icons.h.
+static func description(archive: ResArchive) -> PackedByteArray:
 	if archive == null:
 		return PackedByteArray()
 	var files := {}
@@ -68,15 +109,18 @@ static func description() -> PackedByteArray:
 			ground_count += int(_add(grounds, archive, files, panel, [at.x, at.y]))
 	for bar: String in BARS:
 		ground_count += int(_add(grounds, archive, files, bar, [BARS[bar].x, BARS[bar].y]))
-	if not files.has("globmenu.bkg") or not files.has("globmenu.pal"):
-		return PackedByteArray()
-	var whole := archive.read(files["globmenu.bkg"])
-	_numbers(grounds, [0, 0, whole.decode_u16(0), whole.decode_u16(2)])
-	grounds.append_array(whole.slice(4, 4 + whole.decode_u16(0) * whole.decode_u16(2)))
+	for file in WHOLE + ["globmenu.pal"]:
+		if not files.has(file):
+			return PackedByteArray()
+	for file in WHOLE:
+		var whole := archive.read(files[file])
+		_numbers(grounds, [0, 0, whole.decode_u16(0), whole.decode_u16(2)])
+		grounds.append_array(whole.slice(4, 4 + whole.decode_u16(0) * whole.decode_u16(2)))
+		ground_count += 1
 	var out := archive.read(files["globmenu.pal"]).slice(0, 768)
 	_numbers(out, [count])
 	out.append_array(pictures)
-	_numbers(out, [ground_count + 1])
+	_numbers(out, [ground_count])
 	out.append_array(grounds)
 	return out
 
@@ -103,18 +147,13 @@ func _ready() -> void:
 	var made := ShaderMaterial.new()
 	made.shader = load("res://shaders/new_icons.gdshader")
 	material = made
-	if _textures.is_empty():
-		var all: Image = (load(SHEET) as Texture2D).get_image()
-		for i in NAMES.size() * 2 + BUTTONS.size() * 3:
-			var one := all.get_region(Rect2i(i % COLUMNS * CELL, i / COLUMNS * CELL, CELL, CELL))
-			one.generate_mipmaps()
-			_textures.append(ImageTexture.create_from_image(one))
 
 
-## Takes what picture_icons() of the library returns.
-func show_icons(data: PackedByteArray) -> void:
+## Takes what picture_icons() and picture_texts() of the library return.
+func show_picture(data: PackedByteArray, texts: PackedByteArray) -> void:
 	_places.clear()
-	var front: Image
+	var front := Image.create_empty(640, 480, false, Image.FORMAT_L8)
+	var covered := text.read(texts, front)
 	var at := 0
 	while at + 18 <= data.size():
 		var n: Array[int] = []
@@ -125,13 +164,10 @@ func show_icons(data: PackedByteArray) -> void:
 		at += 18 + part.get_area()
 		_places.append({"icon": n[0], "state": n[1], "part": part, "tint": Color(n[6] / 256.0, n[7] / 256.0, n[8] / 256.0)})
 		if mask.has(255):
-			if front == null:
-				front = Image.create_empty(640, 480, false, Image.FORMAT_L8)
+			covered = true
 			front.blit_rect(Image.create_from_data(part.size.x, part.size.y, false, Image.FORMAT_L8, mask), Rect2i(Vector2i.ZERO, part.size), part.position)
-	if front or _covered or _front == null:
-		_covered = front != null
-		if front == null:
-			front = Image.create_empty(640, 480, false, Image.FORMAT_L8)
+	if covered or _covered or _front == null:
+		_covered = covered
 		if _front:
 			_front.update(front)
 		else:
@@ -153,3 +189,4 @@ func _draw() -> void:
 		elif place.state == 2:
 			colour.a = 0.4
 		draw_texture_rect(_textures[cell], part, false, colour)
+	text.draw(self)

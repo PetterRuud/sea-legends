@@ -2,7 +2,7 @@
 import bpy, bmesh, math, os, pathlib, random, sys
 from mathutils import Vector
 
-FONT = pathlib.Path(__file__).resolve().parent.parent / "game/data/fell_english.ttf"
+FONT = pathlib.Path(__file__).resolve().parent / "fell_english.ttf"
 DRAFT = "DRAFT" in os.environ  # quick and noisy
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 pi = math.pi
