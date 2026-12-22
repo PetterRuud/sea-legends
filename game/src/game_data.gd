@@ -6,6 +6,8 @@ const MANIFEST_PATH := "res://data/original_files.json"
 
 ## Folder holding the .RES files; empty until a valid copy is chosen.
 var folder := ""
+## CD image (.bin or .iso) or folder near the game; empty if there is none. The installed game runs without it.
+var cd := ""
 var _files := {}
 var _archives := {}
 
@@ -27,12 +29,7 @@ func choose(picked: String) -> PackedStringArray:
 	var problems := check(found, true)
 	if problems.is_empty():
 		_use(found)
-		var config := ConfigFile.new()
-		config.load(SETTINGS_PATH)
-		config.set_value("game", "folder", found)
-		var err := config.save(SETTINGS_PATH)
-		if err != OK:
-			push_warning("Could not save settings: %s" % error_string(err))
+		save_setting("folder", found)
 	return problems
 
 
@@ -46,6 +43,34 @@ static func locate(start: String, depth := 3) -> String:
 			if found:
 				return found
 	return ""
+
+
+## Finds a CD image at most two levels below a folder.
+static func find_cd(start: String, depth := 2) -> String:
+	for file_name in DirAccess.get_files_at(start):
+		if file_name.get_extension().to_lower() in ["bin", "iso"]:
+			return start.path_join(file_name)
+	if depth > 0:
+		for sub in DirAccess.get_directories_at(start):
+			var found := find_cd(start.path_join(sub), depth - 1)
+			if found:
+				return found
+	return ""
+
+
+## A value from the settings file.
+func setting(key: String, default: Variant) -> Variant:
+	var config := ConfigFile.new()
+	return config.get_value("game", key, default) if config.load(SETTINGS_PATH) == OK else default
+
+
+func save_setting(key: String, value: Variant) -> void:
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	config.set_value("game", key, value)
+	var err := config.save(SETTINGS_PATH)
+	if err != OK:
+		push_warning("Could not save settings: %s" % error_string(err))
 
 
 ## Compares a folder with the known original. Hashing is thorough but reads every file.
@@ -93,6 +118,7 @@ func archive_names() -> PackedStringArray:
 
 func _use(path: String) -> void:
 	folder = path
+	cd = find_cd(path.get_base_dir())
 	_files = _list(path)
 	_archives.clear()
 

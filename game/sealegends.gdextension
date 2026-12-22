@@ -1,0 +1,9 @@
+[configuration]
+entry_symbol = "sealegends_init"
+compatibility_minimum = "4.4"
+
+[libraries]
+macos = "res://bin/sealegends.macos.dylib"
+windows.x86_64 = "res://bin/sealegends.windows.x86_64.dll"
+linux.x86_64 = "res://bin/sealegends.linux.x86_64.so"
+linux.arm64 = "res://bin/sealegends.linux.aarch64.so"

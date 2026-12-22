@@ -9,6 +9,6 @@ export JAVA_HOME
 mkdir -p work/ghidra work/decomp
 python3 -I tools/le2elf.py original/SeaLegen/SL/SL.COD work/sl.elf
 "$GHIDRA_INSTALL_DIR/support/analyzeHeadless" "$PWD/work/ghidra" sl -import "$PWD/work/sl.elf" -overwrite \
-  -scriptPath "$PWD/tools/ghidra" -postScript WatcomSetup.java "$PWD/symbols/script_builtins.csv" "$PWD/work/decomp" \
+  -scriptPath "$PWD/tools/ghidra" -postScript WatcomSetup.java "$PWD/symbols/script_builtins.csv" "$PWD/symbols/library.csv" "$PWD/work/decomp" \
   > work/ghidra/log.txt 2>&1 || { tail -30 work/ghidra/log.txt; exit 1; }
 grep -E 'RESULT|NOFUNC|ERROR|Exception|error:' work/ghidra/log.txt || true

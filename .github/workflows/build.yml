@@ -1,0 +1,74 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
+
+jobs:
+  library:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos-latest, godot: macos.arm64.zip, run: Godot.app/Contents/MacOS/Godot }
+          - { system: windows-latest, godot: win64.exe.zip, run: Godot_v4.8-stable_win64_console.exe }
+          - { system: ubuntu-22.04, godot: linux.x86_64.zip, run: Godot_v4.8-stable_linux.x86_64 }
+    runs-on: ${{ matrix.system }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: native/build.sh
+      - name: Load it in Godot
+        run: |
+          curl -fsSLo godot.zip "$GODOT/Godot_v4.8-stable_${{ matrix.godot }}"
+          mkdir godot && cd godot && (unzip -q ../godot.zip || 7z x -y ../godot.zip) && cd ..
+          # Godot crashes on exit if it discovers a library during the first import.
+          mkdir -p game/.godot && echo "res://sealegends.gdextension" > game/.godot/extension_list.cfg
+          "godot/${{ matrix.run }}" --headless --path game --import
+          "godot/${{ matrix.run }}" --headless --path game -s tests/library.gd
+      - uses: actions/upload-artifact@v7
+        with:
+          name: library-${{ matrix.system }}
+          path: game/bin/sealegends.*
+          if-no-files-found: error
+
+  export:
+    needs: library
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: library-*
+          path: game/bin
+          merge-multiple: true
+      - name: Get Godot
+        run: |
+          curl -fsSLo godot.zip "$GODOT/Godot_v4.8-stable_linux.x86_64.zip"
+          curl -fsSLo templates.zip "$GODOT/Godot_v4.8-stable_export_templates.tpz"
+          unzip -q godot.zip && mv Godot_v4.8-stable_linux.x86_64 godot
+          templates="$HOME/.local/share/godot/export_templates"
+          mkdir -p "$templates" && unzip -q templates.zip && mv templates "$templates/4.8.stable"
+      - name: Export
+        run: |
+          mkdir -p export/macos export/windows export/linux
+          mkdir -p game/.godot && echo "res://sealegends.gdextension" > game/.godot/extension_list.cfg
+          ./godot --headless --path game --import
+          for preset in macOS Windows Linux; do ./godot --headless --path game --export-release "$preset"; done
+          test -s export/macos/SeaLegends.zip && test -s export/windows/SeaLegends.exe && test -s export/linux/SeaLegends.x86_64
+      - uses: actions/upload-artifact@v7
+        with: { name: SeaLegends-macos, path: export/macos }
+      - uses: actions/upload-artifact@v7
+        with: { name: SeaLegends-windows, path: export/windows }
+      - uses: actions/upload-artifact@v7
+        with: { name: SeaLegends-linux, path: export/linux }

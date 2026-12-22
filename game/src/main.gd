@@ -1,12 +1,15 @@
 extends Control
-## Start screen: asks for the original game once, then browses its backgrounds.
-## Left/Right change picture, P swaps palette. Replaced by the real game later.
+## Start screen: asks for the original game once, then offers to play it in one of the languages on the CD.
+## With `-- --browse` it shows the backgrounds instead: Left/Right change picture, P swaps palette.
 
 @onready var picture: TextureRect = $Picture
 @onready var caption: Label = $Caption
 @onready var setup: Control = $Setup
 @onready var message: Label = $Setup/Message
+@onready var play: Button = $Setup/Play
+@onready var language: OptionButton = $Setup/Language
 @onready var dialog: FileDialog = $FileDialog
+@onready var licences: AcceptDialog = $Licences
 
 var _items: Array[Dictionary] = []
 var _current := 0
@@ -16,8 +19,35 @@ var _palette_shift := 0
 func _ready() -> void:
 	$Setup/Choose.pressed.connect(dialog.popup_centered)
 	dialog.dir_selected.connect(_on_folder_chosen)
+	play.pressed.connect(_play)
+	$Setup/ShowLicences.pressed.connect(licences.popup_centered)
+	($Licences/Text as TextEdit).text = "Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s" % [
+		Engine.get_license_text(), FileAccess.get_file_as_string("res://data/ymfm_license.txt")]
+	for text in ["English", "Deutsch", "Français"]:  # the numbers the original uses
+		language.add_item(text)
+	language.select(GameData.setting("language", 0))
+	language.item_selected.connect(func(index: int) -> void: GameData.save_setting("language", index))
 	if GameData.folder:
-		_start()
+		_ready_to_play()
+
+
+## Shows the play button, or the picture browser.
+func _ready_to_play() -> void:
+	if "--browse" in OS.get_cmdline_user_args():
+		_browse()
+		return
+	# The other languages are only on the CD.
+	language.visible = not GameData.cd.is_empty()
+	if not language.visible:
+		GameData.save_setting("language", 0)
+	message.text = "Sea Legends"
+	play.show()
+	play.grab_focus()
+	$Setup/Choose.text = "Use another folder..."
+
+
+func _play() -> void:
+	get_tree().change_scene_to_file("res://src/game.tscn")
 
 
 func _on_folder_chosen(path: String) -> void:
@@ -26,7 +56,7 @@ func _on_folder_chosen(path: String) -> void:
 	await get_tree().process_frame
 	var problems := GameData.choose(path)
 	if problems.is_empty():
-		_start()
+		_ready_to_play()
 		return
 	var shown := "\n".join(problems.slice(0, 6))
 	if problems.size() > 6:
@@ -34,7 +64,7 @@ func _on_folder_chosen(path: String) -> void:
 	message.text = "This copy cannot be used:\n" + shown
 
 
-func _start() -> void:
+func _browse() -> void:
 	setup.hide()
 	for archive_name in GameData.archive_names():
 		var archive := GameData.archive(archive_name)

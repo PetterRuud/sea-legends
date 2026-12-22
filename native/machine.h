@@ -1,0 +1,328 @@
+// The PC around the game: DOS, DPMI and VESA services, VGA, keyboard, mouse, timer and sound card.
+// Ported from tools/original_vm.py; both must stay in step.
+// The program is loaded 4 MB above its documented addresses, because video memory would overlap its code.
+#pragma once
+#include "files.h"
+#include "le.h"
+#include "sound.h"
+#include <functional>
+
+struct Quit { int code; };
+
+class Machine : public Cpu {
+public:
+	static constexpr u32 SHIFT = 0x400000, HEAP = 0x800000, HEAP_END = 0x3000000;
+	Drives drives; SoundCard sound;
+	double speed = 60e6;                      // instructions per second of game time
+	int year = 1996, month = 1, day = 1; double day_ms = 12 * 3600e3; // the clock the game starts with
+	std::function<void(const std::string &)> log = [](const std::string &) {};
+
+	Machine() : Cpu(HEAP_END), sound(mem) {}
+
+	// Reads SL.COD from the game drive and prepares the first instruction.
+	void boot(const std::string &arguments = " C:\\SL\\") {
+		auto f = drives.open("C:\\SL\\SL.COD"); if (!f) throw Fault("SL.COD not found");
+		std::vector<u8> d((size_t)f->size); drives.read(*f, d.data(), (u32)d.size()); LeProgram p; p.load(d, mem, SHIFT, DATA_SEL);
+		descriptor(CODE_SEL, 0, 0xfffff, 0x9b, 0xc); descriptor(DATA_SEL, 0, 0xfffff, 0x93, 0xc); descriptor(PSP_SEL, PSP, 0xffff, 0x93, 4); descriptor(ENV_SEL, ENV, 0xfff, 0x93, 4);
+		descriptor(0x40, 0x400, 0xffff, 0x93, 4); wr<u16>(0x463, 0x3d4); // the BIOS data area, where the sound library looks up the display's port
+		load_seg(CS, CODE_SEL); for (int s : { DS, SS, FS }) load_seg(s, DATA_SEL); load_seg(ES, PSP_SEL); load_seg(GS, 0);
+		eip = p.entry; r[ESP] = p.stack; set_flags(0x202);
+		mem[PSP + 0x80] = (u8)arguments.size(); memcpy(&mem[PSP + 0x81], (arguments + "\r").data(), arguments.size() + 1); wr<u16>(PSP + 0x2c, ENV_SEL);
+		static const char E[] = "BLASTER=A220 I7 D1 H5 T6\0PATH=C:\\\0\0\1\0C:\\SL\\SL.COD"; memcpy(&mem[ENV], E, sizeof E);
+		mem[IDLE] = 0xcf; memcpy(&mem[IDLE + 16], "\xcd\xfe\xeb\xfc", 4); // default handler: iretd. Then the return from the mouse callback.
+		mem[REAL] = 0xcf; mem[REAL + 16] = 0xf4;                          // the same two for real mode
+		for (int i = 0; i < 256; i++) { wr<u16>(i * 4, 0); wr<u16>(i * 4 + 2, REAL >> 4); vec_[i] = { CODE_SEL, IDLE }; }
+		vram_.assign(0x100000, 0); window = vram_.data(); dta_ = PSP + 0x80;
+	}
+	// 0 English, 1 or 2 as on the CD. It is part of the settings the game keeps inside SL.COM; the changed copy goes to the user folder.
+	// Call before boot(). The files of the other languages are read from the CD.
+	void set_language(int n) {
+		static constexpr u32 AT = 3 + 0x2de; auto f = drives.open("C:\\SL\\SL.COM"); if (!f || f->size < 3 + 0x3f1) throw Fault("SL.COM not found");
+		u8 b[2], want[2] = { (u8)(n ^ 0xc5), 0xc5 }; f->pos = AT; if (drives.read(*f, b, 2) != 2 || !memcmp(b, want, 2)) return;
+		if (n && !drives.exists("C:\\SL\\DIALOG" + std::to_string(n) + ".RES")) throw Fault("The CD is needed for this language");
+		f->pos = AT; if (!drives.write(*f, want, 2)) throw Fault("The settings cannot be saved");
+	}
+	double ms() const { return us_ / 1000; }
+	bool quit = false; int exit_code = 0; bool trace = false; // trace: log everything the sound drivers do
+
+	// Runs the game for this much of its own time.
+	void run_ms(double n) { double end = us_ + n * 1000; while (us_ < end && !quit) { try { slice(std::min(end, us_ + 250)); } catch (Quit &q) { quit = true; exit_code = q.code; } } }
+
+	void key(u8 scancode) { keys_.push_back(scancode); }
+	void mouse(int x, int y, int buttons) {
+		int ev = x != mx_ || y != my_; for (int i = 0; i < 2; i++) if ((buttons ^ mb_) >> i & 1) { bool down = buttons >> i & 1; ev |= (down ? 2 : 4) << 2 * i; (down ? press_ : release_)[i]++; }
+		mx_ = x; my_ = y; mb_ = buttons; if (!ev) return;
+		if (ev == 1 && !mouse_.empty() && mouse_.back().ev == 1) mouse_.pop_back(); mouse_.push_back({ ev, x, y, buttons });
+	}
+	int mouse_buttons() const { return mb_; }
+	// Lets the game call one of its own functions (documented address) with a text and a number, between two instructions. For tests.
+	void call(u32 address, const std::string &text, u32 value) {
+		memcpy(ptr(SCRATCH, text.size() + 1), text.c_str(), text.size() + 1); saved_.push_back(save()); enter({ CODE_SEL, SHIFT + address }); intf = true; wr<u32>(r[ESP], IDLE + 16); r[EAX] = SCRATCH; r[EDX] = value;
+	}
+
+	// The picture as RGBA. Returns false while the screen is in text mode.
+	bool picture(std::vector<u8> &rgba, int &w, int &h) {
+		if (mode_ == 3) return false; std::vector<u8> px;
+		if (planar_) {
+			w = rd<u16>(SHIFT + 0xf36a6); h = rd<u16>(SHIFT + 0xf36a8); u32 start = crtc_[12] << 8 | crtc_[13]; if (w < 1 || h < 1 || w > 640 || h > 480) return false; px.resize(w * h);
+			for (int i = 0; i < w * h; i++) px[i] = planes_[i & 3][(start + i / 4) & 0xffff];
+		} else { w = mode_ == 0x13 ? 320 : 640; h = mode_ == 0x13 ? 200 : mode_ == 0x100 ? 400 : 480; if (mode_ == 0x103) w = 800, h = 600; px.assign(vram_.begin(), vram_.begin() + w * h); }
+		rgba.resize((size_t)w * h * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
+		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4); return true;
+	}
+
+private:
+	static constexpr u32 PSP = 0x4000, ENV = 0x5000, VBE = 0x6000, IDLE = 0x7000, REAL = 0x7020, REAL_STACK = 0x8000, SCRATCH = 0xD000, LOWDOS = 0x20000;
+	static constexpr u16 CODE_SEL = 8, DATA_SEL = 0x10, PSP_SEL = 0x18, ENV_SEL = 0x20;
+	struct Vector { u16 sel; u32 off; } vec_[256] = {};
+	double us_ = 0; u32 top_ = HEAP, low_ = LOWDOS; u16 next_sel_ = 0x80; u32 dta_ = 0; int depth_ = 0;
+	std::map<int, std::unique_ptr<Drives::File>> open_; std::vector<Drives::Found> found_;
+	std::map<std::string, int> odd_;
+
+	static std::string hex(u32 v) { char b[12]; snprintf(b, sizeof b, "%x", v); return b; }
+	u32 where() const { return real ? base[CS] + eip : eip - SHIFT; }
+	void odd(const std::string &what) { if (!odd_[what]++) log("not handled: " + what + " at " + hex(where())); }
+	void lo(int i, u32 v) { r[i] = r[i] & 0xffff0000 | v & 0xffff; }
+	u16 w(int i) const { return (u16)r[i]; }
+	std::string text(u32 a, char end = 0) { std::string s; for (u8 c; s.size() < 300 && (c = rd<u8>(a++)) != (u8)end;) s += (char)c; return s; }
+	void result(bool ok, u32 code = 0) { cf = !ok; if (!ok) lo(EAX, code); }
+
+	// --- time
+	double tick_at_ = 0; u32 pit_ = 65536; int pit_byte_ = 0; u8 pit_low_ = 0; bool tick_ = false; std::deque<u8> keys_; u8 scan_ = 0; u64 done_ = 0; double slice_us_ = 0; u64 slice_start_ = 0;
+	// The exact time inside a slice, from the number of instructions done.
+	double now() const { return slice_us_ + (double)(executed - slice_start_) * 1e6 / speed; }
+	void slice(double until) {
+		if (tick_at_ > us_ && tick_at_ < until) until = tick_at_;
+		if (us_ >= tick_at_) { tick_ = true; tick_at_ = std::max(tick_at_ + pit_ * 1e6 / 1193182, us_); }
+		deliver(); slice_us_ = us_; slice_start_ = executed; run(std::max<u64>(1, (u64)((until - us_) * speed / 1e6)));
+		us_ = std::max(now(), us_); slice_us_ = us_; slice_start_ = executed; housekeeping();
+	}
+	void housekeeping() { sound.advance(us_); for (auto &n : sound.notes) odd(n); sound.notes.clear(); wr<u32>(0x46c, (u32)((day_ms + us_ / 1000) * 0.0182065)); }
+	void enter(Vector v) {
+		push(flags()); push(sel[CS]); push(eip); intf = false; load_seg(CS, v.sel); eip = v.off;
+	}
+	struct MouseEvent { int ev, x, y, b; }; std::deque<MouseEvent> mouse_; std::vector<Context> saved_; bool in_mouse_ = false;
+	int mx_ = 320, my_ = 240, mb_ = 0, press_[2] = {}, release_[2] = {}, range_[4] = { 0, 639, 0, 479 }; u16 mouse_mask_ = 0; u32 callback_ = 0, callback_regs_ = 0;
+	// Gives one waiting interrupt to the game, if it accepts them now.
+	void deliver() {
+		if (!intf) return;
+		if (sound.irq) { sound.irq = false; irq(8 + SoundCard::IRQ); return; }
+		if (real) return;
+		if (tick_) { tick_ = false; irq(8); return; }
+		if (!keys_.empty()) { scan_ = keys_.front(); keys_.pop_front(); irq(9); return; }
+		if (mouse_.empty() || in_mouse_) return; MouseEvent m = mouse_.front(); mouse_.pop_front(); if (!(m.ev & mouse_mask_) || !callback_) return;
+		u32 v[8] = { 0, 0, 0, 0, (u32)m.b, (u32)m.y, (u32)m.x, (u32)(m.ev & mouse_mask_) }; memset(ptr(callback_regs_, 50), 0, 50); memcpy(ptr(callback_regs_, 32), v, 32);
+		// The DOS extender keeps the interrupted program's registers safe around this call.
+		in_mouse_ = true; saved_.push_back(save()); enter({ CODE_SEL, callback_ }); wr<u32>(r[ESP], IDLE + 16); r[ESI] = 0x7800; r[EDI] = callback_regs_;
+	}
+	void irq(int n) {
+		serving_ |= 1 << (n - 8);
+		u16 off = rd<u16>(n * 4), seg = rd<u16>(n * 4 + 2); bool own = seg != REAL >> 4;
+		if (!real) { if (vec_[n].off != IDLE) enter(vec_[n]); else if (own) { u8 regs[50] = {}; call_real(regs, seg, off, true); } }
+		else if (own) { push16((u16)flags()); push16(sel[CS]); push16((u16)eip); intf = false; load_seg(CS, seg); eip = off; }
+		else if (vec_[n].off != IDLE) pending_ = n;
+	}
+	int pending_ = 0; u8 serving_ = 0; // interrupts begun and not ended; SB16.DIG checks this to tell a real IRQ 7 from noise
+
+	// --- real mode: only the sound drivers run there
+	void call_real(u8 *regs, u16 seg, u16 off, bool with_flags) {
+		Context c = save(); bool stopped = stop; if (trace) { u32 q[8]; memcpy(q, regs, 32); log("driver " + hex(seg) + " ax=" + hex(q[7]) + " bx=" + hex(q[4]) + " cx=" + hex(q[6]) + " dx=" + hex(q[5])); }
+		 u32 v[8]; u16 s[9]; memcpy(v, regs, 32); memcpy(s, regs + 32, 18);
+		real = true; r[EDI] = v[0]; r[ESI] = v[1]; r[EBP] = v[2]; r[EBX] = v[4]; r[EDX] = v[5]; r[ECX] = v[6]; r[EAX] = v[7]; set_flags(s[0] & 0xdd5);
+		load_seg(ES, s[1]); load_seg(DS, s[2]); load_seg(FS, s[3]); load_seg(GS, s[4]); bool own = s[7] || s[8]; load_seg(SS, own ? s[8] : REAL_STACK >> 4); r[ESP] = own ? s[7] : 0x4000 - 0x400 * depth_; depth_++;
+		if (with_flags) push16(s[0]); push16(REAL >> 4); push16(16); load_seg(CS, seg); eip = off; double begin = now();
+		auto returned = [&] { return sel[CS] == REAL >> 4 && eip == 17; };
+		while (!returned()) {
+			run(2000); double t = now(); sound.advance(t); if (intf && !returned()) deliver(); // an interrupt after the end would return past the end
+			if (t - begin > 5e6) throw Fault("a sound driver does not return");
+		}
+		if (trace) log("  returns ax=" + hex(w(EAX)) + " dx=" + hex(w(EDX)) + " after " + std::to_string((int)(now() - begin)) + " us");
+		depth_--; v[0] = r[EDI]; v[1] = r[ESI]; v[2] = r[EBP]; v[4] = r[EBX]; v[5] = r[EDX]; v[6] = r[ECX]; v[7] = r[EAX]; s[0] = (u16)flags(); s[1] = sel[ES]; s[2] = sel[DS]; s[3] = sel[FS]; s[4] = sel[GS];
+		memcpy(regs, v, 32); memcpy(regs + 32, s, 10); restore(c); stop = stopped; if (pending_) { int n = pending_; pending_ = 0; if (intf) irq(n); }
+	}
+
+	// --- interrupts
+	void interrupt(int n) override {
+		if (real) {
+			u16 off = rd<u16>(n * 4), seg = rd<u16>(n * 4 + 2);
+			if (seg != REAL >> 4) { push16((u16)flags()); push16(sel[CS]); push16((u16)eip); intf = false; load_seg(CS, seg); eip = off; return; }
+			u8 ah = (u8)(r[EAX] >> 8), al = (u8)r[EAX];
+			if (n == 0x21 && ah >= 0x3d && ah <= 0x42) int21();
+			else if (n == 0x21 && ah == 0x25) { wr<u16>(al * 4, w(EDX)); wr<u16>(al * 4 + 2, sel[DS]); }
+			else if (n == 0x21 && ah == 0x35) { lo(EBX, rd<u16>(al * 4)); load_seg(ES, rd<u16>(al * 4 + 2)); }
+			else odd("real mode int " + hex(n) + " ax=" + hex(w(EAX)));
+			return;
+		}
+		switch (n) {
+			case 0x10: return int10(); case 0x21: return int21(); case 0x2f: return int2f(); case 0x31: return int31(); case 0x33: return int33(); case 0xfe: in_mouse_ = false; restore(saved_.back()); saved_.pop_back(); stop = true; return;
+			case 0x1a: { u32 t = rd<u32>(0x46c); lo(ECX, t >> 16); lo(EDX, t); lo(EAX, 0); return; }
+		}
+		if (vec_[n].off != IDLE) { enter(vec_[n]); return; }
+		if (n < 0x20) throw Fault("processor exception " + hex(n) + " at " + hex(where()));
+		odd("int " + hex(n) + " ax=" + hex(w(EAX)));
+	}
+	void handle(std::unique_ptr<Drives::File> f) { if (!f) return result(false, 2); int h = 5; while (open_.count(h)) h++; open_[h] = std::move(f); r[EAX] = h; result(true); }
+	Drives::File *file() { auto it = open_.find(w(EBX)); if (it == open_.end()) { result(false, 6); return nullptr; } return it->second.get(); }
+	void next_found() {
+		if (found_.empty()) return result(false, 18); auto f = found_.front(); found_.erase(found_.begin());
+		u8 b[43] = {}; b[21] = 0x20; b[24] = 0x21; b[25] = 0x20; memcpy(b + 26, &f.size, 4); memcpy(b + 30, f.name.c_str(), std::min<size_t>(12, f.name.size())); memcpy(ptr(dta_ + 21, 22), b + 21, 22); result(true);
+	}
+	void int21() {
+		u8 ah = (u8)(r[EAX] >> 8), al = (u8)r[EAX]; u32 dx = r[EDX], n = r[ECX]; if (real) { dx &= 0xffff; n &= 0xffff; } u32 at = base[DS] + dx;
+		if (w(EAX) == 0xff00) { if ((dx & 0xffff) == 0x78) r[EAX] = 0xffff3447; return; } // DOS/4G
+		switch (ah) {
+			case 0x30: r[EAX] = 6; r[EBX] = 0; return;
+			case 0x25: vec_[al] = { sel[DS], dx }; return;
+			case 0x35: load_seg(ES, vec_[al].sel & 0xfff8 ? vec_[al].sel : CODE_SEL); r[EBX] = vec_[al].off; return;
+			case 0x3d: { std::string name = text(at); log("open " + name); return handle(drives.open(name)); }
+			case 0x3c: { std::string name = text(at); log("create " + name); return handle(drives.create(name)); }
+			case 0x3e: { bool ok = open_.erase(w(EBX)); return result(ok || w(EBX) < 5, 6); }
+			case 0x3f: { auto f = file(); if (!f) return; n = at < HEAP_END ? std::min<u32>(n, HEAP_END - at) : 0; r[EAX] = n ? drives.read(*f, &mem[at], n) : 0; return result(true); }
+			case 0x40: {
+				if (w(EBX) < 5) { std::string s((char *)ptr(at, n), n); log("says: " + s); r[EAX] = n; return result(true); }
+				auto f = file(); if (!f) return; bool ok = drives.write(*f, ptr(at, n), n); if (ok) r[EAX] = n; else log("cannot write " + f->name); return result(ok, 5);
+			}
+			case 0x42: { auto f = file(); if (!f) return; s64 p = (s32)((u32)w(ECX) << 16 | (dx & 0xffff)) + (al == 1 ? f->pos : al == 2 ? f->size : 0); f->pos = std::max<s64>(0, p); lo(EAX, (u32)f->pos); lo(EDX, (u32)(f->pos >> 16)); return result(true); }
+			case 0x44: { u32 v = w(EBX) < 5 ? 0x80d3 : 2; lo(EDX, v); lo(EAX, v); return result(true); }
+			case 0x41: { std::string name = text(at); log("delete " + name); return result(drives.remove(name), 2); }
+			case 0x56: { std::string name = text(at), t = text(r[EDI]); log("rename " + name + " " + t); return result(drives.rename(name, t), 2); }
+			case 0x43: { bool ok = drives.exists(text(at)); if (ok) lo(ECX, 0x20); return result(ok, 2); }
+			case 0x4e: { std::string name = text(at); log("find " + name); found_ = drives.list(name); return next_found(); }
+			case 0x4f: return next_found();
+			case 0x1a: dta_ = at; return; case 0x2f: load_seg(ES, DATA_SEL); r[EBX] = dta_; return;
+			case 0x2a: lo(ECX, year); lo(EDX, month << 8 | day); lo(EAX, 1); return;
+			case 0x2c: { u64 t = (u64)((day_ms + now() / 1000) / 10); lo(ECX, (u32)(t / 360000 % 24 << 8 | t / 6000 % 60)); lo(EDX, (u32)(t / 100 % 60 << 8 | t % 100)); return; }
+			case 0x19: lo(EAX, 0x1902); return; case 0x0e: lo(EAX, 0x0e1a); return;
+			case 0x47: memcpy(ptr(r[ESI], 3), "SL", 3); return result(true); case 0x3b: return result(true);
+			case 0x36: lo(EAX, 64); lo(EBX, 30000); lo(ECX, 512); lo(EDX, 60000); return;
+			case 0x48: { u32 p = allocate(r[EAX] & 0x80000000 ? r[EBX] * 4096 : r[EBX] * 16); if (!p) return result(false, 8); r[EAX] = p; return result(true); }
+			case 0x49: case 0x4a: case 0x67: case 0x0d: return result(true);
+			case 0x62: lo(EBX, PSP_SEL); return; case 0x09: log("says: " + text(at, '$')); return;
+			case 0x4c: throw Quit{ al };
+		}
+		odd("int 21 ax=" + hex(w(EAX)));
+	}
+	u32 allocate(u32 n) { n = (n + 0xfff) & ~0xfffu; if (n > HEAP_END - top_) return 0; u32 p = top_; top_ += n; return p; }
+	u16 new_selector(u32 b, u32 limit) { u16 s = next_sel_; next_sel_ += 8; if (GDT + next_sel_ > PSP) throw Fault("out of selectors"); descriptor(s, b, limit, 0x93, 4); return s; }
+
+	void int31() {
+		u16 ax = w(EAX), bx = w(EBX), cx = w(ECX), dx = w(EDX); u8 *d = &mem[GDT + (bx & 0xfff8)]; cf = false;
+		auto reload = [&] { for (int s = 0; s < 6; s++) if (s != CS && (sel[s] & 0xfff8) == (bx & 0xfff8)) load_seg(s, sel[s]); };
+		switch (ax) {
+			case 0x000: { u16 s = next_sel_; for (int i = 0; i < std::max<int>(1, cx); i++) new_selector(0, 0); lo(EAX, s); return; }
+			case 0x001: case 0x004: case 0x005: case 0x101: case 0x102: case 0x304: case 0x600: case 0x601: case 0x702: case 0x703: case 0x800: return;
+			case 0x002: lo(EAX, new_selector(bx << 4, 0xffff)); return; case 0x003: lo(EAX, 8); return;
+			case 0x006: { u32 b = selector_base(bx); lo(ECX, b >> 16); lo(EDX, b); return; }
+			case 0x007: d[2] = (u8)dx; d[3] = dx >> 8; d[4] = (u8)cx; d[7] = cx >> 8; reload(); return;
+			case 0x008: { u32 n = cx << 16 | dx; bool g = n > 0xfffff; if (g) n >>= 12; d[0] = (u8)n; d[1] = (u8)(n >> 8); d[6] = d[6] & 0x70 | (g ? 0x80 : 0) | (u8)(n >> 16); return; }
+			case 0x009: d[5] = cx & 0x9f | 0x10; d[6] = d[6] & 15 | (cx >> 8 & 0xf0); return;
+			case 0x00a: { u16 s = new_selector(0, 0); memcpy(&mem[GDT + s], d, 8); lo(EAX, s); return; }
+			case 0x100: { u32 p = low_; if (bx * 16u > VGA - p) { lo(EBX, (VGA - p) / 16); return result(false, 8); } low_ += bx * 16; lo(EAX, p >> 4); lo(EDX, new_selector(p, bx * 16)); return; }
+			case 0x200: lo(ECX, rd<u16>((bx & 255) * 4 + 2)); lo(EDX, rd<u16>((bx & 255) * 4)); return;
+			case 0x201: wr<u16>((bx & 255) * 4 + 2, cx); wr<u16>((bx & 255) * 4, dx); return;
+			case 0x204: lo(ECX, vec_[bx & 255].sel); r[EDX] = vec_[bx & 255].off; return; case 0x205: vec_[bx & 255] = { cx, r[EDX] }; return;
+			case 0x300: {
+				u8 *p = ptr(base[ES] + r[EDI], 50); int n = bx & 255; u16 off = rd<u16>(n * 4), seg = rd<u16>(n * 4 + 2);
+				if (seg == REAL >> 4) return real_service(n, p); { u8 b[50]; memcpy(b, p, 50); call_real(b, seg, off, true); memcpy(p, b, 42); } cf = false; return;
+			}
+			case 0x301: case 0x302: { u8 *p = ptr(base[ES] + r[EDI], 50), b[50]; memcpy(b, p, 50); u16 a[2]; memcpy(a, p + 42, 4); call_real(b, a[1], a[0], ax == 0x302); memcpy(p, b, 42); cf = false; return; }
+			case 0x303: callback_ = r[ESI]; callback_regs_ = r[EDI]; lo(ECX, 0xf100); lo(EDX, 0); return;
+			case 0x400: lo(EAX, 0x5a); lo(EBX, 5); lo(ECX, 4); lo(EDX, 0x870); return;
+			case 0x500: { u32 v[12] = {}, n = HEAP_END - top_; v[0] = n; v[1] = v[2] = v[3] = v[4] = n / 4096; memcpy(ptr(base[ES] + r[EDI], 48), v, 48); return; }
+			case 0x501: { u32 p = allocate((u32)bx << 16 | cx); if (!p) return result(false, 0x8013); lo(EBX, p >> 16); lo(ECX, p); lo(ESI, p >> 16); lo(EDI, p); return; }
+			case 0x502: return; case 0x604: lo(EBX, 0); lo(ECX, 0x1000); return;
+			case 0x900: case 0x901: case 0x902: lo(EAX, 0x900 | intf); if (ax != 0x902) intf = ax & 1; return;
+		}
+		odd("dpmi " + hex(ax) + " bx=" + hex(bx)); result(false, 0x8001);
+	}
+	// Real-mode interrupts the game calls that no driver has taken over.
+	void real_service(int n, u8 *p) {
+		u32 v[8]; u16 s[9]; memcpy(v, p, 32); memcpy(s, p + 32, 18); u32 &ebx = v[4], &edx = v[5], &ecx = v[6], &eax = v[7]; u16 ax = (u16)eax; u32 at = s[1] * 16 + (v[0] & 0xffff); s[0] &= ~1;
+		static const struct { u16 mode, w, h; } MODES[] = { { 0x100, 640, 400 }, { 0x101, 640, 480 }, { 0x103, 800, 600 } };
+		if (n == 0x10 && ax == 0x4f00) {
+			u8 b[256] = { 'V', 'E', 'S', 'A', 2, 1, 0x80, 1, VBE >> 4 & 0xff, VBE >> 12, 0, 0, 0, 0, 0, 1, VBE >> 4 & 0xff, VBE >> 12, 16 }; memcpy(ptr(at, 256), b, 256);
+			for (int i = 0; i < 3; i++) wr<u16>(VBE + 0x100 + 2 * i, MODES[i].mode); wr<u16>(VBE + 0x106, 0xffff); memcpy(&mem[VBE + 0x180], "Recomp", 7); ax = 0x4f;
+		} else if (n == 0x10 && ax == 0x4f01) {
+			u8 b[256] = {}; ax = 0x14f; for (auto &m : MODES) if (m.mode == (ecx & 0x3fff)) {
+				u16 a[] = { 0x1f, 7, 64, 64, 0xa000, 0, 0, 0, m.w, m.w, m.h }; memcpy(b, a, 22); static const u8 T[] = { 8, 16, 1, 8, 1, 4, 0, 1, 1 }; memcpy(b + 22, T, 9); ax = 0x4f;
+			}
+			if (ax == 0x4f) memcpy(ptr(at, 256), b, 256);
+		} else if (n == 0x10) { int k = video(ax, (u16)ebx, (u16)edx); if (k >= 0) ax = (u16)k; }
+		else if (n == 0x33 && ax == 0xc) mouse_mask_ = (u16)ecx;
+		else if (n == 0x2f && ax == 0x1500) { ebx = 1; ecx = 3; } else if (n == 0x2f && ax == 0x150b) { ax = 1; ebx = 0xadad; }
+		else if (n == 0x2f && ax == 0x1510) wr<u16>(s[1] * 16 + (ebx & 0xffff) + 3, 0x100);
+		else if (n == 0x21) { s[0] |= 1; if (ax >> 8 != 0x44 && ax >> 8 != 0x19 && ax >> 8 != 0x36 && ax >> 8 != 0x1c && ax >> 8 != 0x32 && ax >> 8 != 0x69) odd("real int 21 ax=" + hex(ax)); }
+		else odd("real int " + hex(n) + " ax=" + hex(ax) + " bx=" + hex(ebx));
+		eax = eax & 0xffff0000 | ax; memcpy(p, v, 32); memcpy(p + 32, s, 2);
+	}
+	void int2f() {
+		switch (w(EAX)) { case 0x1600: lo(EAX, 0); return; case 0x150b: lo(EAX, 1); lo(EBX, 0xadad); return; case 0x1500: lo(EBX, 1); lo(ECX, 3); return; }
+		odd("int 2f ax=" + hex(w(EAX)));
+	}
+	void int33() {
+		u16 ax = w(EAX), cx = w(ECX), dx = w(EDX);
+		switch (ax) {
+			case 0: lo(EAX, 0xffff); lo(EBX, 2); return; case 7: range_[0] = cx; range_[1] = dx; return; case 8: range_[2] = cx; range_[3] = dx; return;
+			case 1: case 2: case 0xf: case 0x10: case 0x13: case 0x1a: return;
+			case 3: lo(EBX, mb_); lo(ECX, mx_); lo(EDX, my_); return; case 4: mx_ = cx; my_ = dx; return;
+			case 5: case 6: { int *t = ax == 5 ? press_ : release_, i = r[EBX] & 1; lo(EAX, mb_); lo(EBX, t[i]); t[i] = 0; lo(ECX, mx_); lo(EDX, my_); return; }
+			case 0xb: lo(ECX, 0); lo(EDX, 0); return; case 0xc: case 0x14: mouse_mask_ = cx; callback_ = r[EDX]; return;
+			case 0x1b: lo(EBX, 8); lo(ECX, 8); lo(EDX, 0); return; case 0x24: lo(EBX, 0x820); lo(ECX, 0x400); return;
+		}
+		odd("int 33 ax=" + hex(ax));
+	}
+
+	// --- video
+	int mode_ = 3; u32 bank_ = 0; std::vector<u8> vram_; u8 pal_[768] = {}; u32 dac_ = 0, dac_read_ = 0;
+	bool planar_ = false, latch_copy_ = false; u8 planes_[4][65536], latch_[4] = {}, mask_ = 15, read_plane_ = 0, crtc_[256] = {}, seq_[256] = {}, gc_[256] = {}, seq_i_ = 0, gc_i_ = 0, crtc_i_ = 0;
+	u8 vga_read(u32 o) override { if (!planar_) return vram_[(bank_ << 16 | o) & 0xfffff]; for (int i = 0; i < 4; i++) latch_[i] = planes_[i][o]; return latch_[read_plane_]; }
+	void vga_write(u32 o, u8 v) override {
+		if (!planar_) { vram_[(bank_ << 16 | o) & 0xfffff] = v; return; }
+		for (int i = 0; i < 4; i++) if (mask_ >> i & 1) planes_[i][o] = latch_copy_ ? latch_[i] : v;
+	}
+	void set_planar(bool on) { if (on && !planar_) { memset(planes_, 0, sizeof planes_); mask_ = 15; read_plane_ = 0; latch_copy_ = false; } planar_ = on; window = on ? nullptr : &vram_[bank_ << 16]; }
+	void sequencer(int i, u8 v) { seq_[i] = v; if (i == 4) set_planar(!(v & 8)); else if (i == 2) mask_ = v & 15; }
+	void graphics(int i, u8 v) { gc_[i] = v; if (i == 4) read_plane_ = v & 3; else if (i == 5) { latch_copy_ = (v & 3) == 1; if (v & 2 && planar_) odd("vga write mode"); } else if (i == 8 && v != 255 && planar_) odd("vga bit mask"); }
+	int video(u16 ax, u16 bx, u16 dx) {
+		if (ax == 0x4f05) { if (!(bx >> 8)) { bank_ = dx & 15; if (!planar_) window = &vram_[bank_ << 16]; } return 0x4f; }
+		if (ax == 0x4f02 || ax >> 8 == 0) { mode_ = ax == 0x4f02 ? bx & 0x3fff : ax & 0x7f; log("video mode " + hex(mode_)); std::fill(vram_.begin(), vram_.end(), 0); bank_ = 0; crtc_[12] = crtc_[13] = 0; set_planar(false); return ax == 0x4f02 ? 0x4f : ax; }
+		if (ax == 0x4f03 || ax == 0x4f07) return 0x4f;
+		odd("int 10 ax=" + hex(ax) + " bx=" + hex(bx)); return -1;
+	}
+	void int10() {
+		u16 ax = w(EAX); u32 n = (r[EBX] & 255) * 3, len = std::min<u32>(w(ECX) * 3, 768 - n);
+		if (ax == 0x4f03) lo(EBX, mode_); if (ax >> 8 == 0x0f) { lo(EAX, 0x5000 | mode_ & 255); lo(EBX, 0); return; }
+		if (ax == 0x1012) { memcpy(pal_ + n, ptr(base[ES] + r[EDX], len), len); return; } if (ax == 0x1017) { memcpy(ptr(base[ES] + r[EDX], len), pal_ + n, len); return; }
+		int v = video(ax, w(EBX), w(EDX)); if (v >= 0) lo(EAX, v);
+	}
+
+	// --- ports
+	u8 pic_mask_ = 0;
+	// An access to a sound card takes about a microsecond, at any processor speed. Drivers count on it.
+	void bus() { executed += (u64)(speed / 1e6); sound.advance(now()); }
+	u32 port_in(u16 p, int size) override {
+		if (sound.handles(p)) { bus(); u32 v = sound.in(p) | (size > 1 ? sound.in(p + 1) << 8 : 0); if (trace && p != 0x388) log("in " + hex(p) + " " + hex(v)); return v; }
+		switch (p) {
+			case 0x60: return scan_; case 0x20: return serving_; case 0xa0: return 0; case 0x21: case 0xa1: return pic_mask_; case 0x64: return 0x14;
+			case 0x3da: { double f = std::fmod(now(), 1e6 / 70), line = std::fmod(now(), 31.8); return f < 1000 ? 9 : line < 6 ? 1 : 0; } // 70 pictures a second
+			case 0x3c9: { u8 v = pal_[dac_read_ % 768]; dac_read_++; return v; }
+			case 0x40: { u32 v = pit_ - 1 - (u32)std::fmod(now() * 1.193182, pit_); bool high = pit_byte_; pit_byte_ ^= 1; return high ? v >> 8 & 255 : v & 255; }
+			case 0x61: return (u32)(now() / 15.085) & 1 ? 0x10 : 0; case 0x3cc: return 0x63;
+			case 0x3c5: return seq_[seq_i_]; case 0x3cf: return gc_[gc_i_]; case 0x3d5: return crtc_[crtc_i_];
+		}
+		odd("in " + hex(p)); return 0xff;
+	}
+	void port_out(u16 p, u32 value, int size) override {
+		u8 v = (u8)value; if (sound.handles(p)) { bus(); if (trace) log("out " + hex(p) + " " + hex(value)); sound.write(p, v); if (size > 1) sound.write(p + 1, (u8)(value >> 8)); return; }
+		switch (p) {
+			case 0x3c4: seq_i_ = v; break; case 0x3ce: gc_i_ = v; break; case 0x3d4: crtc_i_ = v; break;
+			case 0x3c5: sequencer(seq_i_, v); break; case 0x3cf: graphics(gc_i_, v); break; case 0x3d5: crtc_[crtc_i_] = v; break;
+			case 0x3c8: dac_ = v * 3; break; case 0x3c7: dac_read_ = v * 3; break; case 0x3c9: pal_[dac_ % 768] = v & 63; dac_++; break;
+			case 0x21: pic_mask_ = v; break; case 0x43: pit_byte_ = 0; break;
+			case 0x40: if (!pit_byte_) { pit_low_ = v; pit_byte_ = 1; } else { pit_byte_ = 0; pit_ = pit_low_ | v << 8; if (!pit_) pit_ = 65536; log("timer " + std::to_string(1193182.0 / pit_) + " Hz"); } break;
+			case 0x20: if (v == 0x20) serving_ &= serving_ - 1; break; case 0xa0: case 0xa1: case 0x61: case 0x3c6: case 0x42: case 0x3c2: break;
+			default: odd("out " + hex(p));
+		}
+		if (size > 1 && (p == 0x3c4 || p == 0x3ce || p == 0x3d4)) port_out(p + 1, value >> 8, 1);
+	}
+};

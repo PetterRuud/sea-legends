@@ -1,0 +1,40 @@
+// Runs the game without a window, following a steps file. For tests and reference pictures.
+// usage: headless <game folder> <cd image or folder> <user folder> <out folder> <steps file, or - for standard input> [speed in million instructions/s] [language 0-2]
+// Steps: wait <ms>, shot <name>, move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, sound on|off, set <script variable> <number>, script <line | line ...>, trace on|off,
+// where (code addresses on the stack). The sound goes to <out>/sound.raw.
+#include "machine.h"
+#include <chrono>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+int main(int n, char **a) {
+	if (n < 6) { fprintf(stderr, "usage: headless <game> <cd> <user> <out> <steps> [speed]\n"); return 2; }
+	auto mp = std::make_unique<Machine>(); Machine &m = *mp; m.drives.game = a[1]; m.drives.user = a[3]; fs::create_directories(a[3]); fs::create_directories(a[4]); fs::path out = a[4];
+	if (fs::is_directory(a[2])) m.drives.cd_folder = a[2]; else if (!(m.drives.has_image = m.drives.cd.open(a[2]))) { fprintf(stderr, "cannot read the CD image\n"); return 2; }
+	if (n > 6) m.speed = atof(a[6]) * 1e6; m.log = [&](const std::string &s) { printf("[%.0f] %s\n", m.ms(), s.c_str()); };
+	FilePtr raw(open_file(out / "sound.raw", "wb")); auto t0 = std::chrono::steady_clock::now(); int code = 0;
+	auto run = [&](double ms) { for (; ms > 0 && !m.quit; ms -= 20) { m.run_ms(std::min(ms, 20.0)); std::vector<s16> s(m.sound.out.begin(), m.sound.out.end()); m.sound.out.clear(); fwrite(s.data(), 2, s.size(), raw.get()); } };
+	auto shot = [&](const std::string &name) { std::vector<u8> p; int w, h; if (!m.picture(p, w, h)) { printf("no picture for %s\n", name.c_str()); return; } std::ofstream f(out / (name + ".ppm"), std::ios::binary); f << "P6\n" << w << " " << h << "\n255\n"; for (int i = 0; i < w * h; i++) f.write((char *)&p[4 * i], 3); };
+	auto click = [&](int x, int y, int b) { m.mouse(x, y, 0); run(60); m.mouse(x, y, b); run(80); m.mouse(x, y, 0); run(60); };
+	try {
+		if (n > 7) m.set_language(atoi(a[7])); m.boot(); std::ifstream file(a[5]); std::istream &f = std::string(a[5]) == "-" ? std::cin : file; std::string line;
+		while (std::getline(f, line) && !m.quit) {
+			std::istringstream s(line); std::string c, name; int x = 0, y = 0; if (!(s >> c) || c[0] == '#') continue;
+			if (c == "wait") { s >> x; run(x); } else if (c == "shot") { s >> name; shot(name); } else if (c == "move") { s >> x >> y; m.mouse(x, y, 0); run(60); }
+			else if (c == "click" || c == "rclick") { s >> x >> y; click(x, y, c == "click" ? 1 : 2); } else if (c == "key") { s >> name; x = std::stoi(name, nullptr, 0); m.key((u8)x); run(60); m.key((u8)(x | 0x80)); run(60); }
+			else if (c == "down" || c == "up") { s >> name; m.key((u8)(std::stoi(name, nullptr, 0) | (c == "up" ? 0x80 : 0))); run(20); }
+			else if (c == "set") { s >> name >> x; m.call(0x52960, name, (u32)x); run(5); }
+			else if (c == "script") { std::getline(s, name); std::replace(name.begin(), name.end(), '|', '\n'); m.call(0x54210, name + "\n", 0); run(5); }
+			else if (c == "trace") { s >> name; m.trace = name == "on"; }
+			else if (c == "where") { printf("eip %x", m.eip - Machine::SHIFT); for (int i = 0; i < 400; i++) { u32 v = 0; try { v = m.rd<u32>(m.r[ESP] + 4 * i) - Machine::SHIFT; } catch (Fault &) { break; } if (v >= 0x10000 && v < 0xb5b4d) printf(" %x", v); } printf("\n"); }
+			else if (c == "sound") { s >> name; m.sound.enabled = name == "on"; } else if (c == "drag") { int x2, y2; s >> x >> y >> x2 >> y2; m.mouse(x, y, 0); run(60); m.mouse(x, y, 1); run(80); m.mouse(x2, y2, 1); run(80); m.mouse(x2, y2, 0); run(60); }
+			else if (c == "log") m.log(line); else { fprintf(stderr, "bad step: %s\n", line.c_str()); return 2; }
+			fflush(stdout);
+		}
+	} catch (std::exception &e) { printf("STOPPED at %.0f ms: %s\n", m.ms(), e.what()); shot("stopped"); code = 1;
+#ifdef CPU_TRACE
+		m.print_jumps();
+#endif
+	}
+	double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); printf("%.0f ms of game time in %.1f s, %.0f million instructions/s%s\n", m.ms(), t, m.executed / t / 1e6, m.quit ? ", the game quit" : ""); return code;
+}

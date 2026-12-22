@@ -1,0 +1,99 @@
+// Makes the player available to Godot as the class OriginalGame. Uses Godot's plain C interface, so nothing else is needed to build.
+#include "player.h"
+#include "third_party/gdextension_interface.h"
+
+namespace {
+GDExtensionClassLibraryPtr library; GDExtensionInterfaceGetProcAddress proc;
+template <class F> F api(const char *name) { return (F)proc(name); }
+#define API(type, name) static const auto name = api<type>(#name)
+
+struct Name { // StringName
+	alignas(8) u8 d[8] = {}; explicit Name(const char *s) { API(GDExtensionInterfaceStringNameNewWithLatin1Chars, string_name_new_with_latin1_chars); string_name_new_with_latin1_chars(d, s, false); }
+	~Name() { static const auto f = api<GDExtensionInterfaceVariantGetPtrDestructor>("variant_get_ptr_destructor")(GDEXTENSION_VARIANT_TYPE_STRING_NAME); f(d); }
+	Name(const Name &) = delete;
+};
+void destroy_string(void *s) { static const auto f = api<GDExtensionInterfaceVariantGetPtrDestructor>("variant_get_ptr_destructor")(GDEXTENSION_VARIANT_TYPE_STRING); f(s); }
+template <int TYPE> void give(GDExtensionUninitializedVariantPtr r, void *v) { static const auto f = api<GDExtensionInterfaceGetVariantFromTypeConstructor>("get_variant_from_type_constructor")((GDExtensionVariantType)TYPE); f(r, v); }
+template <int TYPE> void take(void *r, GDExtensionConstVariantPtr v) { static const auto f = api<GDExtensionInterfaceGetVariantToTypeConstructor>("get_variant_to_type_constructor")((GDExtensionVariantType)TYPE); f(r, (GDExtensionVariantPtr)v); }
+void give_int(GDExtensionVariantPtr r, s64 v) { give<GDEXTENSION_VARIANT_TYPE_INT>(r, &v); }
+void give_text(GDExtensionVariantPtr r, const std::string &s) {
+	API(GDExtensionInterfaceStringNewWithUtf8CharsAndLen, string_new_with_utf8_chars_and_len); alignas(8) u8 t[8]; string_new_with_utf8_chars_and_len(t, s.data(), (GDExtensionInt)s.size()); give<GDEXTENSION_VARIANT_TYPE_STRING>(r, t); destroy_string(t);
+}
+s64 as_int(GDExtensionConstVariantPtr v) { s64 i = 0; take<GDEXTENSION_VARIANT_TYPE_INT>(&i, v); return i; }
+double as_double(GDExtensionConstVariantPtr v) { double i = 0; take<GDEXTENSION_VARIANT_TYPE_FLOAT>(&i, v); return i; }
+std::string as_text(GDExtensionConstVariantPtr v) {
+	API(GDExtensionInterfaceStringToUtf8Chars, string_to_utf8_chars); alignas(8) u8 t[8]; take<GDEXTENSION_VARIANT_TYPE_STRING>(t, v);
+	std::string s((size_t)string_to_utf8_chars(t, nullptr, 0), 0); string_to_utf8_chars(t, s.data(), (GDExtensionInt)s.size()); destroy_string(t); return s;
+}
+// A new packed array in r; returns its data.
+template <int TYPE> void *give_array(GDExtensionVariantPtr r, s64 size) {
+	API(GDExtensionInterfaceVariantCall, variant_call); API(GDExtensionInterfaceVariantDestroy, variant_destroy);
+	static const auto make = api<GDExtensionInterfaceVariantGetPtrConstructor>("variant_get_ptr_constructor")((GDExtensionVariantType)TYPE, 0); static const auto drop = api<GDExtensionInterfaceVariantGetPtrDestructor>("variant_get_ptr_destructor")((GDExtensionVariantType)TYPE);
+	static const auto inside = api<GDExtensionInterfaceGetVariantGetInternalPtrFunc>("variant_get_ptr_internal_getter")((GDExtensionVariantType)TYPE);
+	alignas(8) u8 a[16] = {}, n[40], ret[40]; make(a, nullptr); give<TYPE>(r, a); drop(a); give_int(n, size); GDExtensionConstVariantPtr args[] = { n }; GDExtensionCallError e; Name resize("resize"); variant_call(r, resize.d, args, 1, ret, &e); variant_destroy(ret); variant_destroy(n);
+	if (!size) return nullptr; void *p = inside(r);
+	if constexpr (TYPE == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY) { API(GDExtensionInterfacePackedByteArrayOperatorIndex, packed_byte_array_operator_index); return packed_byte_array_operator_index(p, 0); }
+	else { API(GDExtensionInterfacePackedVector2ArrayOperatorIndex, packed_vector2_array_operator_index); return packed_vector2_array_operator_index(p, 0); }
+}
+
+struct Game { std::unique_ptr<Player> p = std::make_unique<Player>(); std::vector<u8> px; std::vector<s16> pcm; int w = 0, h = 0; };
+using Args = const GDExtensionConstVariantPtr *; using Ret = GDExtensionVariantPtr;
+struct Method { const char *name; std::vector<int> args; int result; void (*call)(Game &, Args, Ret); };
+enum { NIL = GDEXTENSION_VARIANT_TYPE_NIL, BOOL = GDEXTENSION_VARIANT_TYPE_BOOL, INT = GDEXTENSION_VARIANT_TYPE_INT, FLOAT = GDEXTENSION_VARIANT_TYPE_FLOAT, STRING = GDEXTENSION_VARIANT_TYPE_STRING, BYTES = GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, VECTORS = GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR2_ARRAY };
+const Method METHODS[] = {
+	{ "start", { STRING, STRING, STRING, BOOL, INT }, STRING, [](Game &g, Args a, Ret r) { bool on = as_int(a[3]); give_text(r, g.p->start(as_text(a[0]), as_text(a[1]), as_text(a[2]), on, (int)as_int(a[4]))); } },
+	{ "stop", {}, NIL, [](Game &g, Args, Ret) { g.p->stop(); } },
+	{ "is_running", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.p->running); } },
+	{ "set_paused", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->paused = as_int(a[0]) != 0; } },
+	{ "set_speed", { FLOAT }, NIL, [](Game &g, Args a, Ret) { if (!g.p->running) g.p->machine->speed = std::max(1.0, as_double(a[0])) * 1e6; } },
+	{ "set_clock", { INT, INT, INT, FLOAT }, NIL, [](Game &g, Args a, Ret) { if (g.p->running) return; auto &m = *g.p->machine; m.year = (int)as_int(a[0]); m.month = (int)as_int(a[1]); m.day = (int)as_int(a[2]); m.day_ms = as_double(a[3]) * 1000; } },
+	{ "key", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->key((int)as_int(a[0]) & 255); } },
+	{ "mouse", { INT, INT, INT }, NIL, [](Game &g, Args a, Ret) { g.p->mouse((int)as_int(a[0]), (int)as_int(a[1]), (int)as_int(a[2])); } },
+	// RGBA pixels of the newest picture; empty when nothing changed since the last call.
+	{ "take_picture", {}, BYTES, [](Game &g, Args, Ret r) { bool ok = g.p->picture(g.px, g.w, g.h); size_t n = ok ? g.px.size() : 0; void *d = give_array<BYTES>(r, (s64)n); if (n) memcpy(d, g.px.data(), n); } },
+	{ "picture_width", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.w); } }, { "picture_height", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.h); } },
+	// Stereo sound made since the last call, at 49716 samples a second.
+	{ "take_sound", {}, VECTORS, [](Game &g, Args, Ret r) { g.p->sound(g.pcm); s64 n = (s64)g.pcm.size() / 2; float *d = (float *)give_array<VECTORS>(r, n); for (s64 i = 0; i < 2 * n; i++) d[i] = g.pcm[i] / 32768.0f; } },
+	{ "take_log", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.p->log()); } }, { "get_error", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.p->error()); } },
+	{ "get_time", {}, FLOAT, [](Game &g, Args, Ret r) { double v = g.p->game_ms; give<FLOAT>(r, &v); } }, { "get_load", {}, FLOAT, [](Game &g, Args, Ret r) { double v = g.p->load; give<FLOAT>(r, &v); } },
+};
+
+void call(void *data, GDExtensionClassInstancePtr self, Args a, GDExtensionInt n, Ret r, GDExtensionCallError *e) {
+	const Method &m = *(const Method *)data;
+	if (n != (GDExtensionInt)m.args.size()) { e->error = n < (GDExtensionInt)m.args.size() ? GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS : GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS; e->expected = (int32_t)m.args.size(); return; }
+	m.call(*(Game *)self, a, r); e->error = GDEXTENSION_CALL_OK;
+}
+GDExtensionObjectPtr create(void *, GDExtensionBool) {
+	API(GDExtensionInterfaceClassdbConstructObject2, classdb_construct_object2); API(GDExtensionInterfaceObjectSetInstance, object_set_instance);
+	Name parent("Object"), self("OriginalGame"); GDExtensionObjectPtr o = classdb_construct_object2(parent.d); object_set_instance(o, self.d, new Game); return o;
+}
+void destroy(void *, GDExtensionClassInstancePtr p) { delete (Game *)p; }
+
+void initialize(void *, GDExtensionInitializationLevel level) {
+	if (level != GDEXTENSION_INITIALIZATION_SCENE) return;
+	API(GDExtensionInterfaceClassdbRegisterExtensionClass4, classdb_register_extension_class4); API(GDExtensionInterfaceClassdbRegisterExtensionClassMethod, classdb_register_extension_class_method); API(GDExtensionInterfaceStringNewWithLatin1Chars, string_new_with_latin1_chars);
+	Name self("OriginalGame"), parent("Object"), none(""); GDExtensionClassCreationInfo4 info = {}; info.is_exposed = true; info.create_instance_func = create; info.free_instance_func = destroy; classdb_register_extension_class4(library, self.d, parent.d, &info);
+	alignas(8) u8 empty[8]; string_new_with_latin1_chars(empty, "");
+	auto property = [&](int type, Name &name) { return GDExtensionPropertyInfo{ (GDExtensionVariantType)type, name.d, none.d, 0, empty, 6 }; };
+	for (const Method &m : METHODS) {
+		Name name(m.name); std::vector<std::unique_ptr<Name>> names; std::vector<GDExtensionPropertyInfo> args; std::vector<GDExtensionClassMethodArgumentMetadata> meta(m.args.size(), GDEXTENSION_METHOD_ARGUMENT_METADATA_NONE);
+		for (int t : m.args) { names.push_back(std::make_unique<Name>(("a" + std::to_string(names.size())).c_str())); args.push_back(property(t, *names.back())); }
+		GDExtensionPropertyInfo ret = property(m.result, none); GDExtensionClassMethodInfo i = {}; i.name = name.d; i.method_userdata = (void *)&m; i.call_func = call; i.method_flags = GDEXTENSION_METHOD_FLAGS_DEFAULT | GDEXTENSION_METHOD_FLAG_VARARG; i.has_return_value = m.result != NIL; i.return_value_info = &ret;
+		i.argument_count = (u32)args.size(); i.arguments_info = args.data(); i.arguments_metadata = meta.data(); classdb_register_extension_class_method(library, self.d, &i);
+	}
+	destroy_string(empty);
+}
+void deinitialize(void *, GDExtensionInitializationLevel level) {
+	if (level != GDEXTENSION_INITIALIZATION_SCENE) return; API(GDExtensionInterfaceClassdbUnregisterExtensionClass, classdb_unregister_extension_class); Name self("OriginalGame"); classdb_unregister_extension_class(library, self.d);
+}
+}
+
+extern "C"
+#ifdef _WIN32
+__declspec(dllexport)
+#else
+__attribute__((visibility("default")))
+#endif
+GDExtensionBool sealegends_init(GDExtensionInterfaceGetProcAddress get, GDExtensionClassLibraryPtr lib, GDExtensionInitialization *r) {
+	proc = get; library = lib; r->minimum_initialization_level = GDEXTENSION_INITIALIZATION_SCENE; r->userdata = nullptr; r->initialize = initialize; r->deinitialize = deinitialize; return true;
+}

@@ -4,16 +4,18 @@
 - `original/` is treated as read-only. Hashes: `docs/original.sha256`.
 - `run.bat` deletes and replaces `SL.COM`, so run the game from a copy.
 - CD: one MODE1/2352 data track, no CD audio. All installed files that are also on the CD match it, including `SL.COD`.
-- The install is language 0 (English). The CD also has language 1 and 2 files (`*1.RES`, `*2.ANR`, ...). The executable
-  contains German and French text; which number is which is not checked.
+- The install is language 0 (English). The CD also has German (1) and French (2) files (`*1.RES`, `*2.ANR`, ...).
+  The language is a setting in `SL.COM`, see `formats.md`.
 
 ## Executable
 - `SL.COM`: 3 KB launcher. `SL.COD`: DOS/4GW Professional + LE module, WATCOM C/C++32 (1994 runtime).
 - Main LE header at file offset 0x37c3c. Code 0x10000..0xb5b4d, data/bss 0xc0000..0x1d66a0, entry 0x99b20.
 - `tools/le2elf.py` writes a relocated ELF32: 20118 of 20121 fixups applied; 3 selector fixups are left alone.
-- Ghidra (via REA) finds 1880 functions. This includes the Watcom runtime and Miles AIL.
-- **Limitation:** Ghidra's default ELF/gcc convention hides Watcom register arguments (EAX, EDX, EBX, ECX), so call
-  arguments are missing from pseudocode. Needs a Watcom compiler spec, or arguments read from the assembly.
+- 2151 functions. At least 545 are library code (Watcom runtime, Miles AIL): everything reachable from the C startup and
+  Miles without passing through `main` (0x79360). Another 162 are low-level routines next to those that could be either.
+  About 1444 are the game itself, 529 of 678 KB.
+- The 110 public Miles functions are in `symbols/library.csv` (`tools/library_syms.py`): each one prints its own name in
+  debug mode.
 - Script builtins are registered by `0x52d20(name=EAX, handler=EDX)`: 260 registrations, 256 distinct handlers,
   in `symbols/script_builtins.csv`. The scripts call no function outside this list. See `docs/scripts.md`.
 
@@ -28,14 +30,7 @@
 - Packing method 4 (same 10-byte header, 3 leaves: `small.fnt`, `gotic400.fnt`, `scene10.bk1`): each command byte is
   operation (2 bits), long-count flag (1), count (5, or 13 with the next byte). 0 = copy from absolute output offset (u16),
   2 = literals, 3 = repeated byte.
-- Known: `.pal` = 768 bytes, 6-bit VGA. `.bkg` = u16 width, u16 height, 8-bit pixels (640x480; one is 640x336).
-- Run-length images (`tools/sprite.py`): `.spr`, `.ico`, `.vgp`, `.map`, `.sns`, characters in PERSON.RES and others,
-  1890 in total. Some `.spr` and `.sns` end with two s16 values, probably an anchor point.
-- Raw images: `.cur`, ship views (`bat.00`, `f.012`, ...) and most `.vga` look like u16 width, u16 height, pixels. Not verified.
-- `.hmp` music is XMIDI (`FORM....XDIR`) despite its name. `.voc` is Creative Voice.
-- `small.fnt`: 256 glyphs of 44 bytes: u16 width, u16 height, pixels.
-- Not decoded yet: `.kdr` (animation frames), `.txp`, land and voxel data. `.xlt` in scenes is 65536 bytes, probably a
-  256x256 colour blending table for `describe_glass`.
+- What the entries contain: `formats.md`.
 
 ## Scenes
 - `SCENE.RES/sceneNN` holds `.bkg`, `.pal`, `.xlt` and `.map`. `.map` is a 640x480 image of area numbers for clicking.
@@ -43,16 +38,38 @@
 - `PERSON.RES/persNNN` has image 0, the full body, and image 1, the 112x142 portrait.
 - `describe_person(name, ?, x, y, ?)`: x, y is the top-left corner of the body. `describe_face(image, x, y)`: top-left corner
   of the portrait. Colour 0 is transparent in bodies. Backgrounds have colour 0 where the sky shows.
-- These come from composing scene00 and scene02, not from comparing with the running game yet.
 
 ## Scripts
 - Scenes, dialogue and scenarios are stored as plain script source, interpreted at runtime.
 
-## Not checked yet
-- Copy protection, save format, timing, and any runtime behaviour (nothing has been run).
+## Behaviour seen while running the original code
+- No copy protection prompt appears.
+- The fencing duel advances once per 100 ms whatever the processor speed. The battle also has a frame limit.
+- The game can only be saved in a church, for 50 coins.
+- A town is captured when all its forts are destroyed (0x50760). No separate land battle mode was found.
+- Dark water near shores is the seabed drawn with colour 0, not a fault in the port.
+
+## Compared with DOSBox-X
+`tools/dosbox_capture.sh` records the original without anyone at the keyboard; `tools/compare_picture.py` finds a screenshot
+of the port in the recording.
+
+| Screen | Pixels that differ |
+|---|---|
+| Introduction, 19 pictures over 36 s (every 13th pixel) | 0 |
+| Main menu | 0 |
+| Difficulty dialog | 100, all at the mouse pointer |
+| Ship's deck | 0 |
+| Town scenes 00 and 19 | 0 |
+
+- The town scenes were shown by pointing the deck's entries in copies of `SCENPRG.RES` and `SCENE.RES` at them, in both
+  programs, because the recording cannot use the mouse.
+- The introduction runs at the same pace in both, and is silent for its first 20 seconds in DOSBox too.
+- Not compared: battle, fencing, dialogue, the map, and sound beyond its start.
 
 ## Decisions
-- 2026-12-22: the new engine is built in Godot (4.8, standard build), not C++/SDL. TODOs live in GitHub issues.
+- 2026-12-22: the port is a Godot (4.8, standard build) project. TODOs live in GitHub issues.
+- 2026-12-22: the game's own code runs in an interpreter (`native/`), inside Godot. Fixes for original bugs will be patches on
+  top of it. No original code is distributed.
 - Original assets are loaded from the player's own copy and never committed.
 
 ## Godot project
@@ -61,8 +78,8 @@
 
 ## Decompiling
 - `tools/ghidra/export.sh` (about 1 minute) builds a Ghidra project in `work/ghidra` and writes all pseudocode to
-  `work/decomp/sl.c`. It adds a `__watcall` convention and the script builtin names. The Ghidra install is not changed.
-- Result: 2027 functions, all decompiled. 147 of them are script handlers that Ghidra's own analysis had missed.
+  `work/decomp/sl.c`. It adds a `__watcall` convention and the script builtin names and the Miles names. The Ghidra install is not changed.
+- Result: 2151 functions, all decompiled. 147 of them are script handlers that Ghidra's own analysis had missed.
 - REA opens the ELF with its own temporary project, so it does not see this convention. Use `sl.c` for arguments, and REA
   for cross-references and assembly.
 - Reading the output: `unaff_EDX`, `unaff_EBX`, `unaff_ECX` in a parameter list are normal 2nd, 3rd and 4th arguments.

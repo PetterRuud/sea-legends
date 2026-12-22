@@ -38,12 +38,37 @@ theme_override_constants/separation = 16
 text = "Sea Legends needs the files from your own copy of the original game. Choose the folder where the game is installed."
 autowrap_mode = 2
 
+[node name="Play" type="Button" parent="Setup"]
+visible = false
+custom_minimum_size = Vector2(160, 0)
+size_flags_horizontal = 0
+text = "Play"
+
+[node name="Language" type="OptionButton" parent="Setup"]
+visible = false
+custom_minimum_size = Vector2(160, 0)
+size_flags_horizontal = 0
+
 [node name="Choose" type="Button" parent="Setup"]
 size_flags_horizontal = 0
 text = "Choose folder..."
+
+[node name="ShowLicences" type="Button" parent="Setup"]
+size_flags_horizontal = 0
+flat = true
+text = "Licences"
 
 [node name="FileDialog" type="FileDialog" parent="."]
 title = "Choose the original game folder"
 file_mode = 2
 access = 2
 use_native_dialog = true
+
+[node name="Licences" type="AcceptDialog" parent="."]
+title = "Licences"
+size = Vector2i(560, 420)
+
+[node name="Text" type="TextEdit" parent="Licences"]
+custom_minimum_size = Vector2(540, 360)
+editable = false
+wrap_mode = 1

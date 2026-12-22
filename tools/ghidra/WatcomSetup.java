@@ -1,5 +1,5 @@
 // Applies the Watcom register calling convention and known names, then exports all pseudocode.
-// Arguments: <script_builtins.csv> <output dir>
+// Arguments: <script_builtins.csv> <library.csv> <output dir>
 //@category SeaLegends
 import java.io.*;
 import java.nio.file.*;
@@ -63,6 +63,23 @@ public class WatcomSetup extends GhidraScript {
 				fn.setComment("Also registered as " + f[1]);
 			}
 		}
+		rows = Files.readAllLines(Path.of(args[1]));
+		for (String row : rows.subList(1, rows.size())) {
+			String[] f = row.split(",");
+			Address a = toAddr(f[0]);
+			Function fn = getFunctionAt(a);
+			if (fn == null) {
+				disassemble(a);
+				fn = createFunction(a, null);
+				if (fn == null) {
+					println("NOFUNC " + row);
+					continue;
+				}
+				created++;
+			}
+			fn.setName(f[1], SourceType.USER_DEFINED);
+			named++;
+		}
 		getFunctionAt(toAddr("0x52d20")).setName("register_script_builtin", SourceType.USER_DEFINED);
 		analyzeChanges(currentProgram);
 
@@ -79,7 +96,7 @@ public class WatcomSetup extends GhidraScript {
 		di.toggleCCode(true);
 		di.openProgram(currentProgram);
 		int ok = 0, bad = 0;
-		try (PrintWriter out = new PrintWriter(new File(args[1], "sl.c"), "UTF-8")) {
+		try (PrintWriter out = new PrintWriter(new File(args[2], "sl.c"), "UTF-8")) {
 			for (Function fn : currentProgram.getFunctionManager().getFunctions(true)) {
 				DecompileResults r = di.decompileFunction(fn, 60, monitor);
 				out.println("// ==== " + fn.getEntryPoint() + " " + fn.getName());
