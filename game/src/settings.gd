@@ -91,6 +91,7 @@ func _ready() -> void:
 	look.select(GameData.setting("look", Look.SHARP))
 	look.item_selected.connect(func(index: int) -> void: _change("look", index))
 	_row(rows, "Picture", look)
+	_toggle(rows, "Wide sea battles on a wide screen", "wide_battles", true)
 	_toggle(rows, "Fill the sides of a wide screen", "sides", false)
 	_toggle(rows, "Skip the introduction", "skip_intro", false)
 	_toggle(rows, "Large fleets find new crew (off: as in the original)", "recruits", true)

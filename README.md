@@ -19,11 +19,13 @@ The port adds these. The game itself plays as in the original, except for the ch
 | Alt+Enter | | full screen |
 
 The settings also have the volume, the picture (sharp, smooth or enhanced), a fill for the sides of a wide screen, skipping the
-introduction, and other keys. The picture always keeps its shape, 4:3, and is as large as the screen allows. Moving a letter key also
-affects typing the name of a saved game.
+introduction, and other keys. The picture keeps its shape, 4:3, and is as large as the screen allows; only sea battles use the whole width
+of a wide screen. Moving a letter key also affects typing the name of a saved game.
 
 Changes to the game. Each can be turned off in the settings:
 
+- **Wide sea battles.** On a wide screen or window you see more sky, sea, land and ships to the left and right. The middle is as in the
+  original, with the instruments where they were. Towns, menus, maps and fencing stay 4:3.
 - **Large fleets find new crew.** In the original no town offers anyone once the men on all your ships outnumber your leadership.
 
 Controller:

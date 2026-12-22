@@ -1,0 +1,186 @@
+// Wide sea battles. The original draws a battle 320 pixels wide. While it draws the world (sky, sea, land, ships) it is made to draw
+// a wider picture instead, by changing numbers in its code; the middle of that is then copied to its own picture, on which it
+// goes on with the deck, instruments and messages. So everything but the world works as before, and only the sides are new.
+// The parts of the deck beside its picture are put together from the parts it has.
+// Addresses are the documented ones. HOOKS are places where the code is replaced by "int 0xfd", which calls hook().
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+template <class M> class Wide {
+	using u8 = uint8_t; using u16 = uint16_t; using u32 = uint32_t;
+	static constexpr u32 S = 0x400000;
+	static constexpr u32 PICTURE = 0x200010, TABLES = 0x240000; // memory between the first megabyte and the program, which nothing uses
+	enum : u32 { WORLD = 0x51339, WORLD_END = 0x5133c, SKY = 0x1634b, SKY_PANEL = 0x1625c, ROLL_DECK = 0x2ea46, DECK = 0x2eac0, GUN2_RIGHT = 0x2ec16, GUN2_LEFT = 0x2ed2c, GUN3 = 0x2ed72, DRAW = 0x8b05f, ROLL_MAST = 0x2df10, SHOW = 0x7de60, DUEL = 0x71290, MENU = 0x5e030 };
+	struct Hook { u32 at; std::vector<u8> was; };
+	static std::vector<u8> call_to(u32 at, u32 to) { u32 d = to - at - 5; return { 0xe8, (u8)d, (u8)(d >> 8), (u8)(d >> 16), (u8)(d >> 24) }; }
+	inline static const Hook HOOKS[] = {
+		{ WORLD, { 0xff, 0x52, 0x10 } }, { WORLD_END, { 0xe8, 0xff, 0x81, 0xfc, 0xff } }, { SKY, { 0xe8, 0x20, 0xa5, 0x03, 0x00 } }, { ROLL_DECK, { 0xe8, 0x85, 0x35, 0xfe, 0xff } }, { DECK, call_to(DECK, DRAW) }, { GUN2_RIGHT, call_to(GUN2_RIGHT, DRAW) }, { GUN2_LEFT, call_to(GUN2_LEFT, DRAW) }, { GUN3, call_to(GUN3, DRAW) }, { ROLL_MAST, { 0xe8, 0xbb, 0x40, 0xfe, 0xff } },
+		{ SHOW, { 0x53, 0x52 } }, { DUEL, { 0x53, 0x51 } }, { MENU, { 0x53, 0x51 } },
+	};
+	struct Change { u32 at, was, now; int size; };
+	M &m; std::vector<Change> changes_; int w_ = 0, next_ = 0; bool hooked_ = false, active_ = false, drawn_ = false, deck_ = false;
+	struct Kept { u32 at, value; }; std::vector<Kept> kept_;
+	struct { bool on = false; u32 r[8], right, corner, at, x; } sky_;
+	// A picture of the game: u16 0x400, u32 size, u16 width, height, then runs (0x40 | n, colour) and n colours (n, ...). 0 is transparent.
+	struct Sprite { int w = 0, h = 0; std::vector<u8> px; u8 at(int x, int y) const { return x < 0 || y < 0 || x >= w || y >= h ? 0 : px[w * y + x]; } };
+	std::vector<u8> shown_; Sprite gun_; int view_ = 0;
+
+	void number(u32 a, u32 from, u32 to) { // in the instruction at a
+		for (u32 i = 0; i < 12; i++) if (m.template rd<u32>(S + a + i) == from) { changes_.push_back({ a + i, from, to, 4 }); return; }
+		throw std::runtime_error("not the known code");
+	}
+	void change(int w) {
+		changes_.clear(); w_ = 0; if (w <= 320) return; const u32 W = (u32)w;
+		try {
+			for (int k = 1; k < 200; k++) number(0x110c5 - 12 * k, (u32)(-320 * k), (u32)(-w * k)); // the columns of the sea and land
+			number(0x106ec, 320, W); number(0x104b2, 0x50, W / 4); number(0x104c6, 320, W); number(0x4d03b, 319, W - 1);
+			for (u32 a : { 0x104adu, 0x10703u, 0x1070eu, 0x11113u }) number(a, S + 0xc06a2, TABLES);
+			for (u32 a : { 0x104c1u, 0x106b9u, 0x106c0u }) number(a, S + 0xc07e2, TABLES + 0x1000);
+			// The ends of each row of the sea: 45 degrees left and right of the view, in 1/1000 of a turn.
+			const double half = std::atan(w / 320.0), pi = 3.14159265358979; const int a = (int)std::lround(half * 500 / pi);
+			number(0x4c2dd, 0x177, 250 + a); number(0x4c307, 0x177, 250 + a);
+			for (u32 at : { 0x4c331u, 0x4c359u }) { if (m.mem[S + at] != 0x83 || m.mem[S + at + 2] != 0x7d) throw std::runtime_error("not the known code"); changes_.push_back({ at + 2, 0x7d, (u32)(250 - a), 1 }); }
+			float f = m.template rd<float>(S + 0x122140), g = (float)(f / std::cos(a * pi / 500) / std::sqrt(2.0)); u32 x, y; memcpy(&x, &f, 4); memcpy(&y, &g, 4); changes_.push_back({ 0x122140, x, y, 4 });
+			number(0x1601c, (u32)-320, (u32)-w); number(0x1602b, 319, W - 1); number(0x160c4, (u32)-320, (u32)-w); number(0x160e4, 319, W - 1); // plain sky and sea
+			for (u32 b : { 0x154f1u, 0x155e6u, 0x158fcu, 0x1591fu, 0x15931u, 0x1598eu }) number(b, 320, W); // the middle of the view, in half pixels
+			w_ = w;
+		} catch (std::exception &) { changes_.clear(); }
+	}
+	void apply(bool on) { for (auto &c : changes_) { u32 v = on ? c.now : c.was; memcpy(&m.mem[S + c.at], &v, c.size); } }
+	u32 surface() { return m.template rd<u32>(S + 0xf2558); } // where the game draws
+
+	void begin() {
+		if (next_ != w_) change(next_); if (!w_ || active_) return;
+		m.template wr<u16>(PICTURE - 4, (u16)w_); m.template wr<u16>(PICTURE - 2, 200); kept_.clear();
+		const Kept wide[] = { { 0xf2558, PICTURE }, { 0xf255c, (u32)w_ / 2 }, { 0xf2564, 0 }, { 0xf2568, (u32)w_ - 1 }, { 0xf2574, (u32)w_ }, { 0x1bbcb4, (u32)w_ } };
+		for (auto &k : wide) { kept_.push_back({ k.at, m.template rd<u32>(S + k.at) }); m.template wr<u32>(S + k.at, k.value); }
+		apply(true); active_ = true; deck_ = false;
+	}
+	void end() {
+		if (!active_) return;
+		apply(false); for (auto &k : kept_) m.template wr<u32>(S + k.at, k.value); active_ = false; drawn_ = true;
+		u8 *to = m.ptr(surface(), 64000); for (int y = 0; y < 200; y++) memcpy(to + 320 * y, &m.mem[PICTURE + w_ * y + side()], 320);
+	}
+	int side() const { return (w_ - 320) / 2; }
+	// Before the deck, the game tilts the picture with the ship: it moves columns down on one side, up on the other (0x11fd0), in steps
+	// of one line. This does the same to the sides, one step after the other.
+	void roll() {
+		if (!active_) return; end(); m.r[3] = surface();
+		const int by = (short)m.r[2], n = by < 0 ? -by : by; if (!n) return;
+		const int step = (318 / (2 * n + 1) + 1) & 0xfe, first = (320 - (2 * n - 1) * step) / 2; u8 column[200];
+		for (int k = 0; k < side(); k++) {
+			const int down = (by < 0 ? -1 : 1) * std::max(n, n + (first + k) / step);
+			for (int right = 0; right < 2; right++) {
+				u8 *p = &m.mem[PICTURE + (right ? side() + 320 + k : side() - 1 - k)]; for (int y = 0; y < 200; y++) column[y] = p[w_ * y];
+				for (int y = 0; y < 200; y++) p[w_ * y] = column[std::clamp(right ? y + down : y - down, 0, 199)];
+			}
+		}
+	}
+	Sprite sprite(u32 a) {
+		Sprite s; if (m.template rd<u16>(a) != 0x400) return s;
+		s.w = m.template rd<u16>(a + 6); s.h = m.template rd<u16>(a + 8); const size_t size = (size_t)s.w * s.h; if (size > 64000) return {}; a += 10;
+		while (s.px.size() < size) { const u8 c = m.template rd<u8>(a++), n = c & 63; if (!n) return {}; if (c & 64) s.px.insert(s.px.end(), n, m.template rd<u8>(a++)); else for (int i = 0; i < n; i++) s.px.push_back(m.template rd<u8>(a++)); }
+		s.px.resize(size); return s;
+	}
+	static Sprite mirrored(Sprite s) { for (int y = 0; y < s.h; y++) std::reverse(s.px.begin() + s.w * y, s.px.begin() + s.w * (y + 1)); return s; }
+	void dot(int x, int y, u8 colour) { // x as in the original: 0-319 is its own picture, the rest are the sides
+		if (!colour || y < 0 || y > 199 || x < -side() || x >= 320 + side()) return;
+		if (x >= 0 && x < 320) m.ptr(surface() + 320 * y, 320)[x] = colour; else m.mem[PICTURE + w_ * y + side() + x] = colour;
+	}
+	void draw(const Sprite &s, int x, int y) { for (int j = 0; j < s.h; j++) for (int i = 0; i < s.w; i++) dot(x + i, y + j, s.at(i, j)); }
+	static int back_and_forth(int k, int n) { k %= 2 * n; return k < n ? k : 2 * n - 1 - k; }
+
+	// The decks are painted 320 wide. What lies beside them is put together from their own parts, which repeat: gun ports and posts,
+	// balusters, shrouds, planks. All numbers were measured in the pictures. FGROUND.RES has six of each view, more and more damaged.
+	void deck_sides(const Sprite &a, int view) {
+		if (a.w != 320 || a.h != 200) return;
+		if (view == 0 || view == 2) { // bow, stern: the rail goes on at its slope
+			const double slope = view ? 0.3 : 0.07; const int n = view ? 14 : 12;
+			for (int y = 0; y < 200; y++) for (int k = 0; k < side(); k++) { const int from = back_and_forth(k, n), row = (int)std::lround(y - slope * (k + from)); dot(-1 - k, y, a.at(from, row)); dot(320 + k, y, a.at(319 - from, row)); }
+			return;
+		}
+		// The gun decks. The left one is laid out as the mirror image of the right one, which has the raised deck on its right.
+		const bool flip = view == 3; const Sprite s = flip ? mirrored(a) : a; auto put = [&](int x, int y, u8 c) { dot(flip ? 319 - x : x, y, c); };
+		auto shrouds = [&](int x0, int x1, int rows) { int gap = 0, most = 0; for (int y = 0; y < rows; y++) { bool rope = false; for (int x = x0; x < x1; x++) rope |= s.at(x, y) != 0; gap = rope ? 0 : gap + 1; most = std::max(most, gap); } return most > 12 ? 2 : 5; }; // fewer when they are shot to pieces
+		const int fore = shrouds(0, 11, 120), aft = shrouds(306, 320, 80);
+		for (int y = 0; y < 200; y++) for (int k = 0; k < side(); k++) {
+			int x = 320 + k, from = -1;
+			if (y < 86) { const double gap = 14 + 0.05 * y; if (x <= 291 + 0.165 * y + aft * gap) from = (int)std::lround(x - std::ceil((x - 319) / gap) * gap); } // shrouds
+			else if (y < 127) from = 305 + (x - 305) % 15; // two balusters
+			else if (y < 147) from = 319;                  // the beam below them
+			else if (y < 184) from = x - (x - 320 + 116) / 116 * 116; // a gun port and a post
+			else from = 319 - back_and_forth(k, 60);       // the floor
+			put(x, y, s.at(from, y));
+			x = -1 - k; from = -1;
+			if (y < 127) { const double gap = 11 + 0.07 * y; if (x >= 1 + 0.245 * y - fore * gap) from = (int)std::lround(x + std::ceil(-x / gap) * gap); }
+			else if (y < 149) from = back_and_forth(k, 8); // the rail
+			else if (y < 184) from = x + (-x + 113) / 114 * 114;
+			else from = back_and_forth(k, 60);
+			put(x, y, s.at(from, y));
+		}
+	}
+	// The original cuts the third gun off at the edge of the picture. The second one is whole, and the same seen from the other side.
+	// guns: how many are left on this side of the ship.
+	void whole_guns(int view, int guns) {
+		if (!gun_.w) return; const Sprite back = mirrored(gun_); const int w = gun_.w;
+		auto fore = [&](int x) { view == 3 ? draw(gun_, 320 - x - w, 149) : draw(gun_, x, 149); }; auto aft = [&](int x) { view == 3 ? draw(back, 320 - x - w, 147) : draw(back, x, 147); };
+		aft(271); if (guns > 3) fore(10 - 114); if (guns > 4) aft(271 + 116);
+	}
+	// The sky is four pictures, each a quarter of the horizon and 320 wide. The game draws the two around the middle; a wide view may
+	// need a third. True if it has to be drawn now.
+	bool third_sky() {
+		if (!active_ || sky_.on) return false;
+		const u32 right = m.template rd<u32>(m.r[5] - 8), corner = m.template rd<u32>(m.r[5] - 0xc), table = m.template rd<u32>(m.template rd<u32>(m.r[5] - 4) + 0xab);
+		const int x = (int)m.template rd<u32>(table + corner) / 2 + w_ / 2; u32 panel; int at; // x: where the right one begins
+		if (x > 320) panel = (right + 2) & 3, at = x - 640; else if (x + 320 < w_) panel = (right + 1) & 3, at = x + 320; else return false;
+		sky_.on = true; memcpy(sky_.r, m.r, 32); sky_.right = right; sky_.corner = corner; sky_.at = table + panel * 12; sky_.x = m.template rd<u32>(sky_.at);
+		m.template wr<u32>(m.r[5] - 8, panel); m.template wr<u32>(m.r[5] - 0xc, panel * 12); m.template wr<u32>(sky_.at, (u32)((at - w_ / 2) * 2));
+		return true;
+	}
+	void sky_done() {
+		if (!sky_.on) return; sky_.on = false; memcpy(m.r, sky_.r, 32);
+		m.template wr<u32>(m.r[5] - 8, sky_.right); m.template wr<u32>(m.r[5] - 0xc, sky_.corner); m.template wr<u32>(sky_.at, sky_.x);
+	}
+	void push(u32 v) { m.r[4] -= 4; m.template wr<u32>(m.r[4], v); }
+	void call(u32 to, u32 back) { push(S + back); m.eip = S + to; }
+	void show() {
+		const bool battle = m.template rd<u32>(m.r[4]) == S + 0x516dc; shown_.clear(); if (!battle || !drawn_ || !w_) return;
+		shown_.assign(&m.mem[PICTURE], &m.mem[PICTURE] + w_ * 200);
+	}
+
+public:
+	explicit Wide(M &machine) : m(machine) {}
+	bool active() const { return active_; }
+	// The width from the next frame on; 320 is the original.
+	void width(int w) { next_ = w; if (w <= 320) shown_.clear(); }
+	void reset() { hooked_ = false; insert(); } // after the memory was replaced
+	void insert() { // the hooks. Leaves the code alone when it is not the known one.
+		active_ = drawn_ = false; sky_.on = false; shown_.clear(); if (hooked_) return;
+		for (auto &h : HOOKS) if (memcmp(&m.mem[S + h.at], h.was.data(), h.was.size())) return;
+		for (auto &h : HOOKS) { memset(&m.mem[S + h.at], 0x90, h.was.size()); m.mem[S + h.at] = 0xcd; m.mem[S + h.at + 1] = 0xfd; } hooked_ = true;
+	}
+	void remove() { if (!hooked_) return; for (auto &h : HOOKS) memcpy(&m.mem[S + h.at], h.was.data(), h.was.size()); hooked_ = false; }
+	void hide() { shown_.clear(); }
+	// The picture on the screen with its sides, or nothing when it has none now. own: the 320x200 pixels of the screen.
+	bool picture(const u8 *own, std::vector<u8> &px, int &w) {
+		if (shown_.empty()) return false; w = w_; px = shown_; for (int y = 0; y < 200; y++) memcpy(&px[w_ * y + side()], own + 320 * y, 320); return true;
+	}
+	void hook() {
+		switch (m.eip - 2 - S) {
+			case WORLD: begin(); { u32 to = m.template rd<u32>(m.r[2] + 0x10); call(to - S, WORLD_END); } return;
+			case WORLD_END: end(); deck_ = false; call(0x19540, 0x51341); return;
+			case SKY: if (third_sky()) { m.eip = S + SKY_PANEL; return; } sky_done(); call(0x50870, 0x16350); return;
+			case ROLL_DECK: deck_ = active_; gun_ = {}; roll(); call(0x11fd0, 0x2ea4b); return;
+			case ROLL_MAST: roll(); call(0x11fd0, 0x2df15); return;
+case DECK: if (deck_) { view_ = m.template rd<u8>(m.r[7] + 0xd5); deck_sides(sprite(m.r[3]), view_); } call(DRAW, DECK + 5); return;
+			case GUN2_RIGHT: case GUN2_LEFT: if (deck_) gun_ = sprite(m.r[3]); call(DRAW, m.eip - 2 - S + 5); return;
+			case GUN3: if (!deck_ || !gun_.w) { call(DRAW, GUN3 + 5); return; } whole_guns(view_, (int)m.r[7]); m.eip = S + GUN3 + 5; return;
+			case SHOW: end(); show(); push(m.r[3]); push(m.r[2]); return;
+			case DUEL: case MENU: end(); push(m.r[3]); push(m.r[1]); return;
+		}
+		throw Fault("int 0xfd");
+	}
+};

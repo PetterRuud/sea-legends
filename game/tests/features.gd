@@ -1,6 +1,6 @@
 extends SceneTree
 ## Tests what the port adds. Changes settings, so give it a home folder of its own:
-##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing]
+##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [and one in a battle]
 
 var scene: Node
 var out := ""
@@ -184,6 +184,35 @@ func _run() -> void:
 		Input.parse_input_event(e)
 		await wait(0.1)
 		check("and lets go of it", scene._held.is_empty(), scene._held)
+	if args.size() > 3:
+		if scene.menu.visible:
+			await press(KEY_F12)
+		root.size = Vector2i(1280, 720)
+		check("loads the battle", game.load_state(FileAccess.get_file_as_bytes(args[3])) == "")
+		await wait(1)
+		check("a battle is as wide as the window", scene._texture.get_size() == Vector2(428, 200), scene._texture.get_size())
+		check("and covers it", scene.picture.position.x <= 0 and scene.picture.position.x + scene.picture.size.x >= scene.size.x and scene.picture.position.x > -8, scene.picture.get_rect())
+		await shot("9_wide")
+		var middle := InputEventMouseMotion.new()
+		middle.position = root.size / 2
+		Input.parse_input_event(middle)
+		await wait(0.1)
+		check("the pointer is where it was", scene._pointer.distance_to(Vector2(320, 240)) < 2, scene._pointer)
+		var saved: PackedByteArray = game.save_state()
+		check("saves and loads in a wide battle", game.load_state(saved) == "")
+		await wait(0.5)
+		check("which goes on", game.is_running() == 1 and scene._texture.get_width() == 428, game.get_error())
+		root.size = Vector2i(1680, 720)
+		await wait(0.5)
+		check("follows the window", scene._texture.get_width() == 560, scene._texture.get_size())
+		await shot("9_wider")
+		data.save_setting("wide_battles", false)
+		scene._close_menu()
+		await wait(0.5)
+		check("can be switched off", scene._texture.get_width() == 320 and scene.picture.size == Vector2(640, 480), scene._texture.get_size())
+		await shot("9_original")
+		data.save_setting("wide_battles", true)
+		root.size = Vector2i(1280, 960)
 	scene.queue_free()
 	await wait(0.5)
 	var start: Node = load("res://src/main.tscn").instantiate()

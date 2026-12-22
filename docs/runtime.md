@@ -12,6 +12,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `state.h` | reads and writes the state of the whole machine |
 | `player.h` | runs the machine in a thread; fast-forward |
 | `godot.cpp` | the Godot class |
+| `wide.h` | wide sea battles |
 | `headless.cpp` | runs without a window from a list of steps, for tests |
 
 The install and the CD are only read. Saves and the changed `SL.COM` go to a folder of their own.
@@ -21,6 +22,25 @@ A quick save is a snapshot of the whole machine: memory, processor, screen, soun
 a battle or a sentence. Continuing from one gives exactly the same picture and sound as never having stopped; tested in the
 introduction, a church and a sea battle. A snapshot only fits the version of the port that made it when the list in `state()`
 is unchanged: change the number in its `ID` whenever that list changes. The game's own saves are not affected.
+
+## Wide sea battles
+
+The original draws a battle in two steps: the world (sky, sea, land, ships, then the deck), and the instruments and messages on top.
+`wide.h` changes numbers in the code for the first step only, so that the world is drawn into a wider buffer, up to 576 pixels. It then
+undoes the changes, copies the middle 320 pixels to the original's own buffer and lets it go on. The screen of the original stays
+320x200; the sides are added when the port takes the picture. Things that needed care:
+
+- The sky is four pictures of 320, one for each quarter of the horizon. The original draws two; a wide view may need a third.
+- The ends of each row of the sea are angles in 1/1000 of a turn. A wide view has to round its own, so in the middle a few hundred of
+  the 64,000 pixels of the sea and tilted horizon differ from the original, by about half a pixel in position.
+- With the roll of the ship the original shifts columns of the picture. The same is done to the sides.
+- The decks are paintings of 320 (`FGROUND.RES`: bow, stern and both sides, each in six states of damage). What lies beside them is put
+  together while drawing, from their own parts at the spacing they have: gun ports and posts, balusters, shrouds, planks. The third gun
+  is cut off in the original's picture, so the second one, which is whole, is drawn mirrored in its place. Further guns appear beside
+  it when the ship has that many left.
+- Snapshots are taken between two worlds and without the changes, so they fit any width.
+
+When the program is not the known version, nothing is changed and battles stay 4:3.
 
 ## Building
 

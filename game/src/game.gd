@@ -51,7 +51,7 @@ static var load_at_start := false
 
 
 func _ready() -> void:
-	# The window may be wider than the picture; the picture itself always stays 4:3.
+	# The window may be wider than the picture, which stays 4:3 except in wide sea battles.
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	if not ClassDB.class_exists("OriginalGame"):
 		return _fail("The game library for this system is missing. Build it with native/build.sh.")
@@ -61,6 +61,8 @@ func _ready() -> void:
 	_game.set_speed(GameData.setting("speed", 60.0))
 	_game.set_skip_intro(GameData.setting("skip_intro", false))
 	_game.set_recruits(GameData.setting("recruits", true))
+	_set_battle_width()
+	resized.connect(_set_battle_width)
 	var error: String = _game.start(GameData.folder, GameData.cd, ProjectSettings.globalize_path("user://game"), true, GameData.setting("language", 0))
 	if error:
 		return _fail(error)
@@ -177,6 +179,7 @@ func _close_menu() -> void:
 	_bindings = GameData.setting("keys", {})
 	_fencing_bindings = GameData.setting("fencing_keys", {})
 	_game.set_recruits(GameData.setting("recruits", true))
+	_set_battle_width()
 	_look = GameData.setting("look", SettingsPanel.Look.SHARP)
 	_choose_shader()
 	sides.visible = GameData.setting("sides", false)
@@ -187,6 +190,16 @@ func _update_pause() -> void:
 	_game.set_paused(menu.visible or not _focused)
 
 
+## Makes sea battles as wide as the window. A picture is 200 pixels high and a pixel 1.2 times as high as wide, so 320 is 4:3.
+func _set_battle_width() -> void:
+	if _game == null:
+		return
+	var width := 320
+	if GameData.setting("wide_battles", true) and size.y > 0:
+		width = ceili(240 * size.x / size.y / 4 - 0.01) * 4  # a little too wide rather than a gap
+	_game.set_battle_width(width)
+
+
 func show_picture(pixels: PackedByteArray, width: int, height: int) -> void:
 	var image := Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, pixels)
 	if _texture and _texture.get_size() == Vector2(width, height):
@@ -194,6 +207,9 @@ func show_picture(pixels: PackedByteArray, width: int, height: int) -> void:
 	else:
 		_texture = ImageTexture.create_from_image(image)
 		picture.texture = _texture
+		var half := float(width) if height == 200 else 320.0
+		picture.offset_left = -half
+		picture.offset_right = half
 		_choose_shader()
 	if sides.visible:
 		# A few blurred pixels of the picture, stretched over the window behind it.
@@ -235,8 +251,9 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventMouseButton:
 			var bit := 1 if event.button_index == MOUSE_BUTTON_LEFT else 2 if event.button_index == MOUSE_BUTTON_RIGHT else 0
 			_buttons = _buttons | bit if event.pressed else _buttons & ~bit
-		var at := picture.get_global_transform().affine_inverse() * (event as InputEventMouse).position / picture.size
-		_pointer = (at * Vector2(640, 480)).clamp(Vector2.ZERO, Vector2(639, 479))
+		# From the middle, because the picture may be wider than what the original knows.
+		var at := picture.get_global_transform().affine_inverse() * (event as InputEventMouse).position - picture.size / 2
+		_pointer = (at + Vector2(320, 240)).clamp(Vector2.ZERO, Vector2(639, 479))
 		_game.mouse(int(_pointer.x), int(_pointer.y), _buttons)
 	elif event is InputEventJoypadButton:
 		if event.pressed and event.button_index == JOY_BUTTON_START:
