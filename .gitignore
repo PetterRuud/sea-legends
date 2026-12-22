@@ -1,0 +1,12 @@
+# Original game files and anything extracted from them: copyrighted, never commit
+/original/
+/work/
+*.RES
+*.ANR
+*.COD
+# Godot
+.godot/
+*.import.tmp
+/export/
+.DS_Store
+__pycache__/
