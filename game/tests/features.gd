@@ -103,6 +103,13 @@ func _run() -> void:
 	await shot("4_loaded")
 	scene.quick_load()
 	check("still running after loading twice", game.is_running() == 1, game.get_error())
+	var corrections: int = game.get_corrections()
+	data.save_setting("battle_fixes", true)
+	scene._close_menu()
+	check("corrections of the original are in place", corrections > 30 and game.get_corrections() == corrections + 8, [corrections, game.get_corrections()])
+	data.save_setting("battle_fixes", false)
+	scene._close_menu()
+	check("and those for battles can be taken back", game.get_corrections() == corrections, game.get_corrections())
 
 	# A damaged quick save must not harm the running game.
 	check("damaged save is refused", game.load_state(game.save_state().slice(0, 5000000)) != "", game.load_state(PackedByteArray([1, 2, 3])))

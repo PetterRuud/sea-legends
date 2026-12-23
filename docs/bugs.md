@@ -1,0 +1,47 @@
+# Mistakes in the original's compiled code
+
+Found by reading the code, see issue #32. Corrected in memory while the game runs; the player's files stay as they are. Simple ones are other
+bytes (`BUGS` in `native/fixes.h`); the rest are `native/repairs.h`, which puts `int 0xf7` in the place of a few instructions, does their work
+corrected and goes on after them. `native/fixes.h` and `native/repairs.h` leave the code alone if it is not what they were made for. Mistakes in
+the scripts are in `scripts.md`.
+
+"Tested": the original's function gave the wrong result with set-up values, and the right one afterwards. Otherwise it was read in the code only.
+
+## Always on
+
+| Address | Original | Port | |
+|---|---|---|---|
+| `0x2bf97` | Shots: a rough first test takes "hits the front" for "misses", so shots fly through the bow of ships and parts of forts | The exact test after it decides | tested |
+| `0x4db58` | A beaten captain is not taken prisoner if the name has a U, n or k as 1st, 2nd or 3rd letter (Enrique, Andres, Anthony ...) | Only "Unknown" is left out | tested |
+| `0x3a35a`-`0x3a3fe` | The crew learns nothing from a battle: divided by 100 before multiplying | Learns 10-40 % of what is missing, by result and capture | tested |
+| `0x39c5d`, `0x39d2a` | Without battles the skill of gunners and fighters falls below 0; from -10 on the guns are not loaded again | Not below 0 | tested |
+| `0x40d88`, `0x41448`, `0x41a6b` and the lines that print | "Nearest friendly town" shows the nearest town, which is hostile, or is missing; on the page of shipyards always missing | The nearest friendly one | tested, not the shipyards |
+| `0x458d4` | Dismissed men get their part of the pay owed, but it stays owed | The debt falls by what was paid | tested |
+| `0x61ef2` | The sea map holds 32 marks. Battles fill it, then places of missions are left out silently | The oldest mark of a battle makes room | tested |
+| `0x3f814` | Ship's log: after "Restart Game" the size of the old log is still believed, and lines are written behind the new one | Its real size | tested |
+| `0x6c059` | Other ships' trade: what a town needs is read from another town's shop | From its own | |
+| `0x3a179` | When the food runs low, the later ships of a fleet keep theirs | All of it is shared | tested |
+| `0x208eb`, `0x2095c` | A ship taken by a boat belongs to nobody, and its captain disappears | It is yours, with half of the men from the boat, and the captain your prisoner | tested |
+| `0x5155b` | "We can not escape!", then a treasure ends the battle: the ships that could not escape are lost | They stay | |
+| `0x4733f`, `0x47446` | Repairs sell a sail too many when the damage divides evenly | Rounded up | |
+| `0x46ed4`, `0x4728d` | Free repairs in a captured town are refused with 0 coins | Allowed | |
+| `0x6e68f`-`0x6e6e9` | Whether forts are damaged: large ones are counted several times, so the rumour of an attack comes too late | Counted once | tested |
+| `0x6be21`, `0x6bd4c` | A captured town hides part of its goods, but not in Tortuga's third shop | In all shops | |
+| `0x42017` | "Nearest friendly town:" with nothing after it if no town is known | "No info available yet." | |
+
+## Setting "Correct mistakes that change how hard battles are", off by default
+
+| Address | Original | Port |
+|---|---|---|
+| `0x29806`-`0x2995b` | Opponents never decide to aim at guns or sails: each side's share is rounded down to 0 | They compare as meant |
+| `0xcd230` | Hardest level: once you are strong (15) enemy fleets become smaller; the last number of a table is missing | 0.41 after 0.38, 0.39, 0.40; the number is a guess |
+| `0x29ffa` | The leader of an enemy fleet takes `dx + dy` for both parts of the distance: 0 along a diagonal, where you are ignored | The distance |
+| `0x2558a` | The captain of a ship that surrenders stays on it | Your prisoner, as when it is boarded |
+| `0x71493` | You start a duel at full strength however wounded | A fifth of your health, like the opponent |
+
+In a gun battle of 161 hits 22 were ones that the original would have let through (`0x2bf97`). With this setting opponents were seen to choose
+the guns, and a duel at health 30 began with strength 6 instead of 20. Aiming at sails and a surrender were not seen in play.
+
+## Not changed
+
+- The boatswain takes on as many men as you can lead, but all others who were waiting in the town are gone too (`0x3b810`). It may be meant.

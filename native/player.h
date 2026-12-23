@@ -54,6 +54,8 @@ public:
 	void set_smooth(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->sound.smooth = on; }
 	void set_notes(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_notes(on); }
 	void set_crew(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_crew(on); }
+	int corrections() { std::lock_guard<std::mutex> l(machine_lock_); auto c = machine->corrected(); return c.first == c.second ? c.first : -1; } // -1: some are not in place
+	void set_battle_fixes(bool on) { std::lock_guard<std::mutex> l(machine_lock_); if (running) machine->set_battle_fixes(on); else machine->battle_fixes = on; }
 	void set_deadlines(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_deadlines(on); }
 	void set_battle_width(int w) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_battle_width(w); }
 	bool set_icons(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->icons.set(d); }

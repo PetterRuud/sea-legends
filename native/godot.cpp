@@ -58,9 +58,11 @@ const Method METHODS[] = {
 	{ "set_smooth", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_smooth(as_int(a[0]) != 0); } }, // speech and effects without hiss
 	{ "set_notes", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_notes(as_int(a[0]) != 0); } }, // the price notebook
 	{ "set_crew", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_crew(as_int(a[0]) != 0); } }, // the page "Crew and Pay"
+	{ "set_battle_fixes", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_fixes(as_int(a[0]) != 0); } }, // see repairs.h
 	{ "set_deadlines", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_deadlines(as_int(a[0]) != 0); } }, // the days left for the Indian treasure
 	{ "set_battle_width", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_width((int)as_int(a[0])); } }, // see wide.h
 	{ "set_fast", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->fast = as_int(a[0]) != 0; } },
+	{ "get_corrections", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.p->corrections()); } }, // how many are in place, -1 when some are not. For tests
 	{ "get_mode", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.p->playing); } }, // 0 scenes, 1 battle, 2 fencing
 	// The whole state of the game, for saving anywhere. load_state returns an error text, or nothing.
 	{ "save_state", {}, BYTES, [](Game &g, Args, Ret r) { auto d = g.p->snapshot(); void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size()); } },

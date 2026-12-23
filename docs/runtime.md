@@ -16,6 +16,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `notes.h` | the price notebook |
 | `crew.h` | the page "Crew and Pay" |
 | `deadline.h` | the days left for the Indian treasure |
+| `fixes.h`, `repairs.h` | corrections of the original, see `bugs.md` |
 | `pen.h` | text and icons on the original's pages, for these two |
 | `moments.h` | tells when a town, a battle or a room begins, for the autosave |
 | `scripts.h` | corrects mistakes in the scripts of the original as it runs them |

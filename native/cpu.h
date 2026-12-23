@@ -104,6 +104,7 @@ public:
 
 	double st_value(int i) const { return st_[(top_ + i) & 7]; }
 	int fpu_top() const { return top_; }
+	void push_float(double v) { fpush(v); } // for hooks
 
 private:
 	u32 size_;
