@@ -7,7 +7,10 @@ No files of the original game are in this repository.
 
 ## Playing
 
-Build it as described in `docs/runtime.md`, start it, and pick the folder that holds your copy.
+Start the app and pick the folder that holds your copy. It only asks the first time. There are apps for macOS, Windows and Linux: every
+push builds them, as artifacts `SeaLegends-macos`, `-windows` and `-linux` of the workflow run. They hold no files of the original. They
+are not signed by a known developer, so a Mac that downloaded the app wants you to allow it once, in System Settings, Privacy & Security.
+To build it yourself, see `docs/runtime.md`.
 
 The port adds these. The game itself plays as in the original, except for the changes below.
 
