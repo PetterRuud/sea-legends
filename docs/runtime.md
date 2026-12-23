@@ -54,10 +54,16 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
 - With the roll of the ship the original shifts columns of the picture. The same is done to the sides. Above the picture the original draws 20 more rows
   of sky (`0x1296e4`), which come into view then; they are as wide as the picture too.
 - The decks are paintings of 320 (`FGROUND.RES`: bow, stern and both sides, each in six states of damage). All ten classes of
-  ships have the same ones: the picture is chosen by the view and the damage only (0x2ea58), and at most three guns are drawn. What lies beside them is put
+  ships have the same ones: the picture is chosen by the view and the damage only (0x2ea58), and at most three guns are drawn, on the sides only.
+  Guns at the bow and the stern fire, but are never shown: most classes have some, see below. What lies beside the paintings is put
   together while drawing, from their own parts at the spacing they have: gun ports and posts, balusters, shrouds, planks. The third gun
   is cut off in the original's picture, so the second one, which is whole, is drawn mirrored in its place. Further guns appear beside
   it when the ship has that many left.
+- Each class says in its `.tmp` file where guns can stand: the first place of each side in the five bytes at 0xc5 (bow, right, stern, left, end), and from 0xca
+  18 bytes for each place, of which the last two are the heaviest gun it takes (10, 20, 30, 40 for 8, 12, 16, 24 pounds; 0 is no place).
+  Guns are put at the bow first, then at the stern, then on the sides in turn (0x4eec0). In a battle the five bytes are at 0x447 of the
+  ship and the guns at 0x16b. Places at bow, stern and each side: Warship 2, 4, 17; Hooker 2, 0, 6; Pinnace 0, 0, 6; Galleon 0, 0, 4; Fluyt 2, 0, 7;
+  Pink 0, 0, 4; Battleship 4, 4, 28 (two on each of two decks at bow and stern); Brig 2, 2, 8; Frigate 2, 2, 10; War galleon 2, 2, 8.
 - With "New graphics", the decks are left out: after the world the game draws on an empty picture (colour 0), and at the end what it drew there
   (instruments, messages) is put over the world. `picture_deck` tells the view, the damage, the guns left and which pixels lie on top;
   `new_deck.gd` paints the new deck over the picture, with holes at those pixels. This works at any width, also 4:3. The pictures in
