@@ -213,15 +213,19 @@ func _update_fast() -> void:
 		_notice_until = 0
 
 
-func _open_menu() -> void:
+func _open_menu(keys_only := false) -> void:
 	_release_keys()
-	menu.open(FileAccess.file_exists(QUICK_SAVE))
+	if keys_only:
+		menu.show_keys(_game.get_mode())
+	else:
+		menu.open(FileAccess.file_exists(QUICK_SAVE), _game.get_mode())
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_update_pause()
 
 
 func _close_menu() -> void:
 	menu.hide()
+	pad.wait_for_release()
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	_bindings = GameData.setting("keys", {})
 	_fencing_bindings = GameData.setting("fencing_keys", {})
@@ -399,12 +403,13 @@ func _input(event: InputEvent) -> void:
 			GameData.save_setting("fullscreen", not GameData.setting("fullscreen", false))
 			SettingsPanel.apply()
 			return
-		if key.pressed and key.ctrl_pressed and key.physical_keycode in [KEY_S, KEY_L, KEY_F]:
+		if key.pressed and key.ctrl_pressed and key.physical_keycode in [KEY_S, KEY_L, KEY_F, KEY_H]:
 			if not key.echo:
 				match key.physical_keycode:
 					KEY_S: quick_save()
 					KEY_L: quick_load()
 					KEY_F: set_fast(not _fast)
+					KEY_H: _open_menu(true)
 			return
 		var code := _meaning(key.physical_keycode)
 		if key.pressed:

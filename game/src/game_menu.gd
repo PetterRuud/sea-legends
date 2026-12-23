@@ -7,10 +7,13 @@ signal load_chosen
 signal autosave_chosen(path: String)
 signal quit_chosen
 
-var _panel: Control
+var _panel: Control  # the settings or the keys, over this menu
+var _mode := 0
 
 
-func open(has_quick_save: bool) -> void:
+## mode is that of the runtime: what is going on in the game.
+func open(has_quick_save: bool, mode := _mode) -> void:
+	_mode = mode
 	var column := _start_column()
 	var first := _button(column, "Back to the game", closed.emit)
 	if GameData.setting("save_anywhere", false):
@@ -22,6 +25,7 @@ func open(has_quick_save: bool) -> void:
 			closed.emit()).disabled = not has_quick_save
 	if Autosave.is_on():
 		_button(column, "Load autosave", _show_autosaves.bind(has_quick_save)).disabled = Autosave.all().is_empty()
+	_button(column, "Keys (Ctrl+H)", show_keys.bind(_mode, open.bind(has_quick_save)))
 	_button(column, "Settings", _show_settings.bind(has_quick_save))
 	_button(column, "Quit" if Autosave.is_on() else "Quit without saving", quit_chosen.emit)
 	show()
@@ -36,6 +40,18 @@ func _show_autosaves(has_quick_save: bool) -> void:
 			closed.emit())
 	_button(column, "Back", open.bind(has_quick_save))
 	(column.get_child(1) as Button).grab_focus.call_deferred()
+
+
+## The list of keys. Ctrl+H opens it without the menu, and then it leads back to the game.
+func show_keys(mode: int, back := closed.emit) -> void:
+	for child in get_children():
+		child.queue_free()
+	show()
+	_panel = KeyHelp.new(mode)
+	get_parent().add_child(_panel)
+	_panel.closed.connect(func() -> void:
+		_close_panel()
+		back.call())
 
 
 ## An empty menu with the title.
@@ -69,11 +85,11 @@ func _show_settings(has_quick_save: bool) -> void:
 	_panel = SettingsPanel.new()
 	get_parent().add_child(_panel)
 	_panel.closed.connect(func() -> void:
-		_close_settings()
+		_close_panel()
 		open(has_quick_save))
 
 
-func _close_settings() -> void:
+func _close_panel() -> void:
 	if _panel:
 		_panel.queue_free()
 		_panel = null

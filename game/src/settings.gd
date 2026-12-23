@@ -191,10 +191,23 @@ static func _default(action: Key) -> Key:
 	return FENCING[action][1] if FENCING.has(action) else action
 
 
+## The key the player presses for an action, in words.
+static func key_name(action: Key) -> String:
+	var bindings: Dictionary = GameData.setting("fencing_keys" if FENCING.has(action) else "keys", {})
+	return _printed(bindings.get(action, _default(action)))
+
+
+## What is printed on a key. Keys are known by their place, and a letter may be elsewhere on this keyboard.
+static func _printed(code: Key) -> String:
+	if code >= KEY_A and code <= KEY_Z:
+		code = DisplayServer.keyboard_get_label_from_physical(code)
+	return OS.get_keycode_string(code)
+
+
 func _show_keys() -> void:
 	for action: Key in _keys:
 		var bindings: Dictionary = GameData.setting("fencing_keys" if FENCING.has(action) else "keys", {})
-		_keys[action].text = OS.get_keycode_string(bindings.get(action, _default(action)))
+		_keys[action].text = _printed(bindings.get(action, _default(action)))
 
 
 func _wait_for_key(action: Key, group := "keys") -> void:

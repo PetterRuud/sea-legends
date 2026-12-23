@@ -13,7 +13,8 @@ The port adds these. The game itself plays as in the original, except for the ch
 
 | Key | Controller | |
 |---|---|---|
-| F12 | Start | port menu: settings, quick save and load, quit |
+| F12 | Start | port menu: settings, keys, quick save and load, quit |
+| Ctrl+H | | the keys, for where you are in the game |
 | Ctrl+F | hold right trigger | fast-forward, four times the speed, without sound |
 | Ctrl+S, Ctrl+L | | quick save and load, anywhere. Off until you turn on "Save anywhere": the original only saves in a church |
 | Alt+Enter | | full screen |
@@ -73,12 +74,12 @@ Keys of the game, from the original's own README. They can be moved in the setti
 | | Enter, Backspace | next, previous target |
 | | A | attack, transfer, confirm |
 | | F1-F6, F8 | views, tactical map |
-| | 1-4 | information |
+| | hold 1, 2, 3, 4 | wind and speed, your ship, the target, depth of the water; with Ctrl they stay |
 | | Shift+B, Shift+L | hero's boat, boat to attack a fort |
 | | Esc | leave the battle |
-| Fencing | left, right | step |
+| Fencing | left, right | step forward, step back |
 | | up, down | cuts |
-| | diagonals on the keypad | thrusts and defence |
+| | diagonals on the keypad | 7, 1: upper and lower thrust; 9, 3: upper and lower guard |
 | | Q W E, A D, Z X C | added by the port: the same eight directions without a keypad |
 
 ## Documentation

@@ -22,6 +22,7 @@ const KEYPAD := [[KEY_KP_7, KEY_KP_8, KEY_KP_9], [KEY_KP_4, KEY_NONE, KEY_KP_6],
 var _held := {}  # keys this controller holds down
 var _shot := 0
 var _view := 0
+var _ignored := {}  # buttons still down from closing a menu
 var _was := {}  # buttons that were down, for those that count presses
 
 
@@ -68,14 +69,29 @@ func _read(pad: int, mode: int, delta: float, want: Dictionary) -> void:
 			if left:  # eight directions, 45 degrees each
 				var eighth := posmod(roundi(left.angle() / (PI / 4)), 8)
 				way = Vector2i(Vector2.from_angle(eighth * PI / 4).snapped(Vector2.ONE))
-			way += Vector2i(int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT)) - int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT)),
-				int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN)) - int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_UP)))
+			way += Vector2i(int(_down(pad, JOY_BUTTON_DPAD_RIGHT)) - int(_down(pad, JOY_BUTTON_DPAD_LEFT)),
+				int(_down(pad, JOY_BUTTON_DPAD_DOWN)) - int(_down(pad, JOY_BUTTON_DPAD_UP)))
 			way = way.clampi(-1, 1)
 			if way:
 				want[KEYPAD[way.y + 1][way.x + 1]] = true
 	for button: JoyButton in buttons:
-		if Input.is_joy_button_pressed(pad, button):
+		if _down(pad, button):
 			want[buttons[button]] = true
+
+
+## The button that closed a menu must not also fire a gun.
+func wait_for_release() -> void:
+	for pad in Input.get_connected_joypads().slice(0, 1):
+		for button in JOY_BUTTON_SDL_MAX:
+			if Input.is_joy_button_pressed(pad, button):
+				_ignored[button] = true
+
+
+func _down(pad: int, button: JoyButton) -> bool:
+	var down := Input.is_joy_button_pressed(pad, button)
+	if not down:
+		_ignored.erase(button)
+	return down and not _ignored.has(button)
 
 
 func _stick(pad: int, axis: JoyAxis) -> Vector2:
@@ -91,14 +107,14 @@ func _arrows(v: Vector2, want: Dictionary) -> void:
 
 
 func _click(pad: int) -> void:
-	var down := Input.is_joy_button_pressed(pad, JOY_BUTTON_A)
+	var down := _down(pad, JOY_BUTTON_A)
 	if down != _was.get(JOY_BUTTON_A, false):
 		_was[JOY_BUTTON_A] = down
 		get_parent().click(down)
 
 
 func _pressed(pad: int, button: JoyButton) -> bool:
-	var down := Input.is_joy_button_pressed(pad, button)
+	var down := _down(pad, button)
 	var new: bool = down and not _was.get(button, false)
 	_was[button] = down
 	return new
