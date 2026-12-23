@@ -1,4 +1,4 @@
-// Changes to the original code: its bugs, and rules that get in the way. Each can be turned off. Addresses are the documented ones; see docs/findings.md.
+// Changes to the original code: its bugs, and rules that get in the way. "Always on" says which cannot be turned off. Addresses are the documented ones; see docs/findings.md.
 #pragma once
 #include <string_view>
 #include <vector>
@@ -63,6 +63,12 @@ inline constexpr ScriptFix SCRIPTS[] = {
 	{ "if ( ( date - Date9 ) < 8 )\r\n\ttreasure_present = 1", "if ( ( date-Date9 ) < 15 )\r\n\ttreasure_present = 1" },
 	// Cumana: the innkeeper's news cost 75 coins even without that much money. In Maracaibo the talk waits until there is enough.
 	{ "Work = get_hero_money ()\r\ntown_start(17)\r\nroom_start(2)\r\n\tdial_add ( \"cm_016\", 0, 178, 1, 1 )\r\n", "Work=get_hero_money()\nif(Work>74)\ntown_start(17)room_start(2)dial_add(\"cm_016\",0,178,1,1)end" },
+	// Maracaibo: the battle lowers the relation with Spain. Those of Caracas, Port Royal and Havana put it back afterwards, this one did not.
+	{ "set_position ( 16384, -294912, 500 )\r\ncap_state_set ( 61, 2 )\r\nship_state_set ( 61, 0 )\r\ncreate_ship_number ( 61, 0 )\r\nprocess_battle(-1)\r\nfinish_battle()\r\nFortBattle[last_city] = date * 24 + time_day\r\nshipslog_add ( 88 )",
+		"set_position(16384,-294912,500)\ncap_state_set(61,2)\nship_state_set(61,0)\ncreate_ship_number(61,0)\nprocess_battle(-1)\nfinish_battle()\nset_relation(3,6,SaveRelation)\nFortBattle[last_city]=date*24+time_day\nshipslog_add(88)" },
+	// A captured town keeps its governor and the people of the story away until the next town is left. Whoever took the town in a battle that began
+	// on leaving it, as in Caracas, never left it: Port Royal and Bridgetown then stood empty, and the story of the room was lost with the visit.
+	{ "ToCity = 0\r\n\tWork = 0\r\n\tSaveTime = time_day\r\n\tSaveDate = date", "ToCity=0\nWork=0\nScenarioNo=0\nSaveTime=time_day\nSaveDate=date" },
 	// Tavern: a ship's captain was looked up by the number of the ship.
 	{ "\r\n\r\n\tstrcpy ( \"pir_cap_name\", get_cap_name ( pir0_ship_ind ) )\r\n\r\npirate:\r\n\r\n\t", "\nstrcpy(\"pir_cap_name\",get_cap_name(get_ship_captain(pir0_ship_ind)))\npirate:" },
 	{ "if ( jew_ship_cap == -1 )", "if ( jew_cap_ind == -1 )" },

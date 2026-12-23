@@ -63,6 +63,8 @@ Each was reproduced with the original code and checked again with the correction
 | `_mi_5_2` | The rescued captain of the 'Hercules' (299): `cap_state_set (1)` and `cap_country_set (6)` lack the captain. They stay a prisoner, captain 1 leaves the player's service, captain 6 changes country | They join the player |
 | `mp_9` | The Indian treasure is there for only 8 days, though the governor of Tortuga waits 15 and still talks of it | There for the 15 days |
 | `_mi_14_1` | Refusing the offer about Oak Island leaves its mark on the map: `mark_delete` lacks the kind of mark | Removed |
+| `ba8` | Maracaibo lowers the relation with Spain to -30 for the battle and leaves it there; `ba4`, `ba10` and `ba11` put it back | Put back |
+| `tesh1` | A captured town keeps the people of the story away (`ScenarioNo`) until the next town is left. After a battle that begins on leaving the town (`ba4` in Caracas and others) that was too late: Port Royal and Bridgetown stood empty, and what the governor had to say was lost | Ends at sea, on the way to the next town |
 | `rbcm1` | The innkeeper of Cumana takes 75 coins even from a player who has less and learns nothing | As in Maracaibo: the talk waits until there are 75 |
 | `_sp_pir0` | A tavern guest names the captain with the number of the ship, wrong for about one ship in six | The ship's captain |
 | `_sp_pir1` | The check for a ship without a captain reads a variable that is never set | Reads the right one |
@@ -71,7 +73,6 @@ Missing arguments are 0, unknown variables too, so none of these stops the game.
 
 Looks like a mistake but may be meant, not changed:
 
-- `ba8` (Maracaibo) lowers the relation with Spain to -30 for the battle. `ba4`, `ba10` and `ba11` put it back afterwards, `ba8` does not.
-- `_sp_boss`: a captain can be hired without enough money; the purse then holds 0.
+- `_sp_boss`: a captain can be hired without enough money; the purse then holds 0. Decided: stays.
 
 Never used: `fba1` to `fba19` (one has a position far off the map), `boatsw0`.

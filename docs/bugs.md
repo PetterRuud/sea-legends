@@ -27,6 +27,8 @@ the scripts are in `scripts.md`.
 | `0x6e68f`-`0x6e6e9` | Whether forts are damaged: large ones are counted several times, so the rumour of an attack comes too late | Counted once | tested |
 | `0x6be21`, `0x6bd4c` | A captured town hides part of its goods, but not in Tortuga's third shop | In all shops | |
 | `0x42017` | "Nearest friendly town:" with nothing after it if no town is known | "No info available yet." | |
+| `0x7478c`, `0x769dd` | Leaving a room ends its waiting talks. Three that the main story needs wait for a click on the person: the governor of Tortuga after the treasure (`to_026`), the prison of Belize (`be_042`) and the captain on the square of Antigua (`an_047`). Leave without it and the story cannot go on | They wait until they have been held | tested |
+| `0x7478c` | The governor's room of a captured town, all rooms in Bridgetown and Port Royal: the people of the story are kept away, but leaving the room still ends their talks unheard (as in Curaçao at war with the Dutch, `cr_122`) | They wait for the next visit | tested |
 
 ## Setting "Correct mistakes that change how hard battles are", off by default
 
@@ -55,4 +57,5 @@ highest price of a kind of goods is 53 % above the lowest instead of 37 %, and 2
 
 ## Not changed
 
+- A captain can be hired in a tavern without enough money (`_sp_boss`): the purse then holds 0. Decided to stay as in the original.
 - The boatswain takes on as many men as you can lead, but all others who were waiting in the town are gone too (`0x3b810`). It may be meant.

@@ -1,7 +1,7 @@
 // Runs the game without a window, following a steps file. For tests and reference pictures.
 // usage: headless <game folder> <cd image or folder> <user folder> <out folder> <steps file, or - for standard input> [speed in million instructions/s] [language 0-2]
 // Steps: wait <ms>, shot <name>, raw <name> (colours, width, height and colour numbers), move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, call <hex address> <eax> <edx> <ebx> <ecx> <stack ...> (runs a function of the game, prints eax), bytes <hex address> <hex bytes>, sound on|off, set <script variable> <number>, script <line | line ...>, save <name>, load <name>, trace on|off,
-// smooth on|off, recruits on|off, notes on|off, crew on|off, deadlines on|off, battles on|off (their corrections), corrected (how many are in place), moment (what began since the last time, see moments.h), width <pixels of a battle picture>, icons <file as for icons.h>, taken (which icons are seen; * partly covered), fonts <files as for texts.h>, texts (what can be read), peek <hex address> <count> and poke <hex address> <number> (16-bit numbers at documented addresses), put <hex address of a pointer> <number> [<hex offset>] (where it points: 32 bits, or a byte at the offset), where (code addresses on the stack), story <script variables ...> spots and ships (see story.h), ship <number> <hex place> <number> (changes a 16-bit number of a ship in battle), scripts on|off (a number for each script the game runs). The sound goes to <out>/sound.raw.
+// smooth on|off, recruits on|off, notes on|off, crew on|off, deadlines on|off, battles on|off (their corrections), corrected (how many are in place), moment (what began since the last time, see moments.h), width <pixels of a battle picture>, icons <file as for icons.h>, taken (which icons are seen; * partly covered), fonts <files as for texts.h>, texts (what can be read), peek <hex address> <count> and poke <hex address> <number> (16-bit numbers at documented addresses), put <hex address of a pointer> <number> [<hex offset>] (where it points: 32 bits, or a byte at the offset), where (code addresses on the stack), story <script variables ...>, spots <pixels between the points tried> and ships (see story.h), ship <number> <hex place> <number> (changes a 16-bit number of a ship in battle), take <number> (a ship and its captain are yours, as after boarding), scripts on|off (a number for each script the game runs). The sound goes to <out>/sound.raw.
 #include "machine.h"
 #include "story.h"
 #include <chrono>
@@ -21,6 +21,10 @@ int main(int n, char **a) {
 		if (n > 7) m.set_language(atoi(a[7])); m.boot(); std::ifstream file(a[5]); std::istream &f = std::string(a[5]) == "-" ? std::cin : file; std::string line;
 		while (std::getline(f, line) && !m.quit) {
 			std::istringstream s(line); std::string c, name; int x = 0, y = 0; if (!(s >> c) || c[0] == '#') continue;
+			if (c == "story" || c == "spots" || c == "ships" || c == "call" || c == "take" || c == "set") { // not while the game is within its library or a driver: memory is being given out there
+				auto within = [&] { if (m.real || m.sel[CS] != 8 || m.eip >= Machine::SHIFT + 0x99000) return true; for (int i = 0; i < 12; i++) { u32 v = m.rd<u32>(m.r[ESP] + 4 * i) - Machine::SHIFT; if (v >= 0xa3000 && v < 0xa4000) return true; } return false; };
+				for (int i = 0; i < 2000 && within(); i++) m.run_ms(0.001);
+			}
 			if (c == "wait") { s >> x; run(x); } else if (c == "shot") { s >> name; shot(name); } else if (c == "move") { s >> x >> y; m.mouse(x, y, 0); run(60); }
 			else if (c == "click" || c == "rclick") { s >> x >> y; click(x, y, c == "click" ? 1 : 2); } else if (c == "key") { s >> name; x = std::stoi(name, nullptr, 0); m.key((u8)x); run(60); m.key((u8)(x | 0x80)); run(60); }
 			else if (c == "down" || c == "up") { s >> name; m.key((u8)(std::stoi(name, nullptr, 0) | (c == "up" ? 0x80 : 0))); run(20); }
@@ -53,8 +57,10 @@ int main(int n, char **a) {
 			else if (c == "story") { std::vector<std::string> v; while (s >> name) v.push_back(name); printf("STORY %s\n", story::dump(m, v).c_str()); }
 			else if (c == "ships") printf("SHIPS %s\n", story::ships(m).c_str());
 			else if (c == "ship") { u32 id; int at, v; s >> id >> std::hex >> at >> std::dec >> v; story::battle(m, [&](u32 i, u32, u32 q) { if (i == id && q) m.wr<u8>(q + at, (u8)v), m.wr<u8>(q + at + 1, (u8)(v >> 8)); }); }
+			else if (c == "take") { u32 id; s >> id; story::battle(m, [&](u32 i, u32, u32 q) { if (i != id || !q) return; int captain = (s16)m.rd<u16>(q + 0x169); if (captain != -1) m.invoke(0x4db10, captain); // what 0x208bc-0x20aa7 does when a ship is boarded
+				m.wr<u16>(q + 0x169, 0xffff); for (int at : { 0x151, 0x153, 0x155 }) m.wr<u16>(q + at, 10); m.wr<u8>(q + 0x136, 6); m.wr<u8>(q + 0xa74, 0); m.wr<u32>(q + 0xa75, 0); }); }
 			else if (c == "scripts") { s >> name; m.scripts_.heard = name != "on" ? std::function<void(const std::string &)>() : [&](const std::string &t) { u32 h = 2166136261u; for (u8 q : t) h = (h ^ q) * 16777619u; printf("SCRIPT %08x %d\n", h, (int)t.size()); }; }
-			else if (c == "spots") printf("SPOTS %s\n", story::spots(m).c_str());
+			else if (c == "spots") { x = 16; s >> x; printf("SPOTS %s\n", story::spots(m, std::max(2, x)).c_str()); }
 			else if (c == "trace") { s >> name; m.trace = name == "on"; }
 			else if (c == "where") { printf("eip %x", m.eip - Machine::SHIFT); for (int i = 0; i < 400; i++) { u32 v = 0; try { v = m.rd<u32>(m.r[ESP] + 4 * i) - Machine::SHIFT; } catch (Fault &) { break; } if (v >= 0x10000 && v < 0xb5b4d) printf(" %x", v); } printf("\n"); }
 			else if (c == "sound") { s >> name; m.sound.enabled = name == "on"; } else if (c == "drag") { int x2, y2; s >> x >> y >> x2 >> y2; m.mouse(x, y, 0); run(60); m.mouse(x, y, 1); run(80); m.mouse(x2, y2, 1); run(80); m.mouse(x2, y2, 0); run(60); }

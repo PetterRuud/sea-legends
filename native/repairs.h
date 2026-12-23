@@ -92,13 +92,33 @@ template <class M> class Repairs {
 	// You start a duel as strong as your health allows, like the opponent.
 	void duel_strength() { put(r(D), r(A)); put(r(D) + 4, std::max(1, (s32)r(A) / 5)); go(0x71495); }
 
+	// Who leaves a room loses its talks of kind 1. Most of those begin by themselves. Three that the main story needs wait for a click: the governor of
+	// Tortuga, the chief's son in the prison of Belize and the captain on the square of Antigua. Walking past them ended the story. They stay now until
+	// they are held: then the game calls the scenario with the number of the talk, and it gets kind 5, which goes like kind 1.
+	// The story has towns, these have rooms (+4 the talks that wait), a list has where, -, how many, size of one. A talk: name, +0x11 its number, +0x25 its kind.
+	struct Stay { const char *name; int town, room; u32 number; };
+	static constexpr Stay STAY[] = { { "to_026", 5, 2, 169 }, { "be_042", 6, 6, 219 }, { "an_047", 3, 0, 225 } };
+	u32 waiting(const Stay &s, u32 room) { // the address of its kind, or 0
+		const u32 list = room ? get(room + 4) : 0;
+		for (u32 i = 0; list && i < get(list + 8); i++) { const u32 talk = get(list) + i * get(list + 12); if (get(talk + 0x11) == s.number && !memcmp(m.ptr(talk, 7), s.name, 7)) return talk + 0x25; }
+		return 0;
+	}
+	void scenario() { for (auto &s : STAY) if (r(A) == s.number) if (const u32 story = get(S + 0x167360)) if (const u32 kind = waiting(s, get(get(story + 4 * s.town) + 4 * s.room))) put(kind, 5); r(C) = ~0u; go(0x769e2); }
+	// In a town just captured the story is left out, see 0x740d0: in Bridgetown and Port Royal everywhere, elsewhere at the governor's. What nobody could hear is not lost either.
+	bool left_out() { auto v = [&](u32 name) { return (int)m.invoke(0x52e90, S + name); }; if (v(0x123cf9) != 1) return false; const int town = v(0x123cbc); return town == 0 || town == 2 || v(0x123cf1) == v(0x123cc1); }
+	void leave_room() {
+		if (left_out()) return go(0x747d1);
+		for (auto &s : STAY) if (const u32 kind = waiting(s, r(D)); kind && get(kind) == 1) return go(0x747d1); // with the people of the talk
+		r(A) = get(r(D)); r(D) = get(r(A) + 0x12); go(0x74791);
+	}
+
 	const std::vector<Place> places_ = {
 		{ 0x3a3ce, { 0xbd, 0x64, 0, 0, 0 }, &Repairs::gunners_learn, true }, { 0x3a3fe, { 0xbd, 0x64, 0, 0, 0 }, &Repairs::sailors_learn, true }, { 0x3a35a, { 0xb9, 0x64, 0, 0, 0 }, &Repairs::fighters_learn, true },
 		{ 0x39c5d, { 0x0f, 0xbf, 0xd6 }, &Repairs::gunners_forget }, { 0x39d2a, { 0x0f, 0xbf, 0xd6 }, &Repairs::fighters_forget },
 		{ 0x40d88, { 0x3b, 0x7d, 0x42, 0x7d, 0xd3 }, &Repairs::nearest_goods }, { 0x41448, { 0x3b, 0x75, 0x46, 0x7d, 0xd3 }, &Repairs::nearest_ships }, { 0x41a6b, { 0x39, 0xce, 0x7d, 0xc1 }, &Repairs::nearest_yard },
 		{ 0x458d4, { 0x01, 0xc7 }, &Repairs::dismiss }, { 0x61ef2, { 0x31, 0xc0 }, &Repairs::full_map }, { 0x3a179, { 0xba, 0xc7, 0x1b, 0x52, 0 }, &Repairs::deal_out },
 		{ 0x208eb, { 0x31, 0xc0 }, &Repairs::boat_takes_captain }, { 0x2095c, { 0x0f, 0xbf, 0x96, 0x06, 0x04, 0, 0 }, &Repairs::boat_takes_ship }, { 0x5155b, { 0xb8, 1, 0, 0, 0 }, &Repairs::treasure_found },
-		{ 0x51f93, { 0xb8, 0xe, 0, 0, 0 }, &Repairs::all_lost },
+		{ 0x51f93, { 0xb8, 0xe, 0, 0, 0 }, &Repairs::all_lost }, { 0x7478c, { 0x8b, 0x02, 0x8b, 0x50, 0x12 }, &Repairs::leave_room }, { 0x769dd, { 0xb9, 0xff, 0xff, 0xff, 0xff }, &Repairs::scenario },
 		{ 0x29806, { 0xf7, 0xf9 }, &Repairs::aim_crew, true }, { 0x29877, { 0xf7, 0xf9 }, &Repairs::aim_hull, true }, { 0x298bc, { 0xf7, 0xfb }, &Repairs::aim_guns, true }, { 0x2995b, { 0xf7, 0xf9 }, &Repairs::aim_sails, true },
 		{ 0x29ffa, { 0x8b, 0x41, 0x4f }, &Repairs::leader_far, true }, { 0x2558a, { 0x88, 0x82, 0x36, 1, 0, 0 }, &Repairs::surrender, true }, { 0x71493, { 0x89, 0x02 }, &Repairs::duel_strength, true },
 	};
