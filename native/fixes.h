@@ -54,7 +54,7 @@ inline constexpr ScriptFix SCRIPTS[] = {
 	// Port Royal: who had exactly the sum lent by the governor paid nothing back.
 	{ "if ( HeroMoney > ArchMoneyRet )", "if ( HeroMoney >=ArchMoneyRet )" },
 	// Tortuga: when the governor throws the captain out, whether relations get worse depended on those with England (2) instead of France (5).
-	{ "SaveRelation = relation ( 2, 6 )\r\n\tif ( SaveRelation >= -30 )\r\n\t\tset_relation ( 5, 6, -30 )", "SaveRelation = relation ( 5, 6 )\r\n\tif ( SaveRelation >= -30 )\r\n\t\tset_relation ( 5, 6, -30 )" },
+	{ "SaveRelation = relation ( 2, 6 )\r\n\tif ( SaveRelation >= -30 )\r\n\t\tset_relation ( 5, 6, -30 )\r\n\tend\r\ntown_start(5)\r\nroom_start(2)\r\n\t\tdial_delete ( \"_mi_9_2\" )", "SaveRelation=relation(5,6)\nif(SaveRelation>=-30)set_relation(5,6,-30)end\nStoryEnds=3 event_add(5,111,134)\ntown_start(5)room_start(2)dial_delete(\"_mi_9_2\")" },
 	// The rescued captain of the 'Hercules' (299) stayed a prisoner. Captains 1 and 6 were changed instead.
 	{ "cap_state_set   ( 1 )\r\n\tcap_country_set ( 6 )", "cap_state_set(299,1)\ncap_country_set(299,6)" },
 	// Oak Island stayed on the map after the offer was refused. The third number is the kind of mark.
@@ -76,6 +76,12 @@ inline constexpr ScriptFix SCRIPTS[] = {
 	{ "event_delete ( 1 )\r\ntimer_delete ( 1 )\r\nHeroShipType = get_ship_type ( HeroShip )", "event_delete(1)\ntimer_delete(1)\nBattleProc=0\nHeroShipType=get_ship_type(HeroShip)" },
 	{ "event_delete ( 1 )\r\ntimer_delete ( 1 )\r\nHeroShip = ship_hero_get ()\r\nfleet_free ( 2 )\r\nship_hero_set ( HeroShip, 0 )\r\nset_map_point ( mapx, mapy )\r\nset_dest_point( marti_x",
 		"event_delete(1)\ntimer_delete(1)\nBattleProc=0\nHeroShip=ship_hero_get()\nfleet_free(2)\nship_hero_set(HeroShip,0)\nset_map_point(mapx,mapy)\nset_dest_point(marti_x" },
+	// The story battle at Caracas, German and French: a comma was missing, so it was always fought in a storm. In English the weather is fair.
+	{ "start_battle ( 5, 20, 47060 )", "start_battle(5,20,470,900)" },
+	// Two places where the main story ends without a word: Miguel is not caught in the last battle, and the governor of Tortuga throws the captain
+	// out. Now the boatswain says so at sea, with the event the original has for coming too late to Havana (epsea). His words: OwnWords in scripts.h.
+	{ "if ( get_cap_state ( 73 ) == 5  )\r\ntown_start(20)\r\nroom_start(0)\r\n\t\tpers_add ( \"pers702\", \"\", 1, 1 )\r\n\t\tpers_add ( \"pers700\", \"\", 1, 1 )\r\n\t\tpers_add ( \"pers701\", \"\", 1, 1 )\r\n\t\tpers_add ( \"pers703\", \"\", 1, 1 )\r\n\t\tpers_add ( \"pers704\", \"\", 1, 1 )\r\n\t\tpers_add ( \"pers705\", \"\", 1, 1 )\r\n",
+		"Work=get_cap_state(73)\nif(Work!=5)StoryEnds=1+(Work==0)event_add(5,111,134)end\nif(Work==5)\ntown_start(20)room_start(0)\npers_add(\"pers702\",\"\",1,1)\npers_add(\"pers700\",\"\",1,1)\npers_add(\"pers701\",\"\",1,1)\npers_add(\"pers703\",\"\",1,1)\npers_add(\"pers704\",\"\",1,1)\npers_add(\"pers705\",\"\",1,1)\n" },
 	// Tavern: a ship's captain was looked up by the number of the ship.
 	{ "\r\n\r\n\tstrcpy ( \"pir_cap_name\", get_cap_name ( pir0_ship_ind ) )\r\n\r\npirate:\r\n\r\n\t", "\nstrcpy(\"pir_cap_name\",get_cap_name(get_ship_captain(pir0_ship_ind)))\npirate:" },
 	{ "if ( jew_ship_cap == -1 )", "if ( jew_cap_ind == -1 )" },

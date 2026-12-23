@@ -66,6 +66,9 @@ Each was reproduced with the original code and checked again with the correction
 | `ba8` | Maracaibo lowers the relation with Spain to -30 for the battle and leaves it there; `ba4`, `ba10` and `ba11` put it back | Put back |
 | `tesh1` | A captured town keeps the people of the story away (`ScenarioNo`) until the next town is left. After a battle that begins on leaving the town (`ba4` in Caracas and others) that was too late: Port Royal and Bridgetown stood empty, and what the governor had to say was lost | Ends at sea, on the way to the next town |
 | `cpranba3`, `cpbr003`, `cpbr009` | A deserter can be pardoned once the relation with England is good again. The script that offers it (`BattleProc`) goes on running after every battle. After the fight with Captain John its second run ends the game with "Duplicate Group"; later ones delete the story's waiting talks, so that the main story ends. The other two pardons (`cpranba2`, `cpranba5`) are offered again and again, even much later, and who accepts is thrown back to an early chapter | It stops: at once after the fight with Captain John, else when the story goes on |
+| `ba11` | Whoever does not catch Miguel in the last battle never hears that the main story is over | The boatswain says so at sea: that he got away, with the line for coming too late (`sh_136`), or that he is dead, in our words |
+| `mn_9_2` | The same after the governor of Tortuga throws the captain out | The boatswain says so, in our words |
+| `ba4` | German and French: `start_battle ( 5, 20, 47060 )` instead of `( 5, 20, 470, 900 )`, so the story battle at Caracas is always fought in a storm | Fair weather, as in English |
 | `rbcm1` | The innkeeper of Cumana takes 75 coins even from a player who has less and learns nothing | As in Maracaibo: the talk waits until there are 75 |
 | `_sp_pir0` | A tavern guest names the captain with the number of the ship, wrong for about one ship in six | The ship's captain |
 | `_sp_pir1` | The check for a ship without a captain reads a variable that is never set | Reads the right one |
@@ -75,8 +78,12 @@ Missing arguments are 0, unknown variables too, so none of these stops the game,
 Looks like a mistake but may be meant, not changed:
 
 - `_sp_boss`: a captain can be hired without enough money; the purse then holds 0. Decided: stays.
-- `ba4` in German and French: `start_battle ( 5, 20, 47060 )` instead of `( 5, 20, 470, 900 )`, so the story battle at Caracas is always fought in a
-  storm. In English the weather is fair. Both can be played to the end.
+- Pablo's talk in Santo Domingo and Santiago (`so_023`, `si_023`), one talk in Port Royal (`pr_034`) and the map for mission 2 can be missed for good. The
+  story goes on without them. Decided: stays.
+- `cpfree4`: who deserts after losing Sir Archibald's ship is never pardoned. Decided: stays.
+
+The two endings without a word use the event the original has for coming too late to Havana (`event_add ( 5, 111, 134 )`, `epsea`); `StoryEnds` says why:
+1 Miguel got away, 2 he is dead, 3 Tortuga. What the boatswain says in our words is in `native/scripts.h`, in the three languages.
 
 Never used: `fba1` to `fba19` (one has a position far off the map), `boatsw0`, `tbto1`, `teto1`, the missions 16 and 18, and the talks `br_006_1`,
 `ne_104`, `an_104`, `pr_104`, `pr_014`, `sh_023`, `be_051`, `_mi_11_2`.
