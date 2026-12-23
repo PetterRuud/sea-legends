@@ -15,6 +15,11 @@ const FOOT := 1658  # where their wheels stand
 const AHEAD := Vector2(205, 408)  # muzzle and foot in the picture of the one that points away from you
 const ASLANT := Vector2(441, 424)  # and of the others, which point to the right
 
+const STERN := 2
+## The lanterns there: the middle of the glass, half its width and height; and up to which damage each still burns.
+const LAMPS: Array[Vector4] = [Vector4(2003, 872, 104, 116), Vector4(1168, 990, 46, 92), Vector4(2834, 990, 46, 92)]
+const LAST_BURNING: Array[int] = [4, 4, 1]
+
 const WIDTH := 4000
 
 var _decks: Dictionary[String, Texture2D] = {}
@@ -22,9 +27,10 @@ var _paths: Dictionary[String, String] = {}  # where they are from
 var _coming: Dictionary[String, String] = {}  # being read, meanwhile the old ones stay
 var _ahead: Texture2D = load("res://data/deck/gun_ahead.webp")
 var _aslant: Texture2D = load("res://data/deck/gun_aslant.webp")
-var _front: ImageTexture
+var front: ImageTexture  # what the game has drawn on top of its deck
 var _view := -1
 var _guns := 0
+var _damage := 0
 
 
 func _init() -> void:
@@ -35,6 +41,7 @@ func _init() -> void:
 	var made := ShaderMaterial.new()
 	made.shader = load("res://shaders/deck.gdshader")
 	material = made
+	made.set_shader_parameter("lamps", PackedVector4Array(LAMPS))
 	resized.connect(queue_redraw)
 
 
@@ -42,6 +49,7 @@ func _init() -> void:
 func show_deck(data: PackedByteArray) -> void:
 	var view := data[0] if data else -1
 	var guns := data[2] if data else 0
+	_damage = data[1] if data else 0
 	if view >= 0:
 		_take_decks(KINDS[view], data[1])
 	if view != _view or guns != _guns:
@@ -51,11 +59,23 @@ func show_deck(data: PackedByteArray) -> void:
 	if data.is_empty():
 		return
 	var image := Image.create_from_data(320, 200, false, Image.FORMAT_L8, data.slice(3))
-	if _front:
-		_front.update(image)
+	if front:
+		front.update(image)
 	else:
-		_front = ImageTexture.create_from_image(image)
-		(material as ShaderMaterial).set_shader_parameter("front", _front)
+		front = ImageTexture.create_from_image(image)
+		(material as ShaderMaterial).set_shader_parameter("front", front)
+
+
+## The light of the hour, and how bright the lanterns burn.
+func set_light(light: Color, lamps: float) -> void:
+	self_modulate = light
+	var made := material as ShaderMaterial
+	made.set_shader_parameter("light", Vector3(light.r, light.g, light.b))
+	var burning := Vector3.ZERO
+	if _view == STERN:
+		for i in 3:
+			burning[i] = lamps if _damage <= LAST_BURNING[i] else 0.0
+	made.set_shader_parameter("burning", burning)
 
 
 ## Each takes 35 MB on the graphics card, so there is only one of each kind at a time. They are read in the background, but a view is never without.

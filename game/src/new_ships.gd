@@ -1,0 +1,344 @@
+class_name NewShips
+extends Control
+## With "New graphics", the ships of battles and voyages: models instead of the original's pictures, with the same sizes, places, directions, flags and
+## damage. The library leaves the original's out of the picture and says where they are (Ship in native/wide.h). Lies over the new sky and sea. The models
+## are drawn in a world of their own, which then lies over the sea; see shaders/ship.gdshaderinc for how they are seen.
+
+const ART := 32  # for set_deck_art
+## In the order of the game.
+const NAMES: Array[String] = ["warship", "hooker", "pinnace", "galleon", "fluyt", "pink", "batship", "brig", "frigate", "wargal"]
+const NUMBERS := 11  # for each ship from the library
+const METRES := 16.2 / 2048  # in a unit of the game, on the sea as it looks; the original draws ships at half their distance on it
+const RISE := 0.571  # metres in one step of the heights of the sea
+const FOCUS := 320.0  # as in ship.gdshaderinc
+const APART := 160.0  # between the ships in their world, so that the shadow of one never falls on another
+const MOST := 8
+
+const SHADERS := {hull = "ship_hull", wood = "ship_wood", lamp = "ship_wood", sail = "ship_sail", flag = "ship_sail", pennant = "ship_sail", rope = "ship_rope", glow = "ship_glow", foam = "ship_foam"}
+## The colours of the original's ships: the stain of the wood, how much of it, how light; paint of the upper parts and where it is (1 is the rail); the rail.
+const COLOURS := {
+	warship = {stain = Color(0.52, 0.33, 0.14), stained = 0.6, strength = 0.72, edge = Color(0.85, 0.42, 0.10), edged = 0.85, pennant = Color(0.55, 0.85, 0.85)},
+	hooker = {stain = Color(0.78, 0.46, 0.18), stained = 0.65, strength = 1.25, edge = Color(0.72, 0.05, 0.04), edged = 0.95, pennant = Color(0.8, 0.2, 0.15)},
+	pinnace = {stain = Color(0.60, 0.36, 0.14), stained = 0.6, strength = 0.8, edge = Color(0.72, 0.36, 0.10), edged = 0.6, pennant = Color(0.8, 0.2, 0.15)},
+	galleon = {stain = Color(0.93, 0.58, 0.32), stained = 0.7, strength = 1.35, edge = Color(0.80, 0.55, 0.30), edged = 0.5, pennant = Color(0.50, 0.78, 0.88)},
+	fluyt = {stain = Color(0.90, 0.60, 0.38), stained = 0.65, strength = 1.6, upper = Color(0.50, 0.55, 0.55), upper_at = Vector2(0.80, 0.90), edge = Color(0.16, 0.42, 0.18), edged = 0.7, pennant = Color(0.18, 0.58, 0.16)},
+	pink = {stain = Color(0.88, 0.54, 0.26), stained = 0.7, strength = 1.5, edge = Color(0.90, 0.66, 0.42), edged = 0.5, pennant = Color(0.85, 0.16, 0.14)},
+	batship = {stain = Color(0.90, 0.56, 0.22), stained = 0.5, strength = 1.45, upper = Color(0.10, 0.62, 0.66), upper_at = Vector2(0.70, 0.86), edge = Color(0.95, 0.74, 0.18), edged = 0.9, pennant = Color(0.52, 0.80, 0.90)},
+	brig = {stain = Color(0.86, 0.54, 0.28), stained = 0.7, strength = 1.5, edge = Color(0.90, 0.68, 0.48), edged = 0.5, pennant = Color(0.22, 0.60, 0.18)},
+	frigate = {stain = Color(0.84, 0.50, 0.24), stained = 0.6, strength = 1.35, upper = Color(0.86, 0.46, 0.38), upper_at = Vector2(0.66, 0.84), edge = Color(0.88, 0.58, 0.36), edged = 0.6, pennant = Color(0.52, 0.78, 0.86)},
+	wargal = {stain = Color(0.80, 0.48, 0.22), stained = 0.6, strength = 1.25, upper = Color(0.10, 0.32, 0.56), upper_at = Vector2(0.86, 3.0), edge = Color(0.85, 0.50, 0.22), edged = 0.0, pennant = Color(0.18, 0.55, 0.16)},
+}
+
+class Ship:
+	var kind := -1
+	var node := MeshInstance3D.new()
+	var materials: Array[ShaderMaterial] = []
+	var flags: Array[ShaderMaterial] = []  # some of them
+	var foam: ShaderMaterial
+	var size := Vector3.ONE  # width, height, length
+	var seen := true
+
+	func set_all(name_of: String, value: Variant) -> void:
+		for m in materials:
+			m.set_shader_parameter(name_of, value)
+
+
+var _view := SubViewport.new()
+var _eye := Camera3D.new()
+var _sun := DirectionalLight3D.new()
+var _over := ColorRect.new()
+var _material := ShaderMaterial.new()
+var _shaders: Dictionary[String, Shader] = {}
+var _coming: Dictionary[String, bool] = {}  # being read in the background
+var _files: Dictionary[String, Resource] = {}  # that is done
+var _ships: Dictionary[int, Ship] = {}  # by what the game calls them
+var _sky: NewSky
+var _on := false
+
+
+func _init() -> void:
+	set_anchors_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	clip_contents = true
+	_view.own_world_3d = true
+	_view.transparent_bg = true
+	_view.use_hdr_2d = true  # what is half covered at the edges would become too bright otherwise
+	_view.msaa_3d = Viewport.MSAA_4X
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_view.size = Vector2i(64, 64)
+	add_child(_view)
+	_eye.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_eye.near = 1
+	_eye.far = 200
+	_view.add_child(_eye)
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.directional_shadow_max_distance = 200
+	_sun.directional_shadow_fade_start = 1.0
+	_sun.shadow_bias = 0.06
+	_sun.shadow_normal_bias = 1.5
+	_view.add_child(_sun)
+	_over.set_anchors_preset(PRESET_FULL_RECT)
+	_over.mouse_filter = MOUSE_FILTER_IGNORE
+	_material.shader = load("res://shaders/ships.gdshader")
+	_over.material = _material
+	add_child(_over)
+	hide()
+	for part: String in SHADERS:
+		if not _shaders.has(SHADERS[part]):
+			_shaders[SHADERS[part]] = load("res://shaders/%s.gdshader" % SHADERS[part])
+	for file: String in ["dutch_colour.webp", "dutch_normal.webp", "pinnace_colour.webp", "pinnace_normal.webp", "canvas.webp", "flags.webp"]:
+		_coming[file] = true
+	for model in NAMES:
+		_coming[model + ".glb"] = true
+	for file in _coming:
+		ResourceLoader.load_threaded_request("res://data/ships/" + file)
+
+
+func _ready() -> void:
+	_material.set_shader_parameter("view", _view.get_texture())
+
+
+## Waits if it is not there yet.
+func _take(file: String) -> Resource:
+	if _coming.erase(file):
+		_files[file] = ResourceLoader.load_threaded_get("res://data/ships/" + file)
+	return _files[file]
+
+
+func _make(kind: int) -> Ship:
+	var made := Ship.new()
+	made.kind = kind
+	var scene := (_take(NAMES[kind] + ".glb") as PackedScene).instantiate()
+	var model := scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	made.node.mesh = model.mesh
+	made.size = model.mesh.get_aabb().size
+	scene.free()
+	var colours: Dictionary = COLOURS[NAMES[kind]]
+	var lamps := PackedVector3Array()
+	var hull := "pinnace" if kind == 6 or kind == 8 else "dutch"
+	for i in made.node.mesh.get_surface_count():
+		var part := made.node.mesh.surface_get_material(i).resource_name
+		var m := ShaderMaterial.new()
+		m.shader = _shaders[SHADERS[part]]
+		match part:
+			"hull":
+				m.set_shader_parameter("colours", _take(hull + "_colour.webp"))
+				m.set_shader_parameter("bumps", _take(hull + "_normal.webp"))
+				for c: String in colours:
+					if c != "pennant":
+						m.set_shader_parameter(c, colours[c])
+			"sail":
+				m.set_shader_parameter("canvas_cloth", _take("canvas.webp"))
+				m.set_shader_parameter("colour", Color(1.12, 1.12, 1.12))
+			"flag":
+				m.set_shader_parameter("kind", 1)
+				m.set_shader_parameter("flags", _take("flags.webp"))
+				made.flags.append(m)
+			"pennant":
+				m.set_shader_parameter("kind", 2)
+				m.set_shader_parameter("colour", colours["pennant"])
+			"lamp":
+				m.set_shader_parameter("glass", true)
+				m.set_shader_parameter("colour", Color(0.45, 0.5, 0.5))
+			"foam":
+				made.foam = m
+			"glow":
+				var corners: PackedVector3Array = made.node.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+				for k in range(0, corners.size(), 4):
+					lamps.append(corners[k])
+		made.node.set_surface_override_material(i, m)
+		made.materials.append(m)
+	while lamps.size() < 3:
+		lamps.append(lamps[-1] if lamps else Vector3(0, 0, 1000))
+	made.set_all("lamps", lamps)
+	_view.add_child(made.node)
+	return made
+
+
+## What `picture_ships` of the library returned with the newest picture, after `sky` has got the sea of the same one.
+func show_ships(data: PackedByteArray, sky: NewSky) -> void:
+	var count := mini(data.size() / (4 * NUMBERS), MOST)
+	if count == 0 or sky.numbers.size() < 32:
+		if _on:
+			_on = false
+			hide()
+			_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			for id: int in _ships.keys():
+				_drop(id)
+		return
+	_sky = sky
+	var whole := data.to_int32_array()
+	var part := data.to_float32_array()
+	var first := whole.size() / NUMBERS - count  # the farthest ones are left out
+	for id in _ships:
+		_ships[id].seen = false
+	var n := sky.numbers
+	var canvas := Vector2(2.0 * n[0], 480)
+	var horizon := n[18] / 65536.0 * 2.4
+	var roll := n[7] * 2.4 / 320
+	var eye := 1.8 * n[17] * METRES
+	var eye_at := Vector2(n[13], n[14]) / 65536
+	var left := Vector2(n[9], n[10]) / 65536
+	var right := Vector2(n[11], n[12]) / 65536
+	# From the eye, one metre forward and to the right, in places of the map.
+	var forward := (left + right) / 2 / (78 * METRES)
+	var rightward := (right - left) / 2 / (78 * METRES * n[0] / 320.0)
+	var compass := n[5] / 1000.0 * TAU
+	var mirrored := PackedVector4Array()
+	var any := false
+	for i in count:
+		var at := (first + i) * NUMBERS
+		var id := whole[at]
+		var kind := whole[at + 1]
+		if _ships.has(id) and _ships[id].kind != kind:
+			_drop(id)
+		if not _ships.has(id):
+			_ships[id] = _make(kind)
+		var ship := _ships[id]
+		ship.seen = true
+		var ahead := maxf(whole[at + 7], 1)
+		var side := whole[at + 6] / ahead
+		var away := 2 * ahead * METRES
+		var looks := compass + atan(side)
+		var bow := compass + atan2(part[at + 9], part[at + 10])
+		# It lies on the waves as they are under it.
+		var bow_way := Vector2(sin(bow), -cos(bow))
+		var here := eye_at + away * (side * rightward + forward)
+		var half := bow_way * ship.size.z * 0.33
+		var beam := Vector2(-bow_way.y, bow_way.x) * 7.0
+		var h: Array[float] = []
+		for p: Vector2 in [half, -half, beam, -beam]:
+			h.append(_height(sky.heights_now, here + p / 16.2) * RISE)
+		var water := (h[0] + h[1] + h[2] + h[3]) / 4
+		ship.node.visible = absf(FOCUS * side) < canvas.x / 2 + FOCUS * ship.size.z / away
+		any = any or ship.node.visible
+		var hull := whole[at + 5]
+		var sunk := clampf(1 - hull / 100.0, 0, 1)
+		var climb := (h[0] - h[1]) / (2 * half.length()) - sunk * 0.35
+		var lean := (h[2] - h[3]) / 14.0 * 0.6 + sunk * 0.3
+		var fore := Vector3(bow_way.x, climb, bow_way.y).normalized()
+		var starboard := Vector3(-bow_way.y, lean, bow_way.x)
+		starboard = (starboard - fore * starboard.dot(fore)).normalized()
+		var slot := Vector3(0, 0, i * APART)
+		ship.node.transform = Transform3D(Basis(starboard, starboard.cross(fore), -fore), slot + Vector3(0, -sunk * ship.size.y, 0))
+		ship.node.extra_cull_margin = 30
+		ship.set_all("slot", slot)
+		ship.set_all("sight", Vector2(sin(looks), -cos(looks)))
+		ship.set_all("across", FOCUS * side)
+		ship.set_all("away", away)
+		ship.set_all("water", water)
+		ship.set_all("eye", eye)
+		ship.set_all("horizon", horizon)
+		ship.set_all("roll", roll)
+		ship.set_all("canvas", canvas)
+		ship.set_all("picture", Vector2(n[0], 200))
+		ship.set_all("rest", sky.rest)
+		ship.set_all("heights", sky.heights)
+		ship.set_all("eye_at", eye_at)
+		ship.set_all("rightward", rightward)
+		ship.set_all("forward", forward)
+		ship.set_all("ordered", float(i))
+		ship.set_all("ships", float(count))
+		ship.set_all("damage", whole[at + 3] / maxf(whole[at + 4] - 1, 1))
+		ship.set_all("haze", (1 - exp(-away / 5000)) * 0.75)
+		for flag in ship.flags:
+			flag.set_shader_parameter("country", clampi(whole[at + 2], 0, 5) if hull >= 100 else -1)
+		ship.foam.set_shader_parameter("much", 1 - sunk)
+		var wide := absf(sin(bow - looks)) * ship.size.z + absf(cos(bow - looks)) * ship.size.x
+		mirrored.append(Vector4(FOCUS * side, horizon + FOCUS * (eye - water) / away, FOCUS * wide / 2 / away, 0.42 * (1 - sunk)))
+	for id: int in _ships.keys():
+		if not _ships[id].seen:
+			_drop(id)
+	_material.set_shader_parameter("canvas", canvas)
+	_material.set_shader_parameter("roll", roll)
+	_material.set_shader_parameter("rest", sky.rest)
+	_material.set_shader_parameter("count", count)
+	mirrored.resize(MOST)
+	_material.set_shader_parameter("mirrored", mirrored)
+	_eye.transform = Transform3D(Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)), Vector3(0, 110, (count - 1) * APART / 2))
+	_eye.size = maxf(110.0, ((count - 1) * APART + 110) / maxf(canvas.x / canvas.y, 1.0))
+	if not _on:
+		_on = true
+		show()
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any else SubViewport.UPDATE_ONCE
+	_fit()
+	_light(sky)
+
+
+func _drop(id: int) -> void:
+	_ships[id].node.queue_free()
+	_ships.erase(id)
+
+
+## As many pixels as the screen has there, up to a limit.
+func _fit() -> void:
+	var real := (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale() * size
+	var wanted := Vector2i((real * minf(1.0, 1600 / maxf(real.y, 1))).round())
+	if wanted.x > 0 and wanted.y > 0 and wanted != _view.size:
+		_view.size = wanted
+
+
+func _process(_delta: float) -> void:
+	for file: String in _coming.keys():
+		if ResourceLoader.load_threaded_get_status("res://data/ships/" + file) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_take(file)
+	if _on:
+		_light(_sky)
+
+
+## The heights of the sea between the places of its map, as in waves.gdshaderinc.
+static func _height(map: PackedByteArray, p: Vector2) -> float:
+	var o := p.floor()
+	var f := p - o
+	var g := Vector2.ONE - f
+	var wx := [g.x * g.x * g.x, 4 - 3 * f.x * f.x * (2 - f.x), 4 - 3 * g.x * g.x * (2 - g.x), f.x * f.x * f.x]
+	var wy := [g.y * g.y * g.y, 4 - 3 * f.y * f.y * (2 - f.y), 4 - 3 * g.y * g.y * (2 - g.y), f.y * f.y * f.y]
+	var r := 0.0
+	for y in 4:
+		for x in 4:
+			r += map[posmod(int(o.y) + y - 1, 80) * 80 + posmod(int(o.x) + x - 1, 80)] * wx[x] * wy[y]
+	return r / 36
+
+
+static func _linear(c: Color) -> Vector3:
+	var l := c.srgb_to_linear()
+	return Vector3(l.r, l.g, l.b)
+
+
+## The colour alone, as light as white.
+static func _hue(c: Vector3) -> Vector3:
+	return c / maxf(c.x * 0.3 + c.y * 0.55 + c.z * 0.15, 0.001)
+
+
+## The light of the hour, from the colours of the sky.
+func _light(sky: NewSky) -> void:
+	var look := sky.look
+	var level := _linear(look["deck"])
+	var bright := level.x * 0.3 + level.y * 0.55 + level.z * 0.15
+	var direct := smoothstep(-0.02, 0.09, sky.sun.y) * (1 - sky.storm)
+	var top := _hue(_linear(look["top"]))
+	var low := _hue(_linear(look["low"]))
+	var sea := _hue(_linear(look["mid"]))
+	var soft := bright * (1 + 1.1 * (1 - direct))
+	var up := (Vector3.ONE.lerp(top, 0.45) * 0.34 + Vector3.ONE * 0.05) * soft
+	var side := Vector3.ONE.lerp(low, 0.6) * 0.36 * soft
+	var down := Vector3.ONE.lerp(sea, 0.6) * 0.16 * soft
+	var bolt := Vector3(0.45, 0.48, 0.6) * sky.flash * 0.6
+	var sun := _hue(_linear(look["cloud_sun"])) * bright * direct * 0.85
+	var lamps := sky.lamp_light()
+	var foam := _linear(look["foam_colour"])
+	var haze := _linear(look["far_colour"])
+	for id in _ships:
+		var ship := _ships[id]
+		ship.set_all("sun_colour", sun)
+		ship.set_all("light_up", up + bolt)
+		ship.set_all("light_side", side + bolt)
+		ship.set_all("light_down", down + bolt * 0.4)
+		ship.set_all("haze_colour", haze)
+		ship.set_all("lamp_light", lamps)
+		ship.foam.set_shader_parameter("colour", foam)
+	_material.set_shader_parameter("bright", sky.bright)
+	var way := Vector3(sky.sun.x, maxf(sky.sun.y, 0.02), -sky.sun.z)
+	_sun.look_at_from_position(way * 100, Vector3.ZERO, Vector3.UP if absf(way.y) < 0.99 else Vector3.RIGHT)
+	_sun.visible = direct > 0.001

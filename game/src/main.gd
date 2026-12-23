@@ -40,11 +40,12 @@ func _ready() -> void:
 	SettingsPanel.apply()
 	SettingsPanel.fit_window()
 	%ShowLicences.pressed.connect(licences.popup_centered)
-	($Licences/Text as TextEdit).text = "Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s\n\nPicture filters\n\n%s\n%s\nRepainted pictures (Real-ESRGAN)\n\n%s\n\nLettering (Josefin Slab)\n\n%s\n\nLettering of the book (Quintessential)\n\n%s" % [
+	($Licences/Text as TextEdit).text = "Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s\n\nPicture filters\n\n%s\n%s\nRepainted pictures (Real-ESRGAN)\n\n%s\n\nLettering (Josefin Slab)\n\n%s\n\nLettering of the book (Quintessential)\n\n%s\n\nNew ships\n\n%s" % [
 		Engine.get_license_text(), FileAccess.get_file_as_string("res://data/ymfm_license.txt"),
 		_notice("res://shaders/painted.gdshader"), _notice("res://shaders/outlines.gdshader"),
 		FileAccess.get_file_as_string("res://data/repaint_license.txt"),
-		FileAccess.get_file_as_string("res://data/josefin_slab_license.txt"), FileAccess.get_file_as_string("res://data/quintessential_license.txt")]
+		FileAccess.get_file_as_string("res://data/josefin_slab_license.txt"), FileAccess.get_file_as_string("res://data/quintessential_license.txt"),
+		FileAccess.get_file_as_string("res://data/ships/license.txt")]
 	for text in ["English", "Deutsch", "Français"]:  # the numbers the original uses
 		language.add_item(text)
 	language.select(GameData.setting("language", 0))

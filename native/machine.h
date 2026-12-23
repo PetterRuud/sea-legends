@@ -139,7 +139,7 @@ public:
 		sea = mode_ == 0x13 && !planar_ ? wide_.sea(vram_.data(), px, w) : Sea();
 		if (sea.on) { int sum = 0; for (int i = 72; i < 600; i++) sum += pal_[i]; const int full[] = { 15394, 15394, 8538, 9892, 8538 }; sea.bright = std::min(256, sum * 256 / full[std::clamp(sea.kind, 0, 4)] + 1); light(rgba, px, w); } return true;
 	}
-	// The sky and sea that were left out of the last picture, see wide.h; set_deck_art(16) for that.
+	// The sky and sea that were left out of the last picture, see wide.h; set_deck_art(16) for that, and the ships with 32 more.
 	using Sea = Wide<Machine>::Sea; Sea sea;
 	void set_light(float r, float g, float b) { light_[0] = r; light_[1] = g; light_[2] = b; } // on the ships, while the sky is left out: 1 for as they are
 	// The same as colour numbers. The colours: red, green and blue of each, 0 to 63.
@@ -168,7 +168,7 @@ private:
 		}
 		const bool own = sea.kind < 2 || !day_[54]; const u8 *p = own ? pal_ : day_.data(); const float by = own ? 1 : sea.bright / 256.f;
 		u8 lit[256][3]; for (int i = 0; i < 256; i++) for (int k = 0; k < 3; k++) lit[i][k] = (u8)std::min(255.f, p[3 * i + k] * 255 / 63 * by * light_[k] + 0.5f);
-		std::vector<u8> &r = sea.rest; for (int i = 0; i < w * 200; i++) if (r[i] == Wide<Machine>::WORLD_PIXEL) memcpy(&rgba[4 * i], lit[px[i]], 3);
+		std::vector<u8> &r = sea.rest; for (int i = 0; i < w * 200; i++) if (Wide<Machine>::is_world(r[i])) memcpy(&rgba[4 * i], lit[px[i]], 3);
 		// Where the sky begins, the colours of the ships go on for two pixels, so that nothing of the original's shines through at their edges.
 		std::vector<u8> done(r); for (int pass = 0; pass < 2; pass++) {
 			std::vector<u8> before(done); for (int y = 0; y < 200; y++) for (int x = 0; x < w; x++) if (int i = y * w + x; !before[i]) for (int d : { -1, 1, -w, w }) {

@@ -76,7 +76,23 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   - The original decides about day, dawn, dusk, night and storm (0x14e454) when a battle or voyage begins, and changes only the palette.
     Here the light goes on: an hour in five minutes in battles, but not into the next hour of the game; on voyages an hour in 0.7 s, behind
     the clock of the game, which runs through a day in three.
-  - The original's ships are shown in the colours of the day (the first palette in the player's own `BATTLE.RES`) times the new light.
+  - What else is left of the original's world (land, smoke) is shown in the colours of the day (the first palette in the player's own
+    `BATTLE.RES`) times the new light.
+- With "New graphics", the ships are left out too, and their flags (0x8bba1 and 0x1d854, `Ship` in `native/wide.h`). `picture_ships` tells of
+  each, from far to near: class, country, damage as the original counts it (0x1d334), hull, place from the eye and where its bow points.
+  `new_ships.gd` shows a model there:
+  - The original draws a ship as large as if it were at half its distance on the sea. So on the new sea it stands twice as far away, and has
+    its true size there: a place of the map is 16.2 m, a frigate 47 m long.
+  - It is seen as if one looked straight at it, as the original's pictures are, so the shaders write `POSITION` themselves
+    (`shaders/ship.gdshaderinc`). All models are in one small world of their own, 160 m apart, with one sun and its shadows, and that picture
+    is laid over the sea (`shaders/ships.gdshader`), with what the water mirrors.
+  - The hull ends where the waves are, from the same heights as the sea. As in the original, waves nearer than half the way hide it.
+  - Smoke and land: the library compares the picture before each ship with the finished one, so each pixel knows how many ships are behind it.
+  - The models are made by `art/ships.py` in Blender: hulls from free models of Poly Haven (CC0), bent to the lines of the original's ships;
+    masts, sails and ropes by number. The red of a corner's colour is the damage at which that part is gone. `art/ships_paint.py` makes the
+    textures. Nothing in them is from the original. Each class has its own file, so any of them can be replaced.
+- Rain (`new_rain.gd`) falls when the original has a storm: a veil under the deck and drops over it, but not over instruments and messages.
+  The lanterns at the stern (`shaders/deck.gdshader`) burn from about 19:45 to 5:45, as long as they are whole in the painting.
 - A duel begins while the world is still being drawn (0x71290), so everything that is changed for a picture has to be put back there too.
 - Snapshots are taken between two worlds and without the changes, so they fit any width.
 
@@ -137,7 +153,7 @@ The dialogue `to_026` sets `Date9`, the day the governor of Tortuga told you of 
 
 ## New graphics
 
-So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, and in battles the ship, the sky and the sea (see above). The game itself is not changed:
+So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, and in battles and on voyages the ships, the sky and the sea (see above). The game itself is not changed:
 
 - `native/icons.h` looks for the original's icons in the finished picture, as colour numbers, where they are always exactly the same. It
   puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.

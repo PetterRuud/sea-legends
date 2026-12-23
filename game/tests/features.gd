@@ -271,10 +271,28 @@ func _run() -> void:
 		for weather: String in ["few", "some", "many", "storm"]:
 			for part: String in ["shape", "sun_0", "sun_1", "sun_2"]:
 				check("clouds: %s %s" % [weather, part], ResourceLoader.exists("res://data/sky/%s_%s.webp" % [weather, part]))
+		for model: String in scene._ships.NAMES:
+			check("a model: %s" % model, ResourceLoader.exists("res://data/ships/%s.glb" % model))
+		for down in [true, false]:  # the other ship is to the right
+			game.key(0x1d if down else 0x9d)
+			game.key(0x4d if down else 0xcd)
+			await wait(0.7)
+		var others: PackedByteArray = game.picture_ships()
+		check("the other ship is told", others.size() == 4 * scene._ships.NUMBERS and others.decode_s32(4) in range(10) and others.decode_s32(28) > 0, others.to_int32_array())
+		check("and there is a new one for it", scene._ships.visible and scene._ships._ships.size() == 1)
+		await shot("9_ship")
+		scene.set_process(false)
+		others.encode_s32(20, 40)  # it sinks
+		scene._ships.show_ships(others, scene._sky)
+		check("it sinks as the game says", scene._ships._ships.values()[0].node.position.y < -5)
+		scene._ships.show_ships(PackedByteArray(), scene._sky)
+		check("and is gone", not scene._ships.visible and scene._ships._ships.is_empty())
+		scene.set_process(true)
+		check("no rain in fair weather", not scene._rain[0].visible and not scene._rain[1].visible)
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
 		await wait_for(func() -> bool: return game.picture_deck().is_empty() and game.picture_sea().is_empty(), 5)
-		check("and the original's is back", game.picture_deck().is_empty() and game.picture_sea().is_empty() and scene._deck == null and scene._sky == null)
+		check("and the original's is back", game.picture_deck().is_empty() and game.picture_sea().is_empty() and scene._deck == null and scene._sky == null and scene._ships == null and scene._rain.is_empty() and game.picture_ships().is_empty())
 		var middle := InputEventMouseMotion.new()
 		middle.position = root.size / 2
 		Input.parse_input_event(middle)

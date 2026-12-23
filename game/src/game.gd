@@ -45,7 +45,9 @@ var _pixels: PackedByteArray
 var _icons: NewIcons  # while "New graphics" is on
 var _icons_wanted := false  # as soon as they are prepared
 var _deck: NewDeck  # also with "New graphics"
-var _sky: NewSky  # and this
+var _sky: NewSky  # and these
+var _ships: NewShips
+var _rain: Array[NewRain] = []  # the veil and the drops
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -141,6 +143,9 @@ func _process(delta: float) -> void:
 			var deck: PackedByteArray = _game.picture_deck()
 			_deck.show_deck(deck)
 			_sky.show_sea(_game.picture_sea(), not deck.is_empty())
+			_ships.show_ships(_game.picture_ships(), _sky)
+			for rain in _rain:
+				rain.show_rain(_sky, _deck, not deck.is_empty())
 	elif _repaint and _stale:
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -339,11 +344,19 @@ func _prepare_deck() -> void:
 	var on: bool = GameData.setting("new_graphics", false)
 	if on == (_deck != null):
 		return
-	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART if on else 0)
+	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART | NewShips.ART if on else 0)
 	if on:
 		_deck = NewDeck.new()
+		_rain = [NewRain.new(false), NewRain.new(true)]
+		picture.add_child(_rain[1])
+		picture.move_child(_rain[1], 0)
 		picture.add_child(_deck)
 		picture.move_child(_deck, 0)
+		picture.add_child(_rain[0])
+		picture.move_child(_rain[0], 0)
+		_ships = NewShips.new()
+		picture.add_child(_ships)
+		picture.move_child(_ships, 0)
 		_sky = NewSky.new()
 		_sky.light_changed.connect(_light_ships)
 		picture.add_child(_sky)
@@ -353,10 +366,15 @@ func _prepare_deck() -> void:
 		_deck = null
 		_sky.queue_free()
 		_sky = null
+		_ships.queue_free()
+		_ships = null
+		for rain in _rain:
+			rain.queue_free()
+		_rain.clear()
 
 
 func _light_ships(light: Color) -> void:
-	_deck.self_modulate = light
+	_deck.set_light(light, _sky.lamp_light())
 	var ships := _sky.ship_light()
 	_game.set_light(int(ships.r * 256), int(ships.g * 256), int(ships.b * 256))
 

@@ -3,8 +3,8 @@ shader_type canvas_item;
 // grid from far to near; UV.x is across the picture and UV.y how far down. Small waves, light and foam are made here.
 
 #include "res://shaders/sky.gdshaderinc"
+#include "res://shaders/waves.gdshaderinc"
 
-uniform sampler2D heights : repeat_enable, filter_nearest;  // 80x80 places
 uniform vec2 eye_at;  // where the eye is among them
 uniform vec2 left_end;  // from the eye to both ends of a strip, at distance 1
 uniform vec2 right_end;
@@ -28,8 +28,6 @@ uniform float shining = 0.55;
 uniform float gloss = 260.0;
 uniform float foam_from = 0.8;
 
-const float METRES = 16.2;  // in a place of the map, as large as it looks
-const float RISE = 0.571;  // metres in one step of a height
 // Length and height in metres, direction, and where it begins.
 const vec4 WAVES[12] = { vec4(64.0, 0.7040, 0.361, 5.468), vec4(41.0, 0.4920, -0.047, 5.769), vec4(27.0, 0.3240, 0.944, 3.842),
 	vec4(17.0, 0.2210, 0.433, 3.256), vec4(11.0, 0.1430, -0.402, 1.179), vec4(7.3, 0.0949, 0.590, 4.637),
@@ -39,28 +37,6 @@ const vec4 WAVES[12] = { vec4(64.0, 0.7040, 0.361, 5.468), vec4(41.0, 0.4920, -0
 varying vec2 place;  // of the map, from the eye
 varying float distance_now;
 varying vec2 pixel;
-
-float height_at(ivec2 p) {
-	return texelFetch(heights, ((p % 80) + 80) % 80, 0).r * 255.0;
-}
-
-// Smooth between the 16 places around p: value, and how it changes to the right and down.
-vec3 surface(vec2 p) {
-	vec2 o = floor(p);
-	vec2 f = p - o;
-	ivec2 i = ivec2(o);
-	vec2 g = 1.0 - f;
-	vec4 wx = vec4(g.x * g.x * g.x, 4.0 - 3.0 * f.x * f.x * (2.0 - f.x), 4.0 - 3.0 * g.x * g.x * (2.0 - g.x), f.x * f.x * f.x) / 6.0;
-	vec4 wy = vec4(g.y * g.y * g.y, 4.0 - 3.0 * f.y * f.y * (2.0 - f.y), 4.0 - 3.0 * g.y * g.y * (2.0 - g.y), f.y * f.y * f.y) / 6.0;
-	vec4 dx = vec4(-0.5 * g.x * g.x, f.x * (1.5 * f.x - 2.0), g.x * (2.0 - 1.5 * g.x), 0.5 * f.x * f.x);
-	vec4 dy = vec4(-0.5 * g.y * g.y, f.y * (1.5 * f.y - 2.0), g.y * (2.0 - 1.5 * g.y), 0.5 * f.y * f.y);
-	vec3 r = vec3(0.0);
-	for (int y = 0; y < 4; y++) {
-		vec4 row = vec4(height_at(i + ivec2(-1, y - 1)), height_at(i + ivec2(0, y - 1)), height_at(i + ivec2(1, y - 1)), height_at(i + ivec2(2, y - 1)));
-		r += vec3(dot(row, wx) * wy[y], dot(row, dx) * wy[y], dot(row, wx) * dy[y]);
-	}
-	return r;
-}
 
 float smooth_noise(vec2 p) {
 	vec2 i = floor(p);

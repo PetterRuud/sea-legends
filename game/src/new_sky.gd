@@ -54,21 +54,28 @@ signal light_changed(light: Color)  ## on the ships and the deck
 
 var hour := 12.0  # as it is shown
 var light := Color.WHITE  # on the new deck
+# For the new ships, see there:
+var look := {}  # the colours of this hour
+var sun := Vector3.UP  # or the moon: the way to it, with the north as z
+var flash := 0.0
+var width := 320
+var numbers := PackedInt32Array()  # of the sea, see picture_sea in native/godot.cpp
+var heights_now := PackedByteArray()
+var rest: ImageTexture
+var heights: ImageTexture
 var _sky := ColorRect.new()
 var _sea := MeshInstance2D.new()
 var _materials: Array[ShaderMaterial] = []
 var _textures: Dictionary[String, Texture2D] = {}  # of the weather shown
 var _weather := ""
 var _coming := ""
-var _rest: ImageTexture
-var _heights: ImageTexture
 var _on := false
 var _kind := 0
 var _true_hour := 12
 var _began := 0.0  # the battle, in seconds
 var _sailing := false
-var _bright := 1.0
-var _storm := 0.0
+var bright := 1.0
+var storm := 0.0
 var _bolt := 0.0
 var _was_lightning := -1
 var _random := RandomNumberGenerator.new()
@@ -127,7 +134,8 @@ func show_sea(data: PackedByteArray, deck: bool) -> void:
 			hide()
 		return
 	var n := data.slice(0, 128).to_int32_array()
-	var width := n[0]
+	numbers = n
+	width = n[0]
 	var kind := n[1]
 	var weather := WEATHERS[4] if kind == 1 else WEATHERS[clampi(n[3], 0, 3)]
 	_sailing = not deck
@@ -137,27 +145,28 @@ func show_sea(data: PackedByteArray, deck: bool) -> void:
 		hour = n[2]
 	_kind = kind
 	_true_hour = n[2]
-	_storm = 1.0 if kind == 1 else 0.0
-	_bright = n[20] / 256.0
+	storm = 1.0 if kind == 1 else 0.0
+	bright = n[20] / 256.0
 	_take_clouds(weather)
 	if n[6] >= 0 and _was_lightning < 0:
 		_bolt = 1.0
 		_set_all("flash_at", n[6] / 4.0 + _random.randf_range(-0.08, 0.08))
 		_materials[0].set_shader_parameter("seed", _random.randf_range(0, 90))
 	_was_lightning = n[6]
-	var rest := Image.create_from_data(width, 200, false, Image.FORMAT_L8, data.slice(6528))
-	if _rest and _rest.get_width() == width:
-		_rest.update(rest)
+	var covered := Image.create_from_data(width, 200, false, Image.FORMAT_L8, data.slice(6528))
+	if rest and rest.get_width() == width:
+		rest.update(covered)
 	else:
-		_rest = ImageTexture.create_from_image(rest)
-		_set_all("rest", _rest)
+		rest = ImageTexture.create_from_image(covered)
+		_set_all("rest", rest)
 		_set_all("picture", Vector2(width, 200))
-	var heights := Image.create_from_data(80, 80, false, Image.FORMAT_L8, data.slice(128, 6528))
-	if _heights:
-		_heights.update(heights)
+	heights_now = data.slice(128, 6528)
+	var map := Image.create_from_data(80, 80, false, Image.FORMAT_L8, heights_now)
+	if heights:
+		heights.update(map)
 	else:
-		_heights = ImageTexture.create_from_image(heights)
-		_materials[1].set_shader_parameter("heights", _heights)
+		heights = ImageTexture.create_from_image(map)
+		_materials[1].set_shader_parameter("heights", heights)
 	_set_all("horizon", n[18] / 65536.0)
 	_set_all("roll", float(n[7]))
 	_materials[0].set_shader_parameter("heading", n[5] / 1000.0)
@@ -207,7 +216,7 @@ func _process(delta: float) -> void:
 
 
 func _update() -> void:
-	var look := colours_at(hour, _storm)
+	look = colours_at(hour, storm)
 	# Between the moon and the sun: first the one fades, then the light comes from another side, then the other comes up.
 	var night := hour >= 21.5 or hour < 4.7
 	var disc: Color = look["disc"]
@@ -240,22 +249,28 @@ func _update() -> void:
 		_set_all("channel_" + side[0], Vector3(1 if side[1] % 3 == 0 else 0, 1 if side[1] % 3 == 1 else 0, 1 if side[1] % 3 == 2 else 0))
 	_set_all("between", between)
 	var moon := _way(MOON_AT.x, MOON_AT.y)
-	_set_all("sun", moon if night else moon.slerp(_sun_at(hour), smoothstep(4.7, 5.2, hour) * (1.0 - smoothstep(21.0, 21.5, hour))))
+	sun = moon if night else moon.slerp(_sun_at(hour), smoothstep(4.7, 5.2, hour) * (1.0 - smoothstep(21.0, 21.5, hour)))
+	_set_all("sun", sun)
 	_materials[0].set_shader_parameter("moon", 1.0 if night else 0.0)
 	# Lightning flickers.
-	var flash := _bolt * _bolt * (0.65 + 0.35 * sin(_bolt * 40.0))
+	flash = _bolt * _bolt * (0.65 + 0.35 * sin(_bolt * 40.0))
 	_set_all("flash", flash)
 	_materials[0].set_shader_parameter("bolt", flash)
-	_set_all("bright", _bright)
+	_set_all("bright", bright)
 	var now: Color = look["deck"]
-	now = (now + Color(0.5, 0.52, 0.6) * flash * 0.6) * _bright
+	now = (now + Color(0.5, 0.52, 0.6) * flash * 0.6) * bright
 	light = Color(now.r, now.g, now.b)
 	light_changed.emit(light)
 
 
+## How bright the lanterns of the ships burn: from dusk till dawn.
+func lamp_light() -> float:
+	return (1 - smoothstep(5.6, 6.0, hour) if hour < 12 else smoothstep(19.6, 20.0, hour)) * bright
+
+
 ## What the colours of the original's ships have to be multiplied with to fit in. They get darker by themselves while the picture fades.
 func ship_light() -> Color:
-	var b := maxf(_bright, 0.05)
+	var b := maxf(bright, 0.05)
 	var c := Color(light.r / b, light.g / b, light.b / b)
 	return c.lerp(Color.WHITE, 0.5) if _sailing else c  # the chart has to stay clear
 
