@@ -38,6 +38,8 @@ inline constexpr ScriptFix SCRIPTS[] = {
 	{ "cap_state_set   ( 1 )\r\n\tcap_country_set ( 6 )", "cap_state_set(299,1)\ncap_country_set(299,6)" },
 	// Oak Island stayed on the map after the offer was refused. The third number is the kind of mark.
 	{ "mark_delete ( x, y );", "mark_delete(x,y,17)" },
+	// Yucatan: the governor of Tortuga waits 15 days for the Indian treasure, but it was only there for 8.
+	{ "if ( ( date - Date9 ) < 8 )\r\n\ttreasure_present = 1", "if ( ( date-Date9 ) < 15 )\r\n\ttreasure_present = 1" },
 	// Cumana: the innkeeper's news cost 75 coins even without that much money. In Maracaibo the talk waits until there is enough.
 	{ "Work = get_hero_money ()\r\ntown_start(17)\r\nroom_start(2)\r\n\tdial_add ( \"cm_016\", 0, 178, 1, 1 )\r\n", "Work=get_hero_money()\nif(Work>74)\ntown_start(17)room_start(2)dial_add(\"cm_016\",0,178,1,1)end" },
 	// Tavern: a ship's captain was looked up by the number of the ship.

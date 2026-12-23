@@ -15,6 +15,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `wide.h` | wide sea battles |
 | `notes.h` | the price notebook |
 | `crew.h` | the page "Crew and Pay" |
+| `deadline.h` | the days left for the Indian treasure |
 | `pen.h` | text and icons on the original's pages, for these two |
 | `moments.h` | tells when a town, a battle or a room begins, for the autosave |
 | `scripts.h` | corrects mistakes in the scripts of the original as it runs them |
@@ -77,6 +78,18 @@ What it says follows the original's daily update (`0x397c0`); in eight tested ca
 - Pay is added up daily and becomes a debt monthly. While it is owed, `0x14d2ca` counts the days at sea. From the third day on leadership
   falls by 1-6% a day, more the longer it takes and the more is owed per man. Paying gives some of it back.
 - In port none of this happens and leadership stays as it is. The code works out one more, but then stores the old number.
+
+## Days left for the Indian treasure
+
+The dialogue `to_026` sets `Date9`, the day the governor of Tortuga told you of the treasure. He waits 15 days (`_mi_9_2`).
+
+- `deadline.h` puts `int 0xf8` where the sea map adds the text of a mark to its label (`0x60f40`) and gives it another text for the flag of
+  the treasure. The mark itself, which is in the saved games, stays as it is.
+- The reminder is added to the script that runs each hour (`_timer`), and uses the scene in which the boatswain calls you back in the first
+  part of the story (`ep1`, dialogue `sh_112`). It comes once, at sea, with three days or less left, while `_mi_9_2` waits in the
+  governor's room and the ship is not bound for Tortuga. `PortRemindDay` keeps that it was said.
+- `PortRemindNow` marks that this visit is ours. The scene then leaves out the repetition that belongs to the story's own order. The next
+  hour at sea clears it.
 
 ## Repainted pictures
 

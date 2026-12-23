@@ -1,7 +1,8 @@
 // Corrects mistakes in the original's scripts (SCRIPTS in fixes.h) when the game runs one. The files stay as they are.
-// The first bytes of the function that runs a script are replaced by "int 0xfa", which calls hook().
+// Then deadline.h may change it too. The first bytes of the function that runs a script are replaced by "int 0xfa", which calls hook().
 #pragma once
 #include <cstring>
+#include <string>
 #include "fixes.h"
 
 template <class M> class Scripts {
@@ -21,5 +22,6 @@ public:
 		m.push(m.r[B]); m.push(m.r[C]); if (!m.r[A] || m.r[A] >= m.mem.size()) return;
 		u8 *text = &m.mem[m.r[A]], *end = (u8 *)memchr(text, 0, &m.mem[0] + m.mem.size() - text); if (!end) return;
 		for (auto &f : SCRIPTS) { size_t n = strlen(f.was), k = strlen(f.now); if (u8 *p = find(text, end, f.was, n)) memcpy(p, f.now, k), memset(p + k, ' ', n - k); }
+		m.r[A] = m.deadline.script(m.r[A], std::string((const char *)text, end - text));
 	}
 };

@@ -109,4 +109,4 @@ static func _capital_of(font: Font) -> float:
 
 ## Code page 437, which the original writes in.
 static func _letter(code: int) -> String:
-	return char(code) if code < 128 else "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»"[code - 128] if code < 176 else "ß" if code == 225 else "·"
+	return char(code) if code < 128 else "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»"[code - 128] if code < 176 else "ß" if code == 225 else "°" if code == 248 else "·"

@@ -39,6 +39,8 @@ Changes to the game. Each can be turned off in the settings:
   was cheapest and where it sold best. The notes are part of the saved game.
 - **Crew and Pay.** A new line in your captain's list. Its page shows how long the food lasts, what the crew is owed and for how long, the
   pay of this month so far, how many men and captains you have, and whether your leadership rises or falls, and why.
+- **Days left for the Indian treasure.** The governor of Tortuga waits 15 days for it. The label of its flag on the sea map counts them, and
+  your boatswain reminds you when three are left, unless you are already on your way back.
 - **Autosave** (off unless you turn it on). The last three are kept. One is made when you reach a town, set sail or quit, and when you enter
   a room if the last one is five minutes old. Load them from the port menu; "Continue" on the start screen takes the newest.
 - **Speech and effects without hiss** (off unless you turn it on). They are recorded at 11 kHz; playing them the old way adds noise above that,

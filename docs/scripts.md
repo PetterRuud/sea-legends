@@ -61,6 +61,7 @@ Each was reproduced with the original code and checked again with the correction
 | `dnpr0121` | Owing the governor of Port Royal exactly what one has: nothing is paid | Paid |
 | `mn_9_2` | Thrown out by the governor of Tortuga: the relation with France becomes -30 depending on that with England. It can stay good, or even improve | Depends on that with France |
 | `_mi_5_2` | The rescued captain of the 'Hercules' (299): `cap_state_set (1)` and `cap_country_set (6)` lack the captain. They stay a prisoner, captain 1 leaves the player's service, captain 6 changes country | They join the player |
+| `mp_9` | The Indian treasure is there for only 8 days, though the governor of Tortuga waits 15 and still talks of it | There for the 15 days |
 | `_mi_14_1` | Refusing the offer about Oak Island leaves its mark on the map: `mark_delete` lacks the kind of mark | Removed |
 | `rbcm1` | The innkeeper of Cumana takes 75 coins even from a player who has less and learns nothing | As in Maracaibo: the talk waits until there are 75 |
 | `_sp_pir0` | A tavern guest names the captain with the number of the ship, wrong for about one ship in six | The ship's captain |

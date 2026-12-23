@@ -20,6 +20,7 @@ public:
 			u32 n; memcpy(&n, &d[at], 4); at += 4; if (n % 256 || n < 1280 || at + n > d.size()) { fonts_.clear(); return false; }
 			Font f; const u8 *p = &d[at]; int each = n / 256; at += n; f.h = p[2] | p[3] << 8; f.space = p[32 * each] | p[32 * each + 1] << 8; if (f.h < 5 || f.h > 32) { fonts_.clear(); return false; }
 			for (int c = 33; c < 256; c++) {
+				if (c >= 176 && c < 224) continue; // lines and blocks: no text has them, but the edge of the scroll on the sea map looks like one
 				const u8 *q = p + c * each; int w = q[0] | q[1] << 8, h = q[2] | q[3] << 8; if (w < 1 || w > 32 || h != f.h || w * h + 4 > each) continue;
 				Glyph g; g.code = c; g.w = w; for (int x = 0; x < w; x++) { u32 m = 0; for (int y = 0; y < h; y++) if (q[4 + y * w + x]) m |= 1u << y, g.ink++; g.columns.push_back(m); }
 				if (!g.ink) continue;
