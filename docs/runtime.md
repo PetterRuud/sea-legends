@@ -51,16 +51,17 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
 - The sky is four pictures of 320, one for each quarter of the horizon. The original draws two; a wide view may need a third.
 - The ends of each row of the sea are angles in 1/1000 of a turn. A wide view has to round its own, so in the middle a few hundred of
   the 64,000 pixels of the sea and tilted horizon differ from the original, by about half a pixel in position.
-- With the roll of the ship the original shifts columns of the picture. The same is done to the sides.
+- With the roll of the ship the original shifts columns of the picture. The same is done to the sides. Above the picture the original draws 20 more rows
+  of sky (`0x1296e4`), which come into view then; they are as wide as the picture too.
 - The decks are paintings of 320 (`FGROUND.RES`: bow, stern and both sides, each in six states of damage). What lies beside them is put
   together while drawing, from their own parts at the spacing they have: gun ports and posts, balusters, shrouds, planks. The third gun
   is cut off in the original's picture, so the second one, which is whole, is drawn mirrored in its place. Further guns appear beside
   it when the ship has that many left.
-- With "New graphics", the gun decks are left out: after the world the game draws on an empty picture (colour 0), and at the end what it drew there
+- With "New graphics", the decks are left out: after the world the game draws on an empty picture (colour 0), and at the end what it drew there
   (instruments, messages) is put over the world. `picture_deck` tells the view, the damage, the guns left and which pixels lie on top;
   `new_deck.gd` paints the new deck over the picture, with holes at those pixels. This works at any width, also 4:3. The pictures in
   `game/data/deck` are made by `art/deck.py` from pictures made with Tripo for this port; nothing in them is from the original. Of
-  the six states of damage only the one in use is on the graphics card; the next is read in the background and shown about 0.1 s later.
+  the six states of damage only one of each deck is on the graphics card; the next is read in the background and shown about 0.1 s later.
 - Snapshots are taken between two worlds and without the changes, so they fit any width.
 
 When the program is not the known version, nothing is changed and battles stay 4:3.

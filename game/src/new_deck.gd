@@ -1,9 +1,12 @@
 class_name NewDeck
 extends Control
-## With "New graphics", the gun decks of sea battles and their guns, painted anew and as wide as any screen. The library leaves the original's out of
+## With "New graphics", the decks of sea battles and the guns, painted anew and as wide as any screen. The library leaves the original's out of
 ## the picture (native/wide.h) and says which one belongs there. Lies over the picture, with the same coordinates: 2x2.4 is one pixel of the original.
 
-const VIEWS := 2 | 8  # painted so far: right and left, which is the same mirrored. Not bow and stern
+const VIEWS := 1 | 2 | 4 | 8  # all of them
+## What each view shows, bow, right, stern and left, which is right mirrored; and how many states of damage are painted. The original has six of each.
+const KINDS: Array[String] = ["bow", "side", "stern", "side"]
+const STATES := {"side": 6, "bow": 1, "stern": 1}
 const LEFT := 3
 const PIXEL := 2.0 / 6.944  # from the paintings, 4000 for 576 pixels of the original, to this
 ## The guns in the order in which the game counts them: where the muzzle is in the painting, and whether the gun points to the left.
@@ -12,12 +15,11 @@ const FOOT := 1658  # where their wheels stand
 const AHEAD := Vector2(205, 408)  # muzzle and foot in the picture of the one that points away from you
 const ASLANT := Vector2(441, 424)  # and of the others, which point to the right
 
-const SIDE := "res://data/deck/side_%d.webp"  # whole, and five states of damage, as the original's
 const WIDTH := 4000
 
-var _side: Texture2D
-var _damage := -1  # the one in _side
-var _coming := -1  # the one being read, meanwhile the old one stays
+var _decks: Dictionary[String, Texture2D] = {}
+var _paths: Dictionary[String, String] = {}  # where they are from
+var _coming: Dictionary[String, String] = {}  # being read, meanwhile the old ones stay
 var _ahead: Texture2D = load("res://data/deck/gun_ahead.webp")
 var _aslant: Texture2D = load("res://data/deck/gun_aslant.webp")
 var _front: ImageTexture
@@ -41,7 +43,7 @@ func show_deck(data: PackedByteArray) -> void:
 	var view := data[0] if data else -1
 	var guns := data[2] if data else 0
 	if view >= 0:
-		_take_side(data[1])
+		_take_decks(KINDS[view], data[1])
 	if view != _view or guns != _guns:
 		_view = view
 		_guns = guns
@@ -56,24 +58,27 @@ func show_deck(data: PackedByteArray) -> void:
 		(material as ShaderMaterial).set_shader_parameter("front", _front)
 
 
-## Each takes 35 MB on the graphics card, so there is only one at a time. During a battle the next one is read in the background.
-func _take_side(damage: int) -> void:
-	if _coming < 0 and damage != _damage:
-		_coming = damage
-		ResourceLoader.load_threaded_request(SIDE % damage)
-	if _coming < 0 or _view >= 0 and ResourceLoader.load_threaded_get_status(SIDE % _coming) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		return
-	_side = ResourceLoader.load_threaded_get(SIDE % _coming)
-	_damage = _coming
-	_coming = -1
-	queue_redraw()
+## Each takes 35 MB on the graphics card, so there is only one of each kind at a time. They are read in the background, but a view is never without.
+func _take_decks(now: String, damage: int) -> void:
+	for kind: String in STATES:
+		var path := "res://data/deck/%s_%d.webp" % [kind, mini(damage, STATES[kind] - 1)]
+		if not _coming.has(kind) and _paths.get(kind) != path:
+			_coming[kind] = path
+			ResourceLoader.load_threaded_request(path)
+	for kind: String in _coming.keys():
+		var needed := kind == now and (_view < 0 or not _decks.has(kind))
+		if needed or ResourceLoader.load_threaded_get_status(_coming[kind]) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_decks[kind] = ResourceLoader.load_threaded_get(_coming[kind])
+			_paths[kind] = _coming[kind]
+			_coming.erase(kind)
+			queue_redraw()
 
 
 func _draw() -> void:
 	if _view < 0:
 		return
 	(material as ShaderMaterial).set_shader_parameter("middle", size / 2)
-	_put(_side, Vector2.ZERO, false)
+	_put(_decks[KINDS[_view]], Vector2.ZERO, false)
 	for i in range(mini(_guns, GUNS.size()) - 1, -1, -1):
 		var gun := _aslant if i else _ahead
 		var muzzle := ASLANT if i else AHEAD

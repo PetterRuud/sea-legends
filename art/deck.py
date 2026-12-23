@@ -1,27 +1,28 @@
-# Makes game/data/deck from the pictures in art/deck, which were made with Tripo for this port: cuts them out of the green, doubles their size,
+# Makes game/data/deck from the pictures in art/deck, which were made with Tripo for this port: cuts them out of the green, enlarges them,
 # fits the deck to the original's rail and gun ports, and puts a shadow under the guns. 4000x1667 is 576x200 pixels of the original.
 # The deck has six states, like the original's. Each keeps what is broken in the one before and adds pieces of the damaged pictures, which are the same
 # deck, laid exactly over the whole one.
 # usage, in art: uv run --with opencv-python-headless,torch,pillow python deck.py <realesr-general-x4v3.pth, see repaint_license.txt>
 import numpy as np, cv2, os, sys, torch, torch.nn as nn
-def upscale(f):
-    os.makedirs('../work/deck/cut',exist_ok=True); o=f'../work/deck/cut/{os.path.basename(f)[:-4]}_2x.png'
+def upscale(f,times=2):
+    os.makedirs('../work/deck/cut',exist_ok=True); o=f'../work/deck/cut/{os.path.splitext(os.path.basename(f))[0]}_{times}x.png'
     if not os.path.exists(o):
         w=torch.load(sys.argv[1],map_location='cpu'); w=w.get('params',w); L=[nn.Conv2d(3,64,3,1,1),nn.PReLU(64)]
         for _ in range(32): L+=[nn.Conv2d(64,64,3,1,1),nn.PReLU(64)]
         L+=[nn.Conv2d(64,48,3,1,1)]; b=nn.Sequential(*L); b.load_state_dict({k.replace('body.',''):v for k,v in w.items()}); d='mps' if torch.backends.mps.is_available() else 'cpu'; b.to(d).eval()
-        im=cv2.imread(f); t=torch.from_numpy(im[...,::-1].copy()).float().permute(2,0,1)[None].to(d)/255; Hh=t.shape[2]; out=np.zeros((Hh*2,t.shape[3]*2,3),np.uint8)
+        im=cv2.imread(f); t=torch.from_numpy(im[...,::-1].copy()).float().permute(2,0,1)[None].to(d)/255; Hh=t.shape[2]; out=np.zeros((Hh*times,t.shape[3]*times,3),np.uint8)
         with torch.no_grad():
             for y in range(0,Hh,256):
                 y0,y1=max(0,y-40),min(Hh,y+296); p=t[:,:,y0:y1]; r=(nn.functional.pixel_shuffle(b(p),4)+nn.functional.interpolate(p,scale_factor=4)).clamp(0,1)[0].permute(1,2,0).cpu().numpy()[...,::-1]*255
-                r=cv2.resize(r,None,fx=.5,fy=.5,interpolation=cv2.INTER_AREA); e=min(Hh,y+256); out[y*2:e*2]=r[(y-y0)*2:(e-y0)*2]
+                r=cv2.resize(r,None,fx=times/4,fy=times/4,interpolation=cv2.INTER_AREA); e=min(Hh,y+256); out[y*times:e*times]=r[(y-y0)*times:(e-y0)*times]
         cv2.imwrite(o,cv2.addWeighted(out,.7,cv2.resize(im,(out.shape[1],out.shape[0]),interpolation=cv2.INTER_CUBIC),.3,0))
     return o
 def key(f):
     c=cv2.imread(f).astype(np.float32); b,g,r=c[...,0],c[...,1],c[...,2]; d=g-np.maximum(r,b)
     bg=cv2.GaussianBlur(np.where((d>150)[...,None],c,0),(0,0),25)/np.maximum(cv2.GaussianBlur((d>150).astype(np.float32),(0,0),25),1e-3)[...,None]
     bd=np.clip(bg[...,1]-np.maximum(bg[...,0],bg[...,2]),150,255); a=1-np.clip((d-12)/(bd*.86-12),0,1)
-    a[a<.04]=0; col=np.clip((c-(1-a[...,None])*bg)/np.maximum(a[...,None],.15),0,255); lim=np.maximum(col[...,2]*.6+col[...,0]*.4,col[...,0]*1.0); col[...,1]=np.minimum(col[...,1],np.maximum(lim,0)); col[a==0]=0
+    a[a<.04]=0; col=np.clip((c-(1-a[...,None])*bg)/np.maximum(a[...,None],.15),0,255); lim=np.maximum(col[...,2]*.6+col[...,0]*.4,col[...,0]*1.0); col[...,1]=np.minimum(col[...,1],np.maximum(lim,0)); low=col[...,2]*.68+col[...,0]*.26; col[...,1]=np.where(a<.98,np.maximum(col[...,1],low),col[...,1])   # no green left, but no red edge either
+    col[a==0]=0
     return np.dstack([col*a[...,None],a*255])   # premultiplied
 def straight(p): a=p[...,3:]; return np.dstack([np.clip(p[...,:3]*255/np.maximum(a,1),0,255),a]).round().astype(np.uint8)
 W,H=4000,1667
@@ -59,6 +60,8 @@ def store(name,p):
 for n,f in enumerate(states()):
     k=key(upscale(f)); fl=slice(WALL*2+8,None); k[fl,:,:3]+=(1-k[fl,:,3:]/255)*DARK; k[fl,:,3]=255
     store(f'side_{n}',cv2.remap(blur_rows(k),x,y,cv2.INTER_LINEAR))
+for n in ('bow','stern'):   # these fit as they are; the lowest rows are spare
+    k=key(upscale(f'deck/{n}.webp',4)); store(f'{n}_0',cv2.resize(k,(W,round(k.shape[0]*W/k.shape[1])),interpolation=cv2.INTER_AREA)[:H])
 g=key(upscale('deck/guns.jpg')); halves=[]
 for h in (g[:,:1810],g[:,1810:]):
     m=h[...,3]>40; ys=np.where(m.any(1))[0]; xs=np.where(m.any(0))[0]; halves.append(h[ys[0]:ys[-1]+1,xs[0]:xs[-1]+1])

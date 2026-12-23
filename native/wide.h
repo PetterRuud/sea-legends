@@ -12,8 +12,9 @@
 template <class M> class Wide {
 	using u8 = uint8_t; using u16 = uint16_t; using u32 = uint32_t;
 	static constexpr u32 S = 0x400000;
-	static constexpr u32 PICTURE = 0x200010, TABLES = 0x240000; // memory between the first megabyte and the program, which nothing uses
+	static constexpr u32 PICTURE = 0x200010, ABOVE = 0x238010, TABLES = 0x240000; // memory between the first megabyte and the program, which nothing uses
 	enum : u32 { WORLD = 0x51339, WORLD_END = 0x5133c, SKY = 0x1634b, SKY_PANEL = 0x1625c, ROLL_DECK = 0x2ea46, DECK = 0x2eac0, GUN1_RIGHT = 0x2ebd0, GUN1_LEFT = 0x2ece3, GUN2_RIGHT = 0x2ec16, GUN2_LEFT = 0x2ed2c, GUN3 = 0x2ed72, DRAW = 0x8b05f, ROLL_MAST = 0x2df10, SHOW = 0x7de60, SHOWN = 0x516dc, DUEL = 0x71290, MENU = 0x5e030 };
+	static constexpr u32 ROWS = 20, OWN_ABOVE = 0x1296e4; // ABOVE: the sky just above the picture, which comes into view when the ship rolls
 	struct Hook { u32 at; std::vector<u8> was; };
 	static std::vector<u8> call_to(u32 at, u32 to) { u32 d = to - at - 5; return { 0xe8, (u8)d, (u8)(d >> 8), (u8)(d >> 16), (u8)(d >> 24) }; }
 	inline static const Hook HOOKS[] = {
@@ -48,6 +49,7 @@ template <class M> class Wide {
 			for (u32 at : { 0x4c331u, 0x4c359u }) { if (m.mem[S + at] != 0x83 || m.mem[S + at + 2] != 0x7d) throw std::runtime_error("not the known code"); changes_.push_back({ at + 2, 0x7d, (u32)(250 - a), 1 }); }
 			float f = m.template rd<float>(S + 0x122140), g = (float)(f / std::cos(a * pi / 500) / std::sqrt(2.0)); u32 x, y; memcpy(&x, &f, 4); memcpy(&y, &g, 4); changes_.push_back({ 0x122140, x, y, 4 });
 			number(0x1601c, (u32)-320, (u32)-w); number(0x1602b, 319, W - 1); number(0x160c4, (u32)-320, (u32)-w); number(0x160e4, 319, W - 1); // plain sky and sea
+			for (u32 b : { 0x16252u, 0x16341u }) number(b, S + OWN_ABOVE - 4, ABOVE - 4);
 			for (u32 b : { 0x154f1u, 0x155e6u, 0x158fcu, 0x1591fu, 0x15931u, 0x1598eu }) number(b, 320, W); // the middle of the view, in half pixels
 			w_ = w;
 		} catch (std::exception &) { changes_.clear(); }
@@ -57,7 +59,7 @@ template <class M> class Wide {
 
 	void begin() {
 		if (next_ != w_) change(next_); if (!w_ || active_) return;
-		m.template wr<u16>(PICTURE - 4, (u16)w_); m.template wr<u16>(PICTURE - 2, 200); kept_.clear();
+		m.template wr<u16>(PICTURE - 4, (u16)w_); m.template wr<u16>(PICTURE - 2, 200); m.template wr<u16>(ABOVE - 4, (u16)w_); m.template wr<u16>(ABOVE - 2, ROWS); kept_.clear();
 		const Kept wide[] = { { 0xf2558, PICTURE }, { 0xf255c, (u32)w_ / 2 }, { 0xf2564, 0 }, { 0xf2568, (u32)w_ - 1 }, { 0xf2574, (u32)w_ }, { 0x1bbcb4, (u32)w_ } };
 		for (auto &k : wide) { kept_.push_back({ k.at, m.template rd<u32>(S + k.at) }); m.template wr<u32>(S + k.at, k.value); }
 		apply(true); active_ = true; deck_ = false;
@@ -66,6 +68,7 @@ template <class M> class Wide {
 		if (!active_) return;
 		apply(false); for (auto &k : kept_) m.template wr<u32>(S + k.at, k.value); active_ = false; drawn_ = true;
 		u8 *to = m.ptr(surface(), 64000); for (int y = 0; y < 200; y++) memcpy(to + 320 * y, &m.mem[PICTURE + w_ * y + side()], 320);
+		for (u32 y = 0; y < ROWS; y++) memcpy(&m.mem[S + OWN_ABOVE + 320 * y], &m.mem[ABOVE + w_ * y + side()], 320);
 	}
 	int side() const { return (w_ - 320) / 2; }
 	// Before the deck, the game tilts the picture with the ship: it moves columns down on one side, up on the other (0x11fd0), in steps
@@ -77,8 +80,8 @@ template <class M> class Wide {
 		for (int k = 0; k < side(); k++) {
 			const int down = (by < 0 ? -1 : 1) * std::max(n, n + (first + k) / step);
 			for (int right = 0; right < 2; right++) {
-				u8 *p = &m.mem[PICTURE + (right ? side() + 320 + k : side() - 1 - k)]; for (int y = 0; y < 200; y++) column[y] = p[w_ * y];
-				for (int y = 0; y < 200; y++) { const int from = right ? y + down : y - down; if (from >= 0 && from < 200) p[w_ * y] = column[from]; }
+				const int x = right ? side() + 320 + k : side() - 1 - k; u8 *p = &m.mem[PICTURE + x]; for (int y = 0; y < 200; y++) column[y] = p[w_ * y];
+				for (int y = 0; y < 200; y++) { const int from = right ? y + down : y - down; if (from < 200) p[w_ * y] = from >= 0 ? column[from] : m.mem[ABOVE + w_ * std::max(0, (int)ROWS + from) + x]; }
 			}
 		}
 	}
