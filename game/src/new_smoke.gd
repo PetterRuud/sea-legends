@@ -24,6 +24,7 @@ const SHEETS := {
 ## Which moments of the smoke of a gun are in its sheets, in pictures of its simulation.
 const MOMENTS: Array[int] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 78, 81, 84]
 const GUN_SIZE := 1.45
+const THIN := 0.75  # how much of the smoke of guns right before the eye goes soon after the shot, or a broadside against the wind hides the enemy
 const FIRE_SIZE := 1.7
 const SPLASH_SIZE := 16.0
 const BLACK_LIFE := 5.0  # seconds of each cloud of black smoke; the original makes one every 15 steps, here there are BLACK_PARTS of them in that time
@@ -455,6 +456,7 @@ func _show(thing: Thing, t: float) -> void:
 		GUN:
 			frame = _moment(2 + 10 * t + 6 * (1 - exp(-t / 0.4)))
 			much *= 1 - smoothstep(3.0, 7.9, t)
+			much *= 1 - THIN * smoothstep(0.1, 0.6, t) * (1 - smoothstep(15.0, 50.0, ahead))
 			others[1] = 1 - smoothstep(0.07, 0.17, t)
 			var shine := 1 - smoothstep(0.04, 0.3, t)
 			if shine > 0:
