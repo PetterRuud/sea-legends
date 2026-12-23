@@ -242,7 +242,7 @@ func _run() -> void:
 		check("damage is read in the background", not scene._deck._paths["side"].ends_with("side_5.webp"))
 		await wait(1)
 		scene._deck.show_deck(deck)
-		check("and shown", scene._deck._paths["side"].ends_with("side_5.webp"))
+		check("and shown", scene._deck._paths["side"].ends_with("side_5.webp") and scene._deck._paths["bow"].ends_with("bow_5.webp") and scene._deck._paths["stern"].ends_with("stern_5.webp"))
 		scene.set_process(true)
 		for view in [["the bow", 0x48, 0], ["the stern", 0x50, 2]]:
 			for down in [true, false]:

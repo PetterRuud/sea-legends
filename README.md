@@ -35,8 +35,8 @@ Changes to the game. Each can be turned off in the settings:
 - **New graphics** (off unless you turn it on). So far 57 of the menu icons, the arrows and the button to the sea, made
   anew. The icons with people are still the original's.
   The text in menus, lists and conversations is written in a real font, Josefin Slab.
-  In sea battles the ship and its guns are painted anew, as wide as the screen. Gun decks and stern show damage in six states, and the
-  decks lost guns, as the original's do; the bow does not show damage yet.
+  In sea battles the ship and its guns are painted anew, as wide as the screen. It shows damage in six states, and
+  lost guns, as the original's does.
 - **Wide sea battles.** On a wide screen or window you see more sky, sea, land and ships to the left and right. The middle is as in the
   original, with the instruments where they were. Towns, menus, maps and fencing stay 4:3.
 - **Price notebook.** The game remembers the prices you have seen in each town and when. The list of towns for one kind of goods (the eye on

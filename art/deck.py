@@ -27,18 +27,25 @@ def key(f):
 def straight(p): a=p[...,3:]; return np.dstack([np.clip(p[...,:3]*255/np.maximum(a,1),0,255),a]).round().astype(np.uint8)
 W,H=4000,1667
 DARK=np.array([14,20,30.])   # below deck
-# what each state adds: a picture and x0,y0,x1,y1 in it; only a picture: what lies on its floor; only x,y,radius: a glowing spot that has gone out
+# what each state adds: a picture and x0,y0,x1,y1 in it (and how much lower to put it); only a picture: what lies on its floor; only x,y,radius: a glowing spot that has gone out;
+# only x0,y0,x1,y1: nothing is left there
 STATES={'side':[[('light',690,520,860,640),('light',150,570,360,812)],
   [('light',300,-20,700,556),('light',1040,520,1212,640)],
   [('medium',600,515,905,660),('heavy_c',925,618,1235,842),('medium',1160,-20,1510,345),('heavy_c',)],
   [('heavy_b',900,520,1250,842),('heavy_b',1160,-20,2000,560),('heavy_b',)],
   [('heavy_c',0,-20,720,556),('heavy_a',560,553,900,842),('heavy_a',600,520,900,570),('heavy_c',1400,-20,2000,560),('heavy_a',)]],
+ 'bow':[[('light_a',462,383,592,428),('light_a',735,250,820,395),('light_a',90,455,345,590),(147,521,11),(187,539,11),(188,567,11),(312,491,11)],
+  [('light_b',462,383,600,428),('light_b',565,250,640,395),('light_b',735,250,820,395),(796,358,818,378)],
+  [('medium_a',430,380,640,504),('medium_a',525,236,592,392),('medium_a',940,-20,1035,325),(615,376,642,392),('medium_a',100,465,262,600),('medium_a',)],
+  [('medium_b',430,380,575,504),('medium_c',575,380,880,504),('medium_c',525,236,850,392),(600,335,640,386),(742,292,815,386),(766,276,787,300),(508,384,590,432),(618,384,650,428),(724,384,758,430),('medium_c',1040,120,1170,370),('medium_b',),('medium_c',)],
+  [('heavy_a',395,-20,935,388),('heavy_a',170,130,404,402),('heavy_a',340,-20,404,300),('heavy_a',935,325,1040,402),(645,220,730,346),('heavy_a',655,232,722,353,58),(925,316,945,344),(800,384,952,444),('heavy_a',942,380,1035,440),('heavy_a',840,436,1035,600),
+   ('heavy_b',105,440,284,600),('heavy_b',280,472,326,600),('heavy_c',1145,470,1290,600),('heavy_a',),('heavy_b',)]],
  'stern':[[('light_a',430,358,580,432),('light_a',820,270,1030,425),(462,383,9),(485,392,9),(541,388,11),(527,412,9),(482,423,9)],
   [('light_b',820,270,1030,425)],
   [('medium_a',740,270,1030,515),('medium_a',)],
   [('medium_b',740,270,1030,515),('medium_b',)],
   [('heavy',340,240,748,515),('heavy',936,270,1030,362),('heavy',)]]}
-WHOLE={'side':'deck/side.jpg','stern':'deck/stern.webp'}; FLOOR={'side':846,'stern':515}   # where the floor begins; that of the side is seen from edge to edge
+WHOLE={'bow':'deck/bow.webp','side':'deck/side.jpg','stern':'deck/stern.webp'}; FLOOR={'bow':530,'side':846,'stern':515}   # where the floor begins; that of the side is seen from edge to edge
 def litter(cur,i,kind):   # the darker one of the two, so it gathers
     i=i.copy(); g=i[...,1]>i[...,2]*1.15; l=lambda p:cv2.GaussianBlur(p@np.array([.114,.587,.299],np.float32),(0,0),1.2)
     if kind=='side': i[i[...,1]>i[...,2]]=DARK; g[:]=False
@@ -50,10 +57,13 @@ def states(kind):
     read=lambda n:cv2.imread(n).astype(np.float32); cur=read(WHOLE[kind]); os.makedirs('../work/deck/cut',exist_ok=True); names=[WHOLE[kind]]
     for n,pieces in enumerate(STATES[kind]):
         for name,*at in pieces:
-            if not isinstance(name,str): cur=out(cur,name,*at); continue
+            if not isinstance(name,str):
+                if len(at)==2: cur=out(cur,name,*at)
+                else: cur[at[0]:at[2],name:at[1]]=(0,255,0)
+                continue
             i=read(f'deck/{kind}_{name}.jpg')
             if not at: cur=litter(cur,i,kind); continue
-            x0,y0,x1,y1=at; m=np.zeros(cur.shape[:2],np.float32); m[max(0,y0):y1,x0:x1]=1; m=cv2.GaussianBlur(m,(0,0),2.5,borderType=cv2.BORDER_REPLICATE)[...,None]; cur=cur*(1-m)+i*m
+            x0,y0,x1,y1=at[:4]; i=np.roll(i,at[4],0) if at[4:] else i; m=np.zeros(cur.shape[:2],np.float32); m[max(0,y0):y1,x0:x1]=1; m=cv2.GaussianBlur(m,(0,0),2.5,borderType=cv2.BORDER_REPLICATE)[...,None]; cur=cur*(1-m)+i*m
         names.append(f'../work/deck/cut/{kind}_{n+1}.png'); cv2.imwrite(names[-1],cur.round().astype(np.uint8))
     return names
 pts_dst=np.array([0,533,709,740,833])*2.; pts_src=np.array([0,551,773,847,985])*2.   # rail, below the gun ports, foot of the wall, planks
@@ -71,7 +81,7 @@ def store(name,p):
 for n,f in enumerate(states('side')):
     k=key(upscale(f)); fl=slice(FLOOR['side']*2+8,None); k[fl,:,:3]+=(1-k[fl,:,3:]/255)*DARK; k[fl,:,3]=255
     store(f'side_{n}',cv2.remap(blur_rows(k),x,y,cv2.INTER_LINEAR))
-for kind,files in (('bow',['deck/bow.webp']),('stern',states('stern'))):   # these fit as they are; the lowest rows are spare
+for kind,files in (('bow',states('bow')),('stern',states('stern'))):   # these fit as they are; the lowest rows are spare
     for n,f in enumerate(files): k=key(upscale(f,4)); store(f'{kind}_{n}',cv2.resize(k,(W,round(k.shape[0]*W/k.shape[1])),interpolation=cv2.INTER_AREA)[:H])
 g=key(upscale('deck/guns.jpg')); halves=[]
 for h in (g[:,:1810],g[:,1810:]):
