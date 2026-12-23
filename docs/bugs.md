@@ -23,6 +23,7 @@ the scripts are in `scripts.md`.
 | `0x3a179` | When the food runs low, the later ships of a fleet keep theirs | All of it is shared | tested |
 | `0x208eb`, `0x2095c` | A ship taken by a boat belongs to nobody, and its captain disappears | It is yours, with half of the men from the boat, and the captain your prisoner | tested |
 | `0x5155b` | "We can not escape!", then a treasure ends the battle: the ships that could not escape are lost | They stay | |
+| `0x51f93` | Your last ship is lost and you leave the battle with Esc before it ends by itself (about 10 s): no "game over", the story goes on without a ship, and at the next hour the game quits to DOS with "No ships in create_fleet" | The game is over, as without Esc | tested |
 | `0x4733f`, `0x47446` | Repairs sell a sail too many when the damage divides evenly | Rounded up | |
 | `0x46ed4`, `0x4728d` | Free repairs in a captured town are refused with 0 coins | Allowed | |
 | `0x6e68f`-`0x6e6e9` | Whether forts are damaged: large ones are counted several times, so the rumour of an attack comes too late | Counted once | tested |

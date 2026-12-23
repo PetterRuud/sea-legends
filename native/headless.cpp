@@ -1,8 +1,9 @@
 // Runs the game without a window, following a steps file. For tests and reference pictures.
 // usage: headless <game folder> <cd image or folder> <user folder> <out folder> <steps file, or - for standard input> [speed in million instructions/s] [language 0-2]
 // Steps: wait <ms>, shot <name>, raw <name> (colours, width, height and colour numbers), move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, call <hex address> <eax> <edx> <ebx> <ecx> <stack ...> (runs a function of the game, prints eax), bytes <hex address> <hex bytes>, sound on|off, set <script variable> <number>, script <line | line ...>, save <name>, load <name>, trace on|off,
-// smooth on|off, recruits on|off, notes on|off, crew on|off, deadlines on|off, battles on|off (their corrections), corrected (how many are in place), moment (what began since the last time, see moments.h), width <pixels of a battle picture>, icons <file as for icons.h>, taken (which icons are seen; * partly covered), fonts <files as for texts.h>, texts (what can be read), peek <hex address> <count> and poke <hex address> <number> (16-bit numbers at documented addresses), where (code addresses on the stack). The sound goes to <out>/sound.raw.
+// smooth on|off, recruits on|off, notes on|off, crew on|off, deadlines on|off, battles on|off (their corrections), corrected (how many are in place), moment (what began since the last time, see moments.h), width <pixels of a battle picture>, icons <file as for icons.h>, taken (which icons are seen; * partly covered), fonts <files as for texts.h>, texts (what can be read), peek <hex address> <count> and poke <hex address> <number> (16-bit numbers at documented addresses), put <hex address of a pointer> <number> [<hex offset>] (where it points: 32 bits, or a byte at the offset), where (code addresses on the stack), story <script variables ...> spots and ships (see story.h), ship <number> <hex place> <number> (changes a 16-bit number of a ship in battle), scripts on|off (a number for each script the game runs). The sound goes to <out>/sound.raw.
 #include "machine.h"
+#include "story.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -43,14 +44,21 @@ int main(int n, char **a) {
 			else if (c == "width") { s >> x; m.set_battle_width(x); }
 			else if (c == "peek") { u32 at; int n; s >> std::hex >> at >> std::dec >> n; printf("%x:", at); for (int i = 0; i < n; i++) printf(" %d", (short)m.rd<u16>(at + Machine::SHIFT + 2 * i)); printf("\n"); }
 			else if (c == "poke") { u32 at; int v; s >> std::hex >> at >> std::dec >> v; m.wr<u16>(at + Machine::SHIFT, (u16)v); }
+			else if (c == "put") { u32 at; int v; s >> std::hex >> at >> std::dec >> v; u32 o = 0; bool byte = (bool)(s >> std::hex >> o); if (u32 p = m.rd<u32>(at + Machine::SHIFT)) byte ? m.wr<u8>(p + o, (u8)v) : m.wr<u32>(p, (u32)v); }
 			else if (c == "call") { u32 at; s >> std::hex >> at >> std::dec; std::vector<u32> v; for (long long q; s >> q;) v.push_back((u32)q); v.resize(std::max<size_t>(v.size(), 4)); u32 r = m.invoke(at, v[0], v[1], v[2], v[3], { v.begin() + 4, v.end() }); printf("%x -> %d\n", at, (int)r); }
 			else if (c == "bytes") { u32 at; int v; s >> std::hex >> at; while (s >> v) m.mem[Machine::SHIFT + at++] = (u8)v; }
+			else if (c == "story") { std::vector<std::string> v; while (s >> name) v.push_back(name); printf("STORY %s\n", story::dump(m, v).c_str()); }
+			else if (c == "ships") printf("SHIPS %s\n", story::ships(m).c_str());
+			else if (c == "ship") { u32 id; int at, v; s >> id >> std::hex >> at >> std::dec >> v; story::battle(m, [&](u32 i, u32, u32 q) { if (i == id && q) m.wr<u8>(q + at, (u8)v), m.wr<u8>(q + at + 1, (u8)(v >> 8)); }); }
+			else if (c == "scripts") { s >> name; m.scripts_.heard = name != "on" ? std::function<void(const std::string &)>() : [&](const std::string &t) { u32 h = 2166136261u; for (u8 q : t) h = (h ^ q) * 16777619u; printf("SCRIPT %08x %d\n", h, (int)t.size()); }; }
+			else if (c == "spots") printf("SPOTS %s\n", story::spots(m).c_str());
 			else if (c == "trace") { s >> name; m.trace = name == "on"; }
 			else if (c == "where") { printf("eip %x", m.eip - Machine::SHIFT); for (int i = 0; i < 400; i++) { u32 v = 0; try { v = m.rd<u32>(m.r[ESP] + 4 * i) - Machine::SHIFT; } catch (Fault &) { break; } if (v >= 0x10000 && v < 0xb5b4d) printf(" %x", v); } printf("\n"); }
 			else if (c == "sound") { s >> name; m.sound.enabled = name == "on"; } else if (c == "drag") { int x2, y2; s >> x >> y >> x2 >> y2; m.mouse(x, y, 0); run(60); m.mouse(x, y, 1); run(80); m.mouse(x2, y2, 1); run(80); m.mouse(x2, y2, 0); run(60); }
 			else if (c == "log") m.log(line); else { fprintf(stderr, "bad step: %s\n", line.c_str()); return 2; }
 			fflush(stdout);
 		}
+	} catch (Quit &) {
 	} catch (std::exception &e) { printf("STOPPED at %.0f ms: %s\n", m.ms(), e.what()); shot("stopped"); code = 1;
 #ifdef CPU_TRACE
 		m.print_jumps();

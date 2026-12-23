@@ -72,6 +72,9 @@ template <class M> class Repairs {
 	void boat_takes_captain() { const u32 boat = r(DI); int captain = half(r(SI) + 0x169); if (m.mem[boat] == 0x16 && m.mem[boat + 0x10d] == 6 && captain != -1) m.invoke(0x4db10, captain); r(A) = 0; go(0x208ed); }
 	// A treasure ends the battle. Who could not escape earlier in it is not lost by that.
 	void treasure_found() { put(S + 0x14e44c, 0); r(A) = 1; go(0x51560); }
+	// All ships are lost and the player left the battle before it ended by itself: the game is over then too. The original went on without a ship,
+	// and stopped with "No ships in create_fleet" at the next hour.
+	void all_lost() { if (!get(S + 0x15013c)) put(S + 0x15013c, 1); r(A) = 0xe; go(0x51f98); }
 
 	// What an opponent aims at: its strength as a part of both together, which was rounded down to 0.
 	void part(int of, u32 on) { m.push_float((double)(s32)r(A) / std::max<s32>(1, r(of))); go(on); }
@@ -95,6 +98,7 @@ template <class M> class Repairs {
 		{ 0x40d88, { 0x3b, 0x7d, 0x42, 0x7d, 0xd3 }, &Repairs::nearest_goods }, { 0x41448, { 0x3b, 0x75, 0x46, 0x7d, 0xd3 }, &Repairs::nearest_ships }, { 0x41a6b, { 0x39, 0xce, 0x7d, 0xc1 }, &Repairs::nearest_yard },
 		{ 0x458d4, { 0x01, 0xc7 }, &Repairs::dismiss }, { 0x61ef2, { 0x31, 0xc0 }, &Repairs::full_map }, { 0x3a179, { 0xba, 0xc7, 0x1b, 0x52, 0 }, &Repairs::deal_out },
 		{ 0x208eb, { 0x31, 0xc0 }, &Repairs::boat_takes_captain }, { 0x2095c, { 0x0f, 0xbf, 0x96, 0x06, 0x04, 0, 0 }, &Repairs::boat_takes_ship }, { 0x5155b, { 0xb8, 1, 0, 0, 0 }, &Repairs::treasure_found },
+		{ 0x51f93, { 0xb8, 0xe, 0, 0, 0 }, &Repairs::all_lost },
 		{ 0x29806, { 0xf7, 0xf9 }, &Repairs::aim_crew, true }, { 0x29877, { 0xf7, 0xf9 }, &Repairs::aim_hull, true }, { 0x298bc, { 0xf7, 0xfb }, &Repairs::aim_guns, true }, { 0x2995b, { 0xf7, 0xf9 }, &Repairs::aim_sails, true },
 		{ 0x29ffa, { 0x8b, 0x41, 0x4f }, &Repairs::leader_far, true }, { 0x2558a, { 0x88, 0x82, 0x36, 1, 0, 0 }, &Repairs::surrender, true }, { 0x71493, { 0x89, 0x02 }, &Repairs::duel_strength, true },
 	};
