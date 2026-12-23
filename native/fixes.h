@@ -69,6 +69,13 @@ inline constexpr ScriptFix SCRIPTS[] = {
 	// A captured town keeps its governor and the people of the story away until the next town is left. Whoever took the town in a battle that began
 	// on leaving it, as in Caracas, never left it: Port Royal and Bridgetown then stood empty, and the story of the room was lost with the visit.
 	{ "ToCity = 0\r\n\tWork = 0\r\n\tSaveTime = time_day\r\n\tSaveDate = date", "ToCity=0\nWork=0\nScenarioNo=0\nSaveTime=time_day\nSaveDate=date" },
+	// A deserter can be pardoned once the relation with England is good again. The script that offers it went on running after every battle. After the
+	// fight with Captain John its second run ended the game with "Duplicate Group"; later runs would have deleted the story's talks. After the other
+	// two pardons it offered them again and again, and who accepted was thrown back to an early chapter.
+	{ "if ( relation ( 2, 6 ) > 0 )\r\n\tgroup_cleare_elem ( 1 )", "if(relation(2,6)>0)\nBattleProc=0 group_cleare_elem(1)" },
+	{ "event_delete ( 1 )\r\ntimer_delete ( 1 )\r\nHeroShipType = get_ship_type ( HeroShip )", "event_delete(1)\ntimer_delete(1)\nBattleProc=0\nHeroShipType=get_ship_type(HeroShip)" },
+	{ "event_delete ( 1 )\r\ntimer_delete ( 1 )\r\nHeroShip = ship_hero_get ()\r\nfleet_free ( 2 )\r\nship_hero_set ( HeroShip, 0 )\r\nset_map_point ( mapx, mapy )\r\nset_dest_point( marti_x",
+		"event_delete(1)\ntimer_delete(1)\nBattleProc=0\nHeroShip=ship_hero_get()\nfleet_free(2)\nship_hero_set(HeroShip,0)\nset_map_point(mapx,mapy)\nset_dest_point(marti_x" },
 	// Tavern: a ship's captain was looked up by the number of the ship.
 	{ "\r\n\r\n\tstrcpy ( \"pir_cap_name\", get_cap_name ( pir0_ship_ind ) )\r\n\r\npirate:\r\n\r\n\t", "\nstrcpy(\"pir_cap_name\",get_cap_name(get_ship_captain(pir0_ship_ind)))\npirate:" },
 	{ "if ( jew_ship_cap == -1 )", "if ( jew_cap_ind == -1 )" },
