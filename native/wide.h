@@ -38,20 +38,25 @@ template <class M> class Wide {
 	// 78 n^2, and ships in between. All that is needed to draw the same waves is kept from the first strip.
 	// New ships too (SHIPS in art()): the game's are left out, and where they are is told instead. They are drawn from far to near like everything, so for
 	// each pixel of land and smoke it is kept how many ships were drawn before it: those are behind it.
+	// New smoke, shots, splashes, hits and fire (SMOKE in art()) are left out and told in the same way.
 public:
 	static constexpr u8 WORLD_PIXEL = 254; static bool is_world(u8 r) { return r > 100 && r < 255; }
 	struct Ship {
 		u32 id; int kind, country, damage, states, hull; // kind: 0 warship, 1 hooker, 2 pinnace, 3 galleon, 4 fluyt, 5 pink, 6 battleship, 7 brig, 8 frigate, 9 war galleon; damage: 0 to states - 1; hull: it sinks below 100
 		int right, ahead, down; float to_right, to_ahead; // from the eye in the game's units, and where its bow points
 	};
+	struct Effect {
+		u32 id; int kind, age, frame; // kind: 0 smoke of a gun, 1 a little smoke, 2 ball, 3 splash, 4 hit, 5 fire on a ship, 6 its smoke, 7 explosion; age: in steps of the game, about 1/8 second; frame: 0 for a ball, 1 grapeshot, 2 bomb; the picture of a fire, which begins with 0 to 28, burns with 29 to 76 and goes out until 105
+		int right, ahead, up, scale, step[3]; // from the eye; step: how far a ball flies in one step of the game, east, north and up
+	};
 	struct Sea {
 		bool on = false; int width = 320, kind = 0, hour = 12, weather = 1, wave = 0; // kind: 0 day, 1 storm, 2 dawn, 3 night, 4 dusk; wave: how high, 0-1000
 		int heading = 0, lightning = -1, roll = 0, strips = 0; // heading: 1/1000 of a turn from north over east; lightning: the quarter of the horizon it is in; roll: lines at the sides
-		int ends[4] = {}, at[2] = {}, map[2] = {}, eye = 0, horizon = 0, focus = 0, bright = 256; // bright: less than 256 while the picture fades; ends: of a strip, from the eye, for n = 1; at: the eye in the heights below, both 1/65536 places; map: the place of the first of them in the world
-		std::vector<u8> heights, rest; std::vector<Ship> ships; // rest: for each pixel of the picture 0 where sky or sea is, WORLD_PIXEL less the number of ships behind it for land and smoke, 255 for what lies on top of the world
+		int ends[4] = {}, at[2] = {}, map[2] = {}, eye = 0, horizon = 0, focus = 0, bright = 256, wind[2] = {}; // wind: how far it blows in one step of the game, east and north; bright: less than 256 while the picture fades; ends: of a strip, from the eye, for n = 1; at: the eye in the heights below, both 1/65536 places; map: the place of the first of them in the world
+		std::vector<u8> heights, rest; std::vector<Ship> ships; std::vector<Effect> effects; // rest: for each pixel of the picture 0 where sky or sea is, WORLD_PIXEL less the number of ships behind it for land and smoke, 255 for what lies on top of the world
 	};
 private:
-	static constexpr u32 SEA = 16, SHIPS = 32, HAZE = 0xccdc4; u32 haze_ = 0; // the colour of the sea at the horizon
+	static constexpr u32 SEA = 16, SHIPS = 32, SMOKE = 64, HAZE = 0xccdc4; u32 haze_ = 0; // the colour of the sea at the horizon
 	static constexpr u8 KEY = 220; Sea sea_now_, sea_shown_; std::vector<u8> sea_px_, colours_; u32 colours_at_ = 0; // the colours of the sea, 80x80 places too, are KEY while the world is drawn
 	static bool is_key(u8 c) { return c == KEY; }
 	std::vector<std::vector<u8>> before_; std::vector<u8> behind_; // the world before each ship; how many ships are behind each pixel
@@ -62,6 +67,17 @@ private:
 		Ship s = { o, m.template rd<u8>(o + 0x135), m.template rd<u8>(o + 0x136), 0, m.template rd<u8>(o + 0x415), small(0x143), num(0x1f), num(0x23), num(0x27), real(0x83), real(0x8f) }; if (s.kind > 9 || s.states < 1) return false;
 		const int strong = s.hull - 100, crew = small(0x412); s.damage = std::clamp(s.states - (crew < 1 ? strong : std::min(small(0x13b) * 80 / crew + 20, strong)) / (100 / s.states + 1), 1, s.states) - 1; // as in 0x1d334
 		if (s.country == 6) s.country = variable("hero_flag"); const size_t size = 200 * (active_ ? w_ : 320); before_.emplace_back(world(), world() + size); sea_now_.ships.push_back(s); return true;
+	}
+	bool effect(u32 o) {
+		if (!(art_ & SMOKE) || !sea_now_.on) return false; static const u32 KINDS[] = { 0x17310, 0x172d0, 0x2cad0, 0x16e30, 0x16ac0, 0x19ab0, 0x19a70, 0x19a30 };
+		const u32 made = m.template rd<u32>(o + 0x1b) - S, *k = std::find(KINDS, std::end(KINDS), made); if (k == std::end(KINDS)) return false; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); };
+		Effect e = { (u32)num(1), (int)(k - KINDS), num(6), 0, num(0x1f), num(0x23), num(0x27), num(0xe5), {} };
+		if (e.kind == 2) { e.frame = m.template rd<u8>(o + 0x112); for (u32 i = 0; i < 3; i++) e.step[i] = num(0x4f + 4 * i) - num(0xf9 + 4 * i); }
+		if (e.kind == 5) if (const u32 ship = (u32)num(0x13)) { // as in 0x18660
+			const int hull = (short)m.template rd<u16>(ship + 0x143), holed = m.template rd<u8>(ship + 0x148); e.frame = e.age; if (hull < 100) e.frame = 105 - hull / 3; else if (holed > 3) e.frame = holed + 73; else while (e.frame > 76) e.frame -= 48;
+			e.frame = std::clamp(e.frame, 0, 105);
+		}
+		sea_now_.effects.push_back(e); return true;
 	}
 	void order() { // the world is finished
 		const size_t size = 200 * (active_ ? w_ : 320); const u8 *p = world(); behind_.assign(size, 0); for (size_t k = before_.size(); k--;) if (before_[k].size() == size) for (size_t i = 0; i < size; i++) if (!behind_[i] && before_[k][i] != p[i]) behind_[i] = (u8)std::min<size_t>(k + 1, 100);
@@ -87,6 +103,7 @@ private:
 	}
 	void sea_begins(u32 sky) {
 		const int w = active_ ? w_ : 320; Sea &s = sea_now_; s = {}; s.on = true; s.width = w; s.kind = (int)m.template rd<u32>(S + 0x14e454); s.wave = (int)m.template rd<u32>(S + 0x14e458); s.hour = variable("time_day"); s.weather = variable("weather");
+		const double from = (250 - (int)m.template rd<u32>(S + 0x1296d0)) * 6.283185307 / 1000, strong = (int)m.template rd<u32>(S + 0x1296c8); s.wind[0] = (int)std::lround(-strong * std::cos(from)); s.wind[1] = (int)std::lround(-strong * std::sin(from));
 		if ((int)m.template rd<u32>(sky + 0xd8) != -1) s.lightning = (int)m.template rd<u32>(sky + 0xdc);
 		memset(m.ptr(active_ ? PICTURE : surface(), 200 * w), KEY, 200 * w); memset(m.ptr(active_ ? ABOVE : S + OWN_ABOVE, ROWS * w), KEY, ROWS * w);
 	}
@@ -288,7 +305,7 @@ public:
 			case SHOW: end(); if (m.template rd<u32>(m.r[4]) == S + SHOWN) { end_front(); copying_ = true; } sea_ends(); show(); push(m.r[3]); push(m.r[2]); return;
 			case SKY_END: if (art_ & SEA) sea_begins(m.template rd<u32>(m.r[5] - 4)); m.r[4] = m.r[5]; return;
 			case STRIP: strip(m.r[0], (int)m.r[2]); push(m.r[5]); m.r[5] = m.r[4]; m.eip++; return;
-			case THING: if (ship(m.r[6])) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, THING + 5); return;
+			case THING: if (ship(m.r[6]) || effect(m.r[6])) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, THING + 5); return;
 			case FLAG: if (art_ & SHIPS && !sea_now_.ships.empty()) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, FLAG + 5); return;
 			case SHOWN: copying_ = false; call(0x85910, SHOWN + 5); return;
 			case DUEL: case MENU: own_colours(); end(); end_front(); sea_ends(); push(m.r[3]); push(m.r[1]); return;

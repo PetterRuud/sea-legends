@@ -143,7 +143,7 @@ func _process(delta: float) -> void:
 			var deck: PackedByteArray = _game.picture_deck()
 			_deck.show_deck(deck)
 			_sky.show_sea(_game.picture_sea(), not deck.is_empty())
-			_ships.show_ships(_game.picture_ships(), _sky)
+			_ships.show_ships(_game.picture_ships(), _game.picture_effects(), _sky)
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
 	elif _repaint and _stale:
@@ -184,6 +184,8 @@ func quick_load() -> void:
 	var error: String = _game.load_state(file.get_buffer(file.get_length()))
 	if error.is_empty():
 		_autosave.loaded()
+		if _ships:
+			_ships.forget()
 	_tell(error if error else "Loaded.")
 
 
@@ -191,6 +193,8 @@ func load_autosave(path: String) -> void:
 	var error: String = _game.load_state(Autosave.read(path))
 	if error.is_empty():
 		_autosave.loaded()
+		if _ships:
+			_ships.forget()
 	_tell(error if error else "Loaded.")
 
 
@@ -344,7 +348,7 @@ func _prepare_deck() -> void:
 	var on: bool = GameData.setting("new_graphics", false)
 	if on == (_deck != null):
 		return
-	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART | NewShips.ART if on else 0)
+	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART if on else 0)
 	if on:
 		_deck = NewDeck.new()
 		_rain = [NewRain.new(false), NewRain.new(true)]

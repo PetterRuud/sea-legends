@@ -61,7 +61,7 @@ const Method METHODS[] = {
 	{ "set_battle_fixes", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_fixes(as_int(a[0]) != 0); } }, // see repairs.h
 	{ "set_trade_fix", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_trade_fix(as_int(a[0]) != 0); } }, // see fixes.h
 	{ "set_light", { INT, INT, INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_light(as_int(a[0]) / 256.f, as_int(a[1]) / 256.f, as_int(a[2]) / 256.f); } }, // on the ships of battles without the original sky, 256 for as they are
-	{ "set_deck_art", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_deck_art((int)as_int(a[0])); } }, // which decks are left out in battles: 1 bow, 2 right, 4 stern, 8 left; 16 sky and sea; 32 ships, only together with 16
+	{ "set_deck_art", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_deck_art((int)as_int(a[0])); } }, // which decks are left out in battles: 1 bow, 2 right, 4 stern, 8 left; 16 sky and sea; 32 ships and 64 smoke, shots and fire, both only together with 16
 	{ "set_deadlines", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_deadlines(as_int(a[0]) != 0); } }, // the days left for the Indian treasure
 	{ "set_battle_width", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_width((int)as_int(a[0])); } }, // see wide.h
 	{ "set_fast", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->fast = as_int(a[0]) != 0; } },
@@ -108,17 +108,21 @@ const Method METHODS[] = {
 		p[0] = (u8)d.view; p[1] = (u8)d.damage; p[2] = (u8)d.guns; for (int i = 0; i < 64000; i++) p[3 + i] = g.p->front[i] ? 255 : 0;
 	} },
 	// The sky and sea left out of the newest picture, see Sea in wide.h. Empty when there is none. 32 numbers of 32 bits: width of the picture, kind, hour,
-	// weather, wave, heading, lightning, roll, strips, ends (4), at (2), map (2), eye, horizon, focus and how bright the colours are now, 1/256; the 80x80
+	// weather, wave, heading, lightning, roll, strips, ends (4), at (2), map (2), eye, horizon, focus, how bright the colours are now, 1/256, and the wind (2); the 80x80
 	// heights; then for each pixel 0 where the new sky or sea has to be.
 	{ "picture_sea", {}, BYTES, [](Game &g, Args, Ret r) {
 		const auto *s = g.p->sea.get(); const bool on = s && s->on; u8 *p = (u8 *)give_array<BYTES>(r, on ? 128 + 6400 + (s64)s->rest.size() : 0); if (!on) return; memset(p, 0, 128 + 6400);
-		const int n[] = { s->width, s->kind, s->hour, s->weather, s->wave, s->heading, s->lightning, s->roll, s->strips, s->ends[0], s->ends[1], s->ends[2], s->ends[3], s->at[0], s->at[1], s->map[0], s->map[1], s->eye, s->horizon, s->focus, s->bright }; memcpy(p, n, sizeof n);
+		const int n[] = { s->width, s->kind, s->hour, s->weather, s->wave, s->heading, s->lightning, s->roll, s->strips, s->ends[0], s->ends[1], s->ends[2], s->ends[3], s->at[0], s->at[1], s->map[0], s->map[1], s->eye, s->horizon, s->focus, s->bright, s->wind[0], s->wind[1] }; memcpy(p, n, sizeof n);
 		if (s->heights.size() == 6400) memcpy(p + 128, s->heights.data(), 6400); memcpy(p + 128 + 6400, s->rest.data(), s->rest.size());
 	} },
 	// The ships left out of the same picture, from far to near, see Ship in wide.h: for each 11 numbers of 32 bits.
 	{ "picture_ships", {}, BYTES, [](Game &g, Args, Ret r) {
 		const auto *s = g.p->sea.get(); const size_t n = s && s->on ? s->ships.size() : 0; u8 *p = (u8 *)give_array<BYTES>(r, (s64)n * 44);
 		for (size_t i = 0; i < n; i++, p += 44) { const auto &a = s->ships[i]; const int v[] = { (int)a.id, a.kind, a.country, a.damage, a.states, a.hull, a.right, a.ahead, a.down }; memcpy(p, v, 36); memcpy(p + 36, &a.to_right, 4); memcpy(p + 40, &a.to_ahead, 4); }
+	} },
+	// Smoke, shots, splashes, hits and fire left out of the same picture, see Effect in wide.h: for each 11 numbers of 32 bits.
+	{ "picture_effects", {}, BYTES, [](Game &g, Args, Ret r) {
+		const auto *s = g.p->sea.get(); const size_t n = s && s->on ? s->effects.size() : 0; static_assert(sizeof(decltype(s->effects)::value_type) == 44); void *p = give_array<BYTES>(r, (s64)n * 44); if (n) memcpy(p, s->effects.data(), n * 44);
 	} },
 	// Stereo sound made since the last call, at 49716 samples a second.
 	{ "take_sound", {}, VECTORS, [](Game &g, Args, Ret r) { g.p->sound(g.pcm); s64 n = (s64)g.pcm.size() / 2; float *d = (float *)give_array<VECTORS>(r, n); for (s64 i = 0; i < 2 * n; i++) d[i] = g.pcm[i] / 32768.0f; } },

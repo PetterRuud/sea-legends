@@ -33,6 +33,8 @@ uniform vec3 haze_colour = vec3(0.4, 0.5, 0.6);
 uniform float haze = 0.0;
 uniform vec3 lamps[3];  // where they are in the ship
 uniform float lamp_light = 0.0;
+uniform vec4 bursts[4];  // light of shots and fires, from the ship's place: right, up, away; how strong
+uniform bool lit_by_fire = false;
 
 const float FOCUS = 320.0;
 
@@ -120,6 +122,19 @@ vec3 all_around(vec3 normal) {
 	return normal.y > 0.0 ? mix(light_side, light_up, normal.y) : mix(light_side, light_down, -normal.y);
 }
 
+vec3 firelight(vec3 normal) {
+	float r = 0.0;
+	if (lit_by_fire) {
+		vec3 n = vec3(dot(normal.xz, vec2(-sight.y, sight.x)), normal.y, dot(normal.xz, sight));
+		for (int k = 0; k < 4; k++) {
+			vec3 way = bursts[k].xyz - spot;
+			float d = max(length(way), 0.01);
+			r += bursts[k].w * (0.3 + 0.7 * max(dot(n, way / d), 0.0)) / (1.0 + d * d * 0.04);
+		}
+	}
+	return r * vec3(1.0, 0.45, 0.12);
+}
+
 vec3 lamplight(vec3 normal) {
 	vec3 r = vec3(0.0);
 	if (lamp_light > 0.0) {
@@ -129,5 +144,5 @@ vec3 lamplight(vec3 normal) {
 			r += (0.35 + 0.65 * max(dot(normal, way / d), 0.0)) / (1.0 + d * d * 1.1);
 		}
 	}
-	return r * lamp_light * vec3(1.0, 0.42, 0.10);
+	return r * lamp_light * vec3(1.0, 0.42, 0.10) + firelight(normal);
 }

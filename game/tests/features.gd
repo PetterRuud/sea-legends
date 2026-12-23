@@ -281,18 +281,49 @@ func _run() -> void:
 		check("the other ship is told", others.size() == 4 * scene._ships.NUMBERS and others.decode_s32(4) in range(10) and others.decode_s32(28) > 0, others.to_int32_array())
 		check("and there is a new one for it", scene._ships.visible and scene._ships._ships.size() == 1)
 		await shot("9_ship")
+		for sheet: String in NewSmoke.SHEETS:
+			for more: String in [".webp", "_2.webp", "_way.png"] + (["_3.webp"] if NewSmoke.SHEETS[sheet].get("flames", false) else []):
+				check("moving pictures: " + sheet + more, ResourceLoader.exists("res://data/smoke/" + sheet + more))
+		var smoke: NewSmoke = scene._ships._smoke
+		var kinds := {}  # of the smoke and shots that are told
+		var shown := {}
+		game.key(0x39)
+		for i in 60:
+			await wait(0.05)
+			var told: PackedInt32Array = game.picture_effects().to_int32_array()
+			for at in range(0, told.size(), NewSmoke.NUMBERS):
+				kinds[told[at + 1]] = true
+			for id in smoke.things:
+				shown[smoke.things[id].kind] = true
+			if i == 10:
+				await shot("10_smoke")
+		game.key(0xb9)
+		check("guns: smoke, balls and where they fall are told", kinds.has(NewSmoke.GUN) and kinds.has(NewSmoke.BALL) and (kinds.has(NewSmoke.SPLASH) or kinds.has(NewSmoke.HIT)), kinds.keys())
+		check("and are to be seen", kinds.keys().all(func(k: int) -> bool: return shown.has(k)), shown.keys())
 		scene.set_process(false)
+		others = game.picture_ships()
+		check("the other ship is still there", others.size() == 4 * scene._ships.NUMBERS)
 		others.encode_s32(20, 40)  # it sinks
-		scene._ships.show_ships(others, scene._sky)
+		scene._ships.show_ships(others, PackedByteArray(), scene._sky)
 		check("it sinks as the game says", scene._ships._ships.values()[0].node.position.y < -5)
-		scene._ships.show_ships(PackedByteArray(), scene._sky)
-		check("and is gone", not scene._ships.visible and scene._ships._ships.is_empty())
+		var fire := PackedInt32Array([9000, NewSmoke.FIRE, 40, 40, 0, 4000, -400, 5600, 0, 0, 0, 9001, NewSmoke.BLACK, 1, 0, 0, 4000, 1000, 10000, 0, 0, 0])
+		scene._ships.forget()
+		scene._ships.show_ships(PackedByteArray(), fire.to_byte_array(), scene._sky)
+		check("and is gone", scene._ships._ships.is_empty())
+		check("a fire burns on, and shines", scene._ships.visible and smoke.things.size() == 2 and smoke.bursts.size() == 1, smoke.things.keys())
+		fire[2] = 41
+		fire[13] = 2
+		scene._ships.show_ships(PackedByteArray(), fire.slice(NewSmoke.NUMBERS).to_byte_array(), scene._sky)
+		check("until the game puts it out", smoke.things.size() == 1, smoke.things.keys())
+		scene._ships.forget()
+		scene._ships.show_ships(PackedByteArray(), PackedByteArray(), scene._sky)
+		check("then there is nothing", not scene._ships.visible and smoke.things.is_empty())
 		scene.set_process(true)
 		check("no rain in fair weather", not scene._rain[0].visible and not scene._rain[1].visible)
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
 		await wait_for(func() -> bool: return game.picture_deck().is_empty() and game.picture_sea().is_empty(), 5)
-		check("and the original's is back", game.picture_deck().is_empty() and game.picture_sea().is_empty() and scene._deck == null and scene._sky == null and scene._ships == null and scene._rain.is_empty() and game.picture_ships().is_empty())
+		check("and the original's is back", game.picture_deck().is_empty() and game.picture_sea().is_empty() and scene._deck == null and scene._sky == null and scene._ships == null and scene._rain.is_empty() and game.picture_ships().is_empty() and game.picture_effects().is_empty())
 		var middle := InputEventMouseMotion.new()
 		middle.position = root.size / 2
 		Input.parse_input_event(middle)

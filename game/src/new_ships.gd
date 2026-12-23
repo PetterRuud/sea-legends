@@ -2,7 +2,8 @@ class_name NewShips
 extends Control
 ## With "New graphics", the ships of battles and voyages: models instead of the original's pictures, with the same sizes, places, directions, flags and
 ## damage. The library leaves the original's out of the picture and says where they are (Ship in native/wide.h). Lies over the new sky and sea. The models
-## are drawn in a world of their own, which then lies over the sea; see shaders/ship.gdshaderinc for how they are seen.
+## are drawn in a world of their own, which then lies over the sea; see shaders/ship.gdshaderinc for how they are seen. Smoke, shots, splashes and fire
+## stand there too, see new_smoke.gd.
 
 const ART := 32  # for set_deck_art
 ## In the order of the game.
@@ -37,10 +38,17 @@ class Ship:
 	var foam: ShaderMaterial
 	var size := Vector3.ONE  # width, height, length
 	var seen := true
+	var place := Vector2.ZERO  # to the right of the eye and ahead, in metres
+	var water := 0.0  # how high the sea is there
+	var bow := Vector2.ZERO  # to the east and north
 
 	func set_all(name_of: String, value: Variant) -> void:
 		for m in materials:
 			m.set_shader_parameter(name_of, value)
+
+	func set_order(k: int) -> void:
+		for m in materials:
+			m.render_priority = k
 
 
 var _view := SubViewport.new()
@@ -52,6 +60,7 @@ var _shaders: Dictionary[String, Shader] = {}
 var _coming: Dictionary[String, bool] = {}  # being read in the background
 var _files: Dictionary[String, Resource] = {}  # that is done
 var _ships: Dictionary[int, Ship] = {}  # by what the game calls them
+var _smoke := NewSmoke.new()  # stands among them
 var _sky: NewSky
 var _on := false
 
@@ -78,6 +87,7 @@ func _init() -> void:
 	_sun.shadow_bias = 0.06
 	_sun.shadow_normal_bias = 1.5
 	_view.add_child(_sun)
+	_view.add_child(_smoke)
 	_over.set_anchors_preset(PRESET_FULL_RECT)
 	_over.mouse_filter = MOUSE_FILTER_IGNORE
 	_material.shader = load("res://shaders/ships.gdshader")
@@ -156,16 +166,17 @@ func _make(kind: int) -> Ship:
 	return made
 
 
-## What `picture_ships` of the library returned with the newest picture, after `sky` has got the sea of the same one.
-func show_ships(data: PackedByteArray, sky: NewSky) -> void:
+## What `picture_ships` and `picture_effects` of the library returned with the newest picture, after `sky` has got the sea of the same one.
+func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) -> void:
 	var count := mini(data.size() / (4 * NUMBERS), MOST)
-	if count == 0 or sky.numbers.size() < 32:
+	if sky.numbers.size() < 32 or count == 0 and effects.is_empty() and not _smoke.busy():
 		if _on:
 			_on = false
 			hide()
 			_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			for id: int in _ships.keys():
 				_drop(id)
+			_smoke.clear()
 		return
 	_sky = sky
 	var whole := data.to_int32_array()
@@ -186,6 +197,11 @@ func show_ships(data: PackedByteArray, sky: NewSky) -> void:
 	var rightward := (right - left) / 2 / (78 * METRES * n[0] / 320.0)
 	var compass := n[5] / 1000.0 * TAU
 	var mirrored := PackedVector4Array()
+	var shared := {
+		eye = eye, horizon = horizon, roll = roll, canvas = canvas, picture = Vector2(n[0], 200), rest = sky.rest, heights = sky.heights, eye_at = eye_at,
+		rightward = rightward, forward = forward, ships = float(maxi(count, 1)),
+	}
+	var fleet: Array[Ship] = []
 	var any := false
 	for i in count:
 		var at := (first + i) * NUMBERS
@@ -209,7 +225,7 @@ func show_ships(data: PackedByteArray, sky: NewSky) -> void:
 		var beam := Vector2(-bow_way.y, bow_way.x) * 7.0
 		var h: Array[float] = []
 		for p: Vector2 in [half, -half, beam, -beam]:
-			h.append(_height(sky.heights_now, here + p / 16.2) * RISE)
+			h.append(height(sky.heights_now, here + p / 16.2) * RISE)
 		var water := (h[0] + h[1] + h[2] + h[3]) / 4
 		ship.node.visible = absf(FOCUS * side) < canvas.x / 2 + FOCUS * ship.size.z / away
 		any = any or ship.node.visible
@@ -228,18 +244,13 @@ func show_ships(data: PackedByteArray, sky: NewSky) -> void:
 		ship.set_all("across", FOCUS * side)
 		ship.set_all("away", away)
 		ship.set_all("water", water)
-		ship.set_all("eye", eye)
-		ship.set_all("horizon", horizon)
-		ship.set_all("roll", roll)
-		ship.set_all("canvas", canvas)
-		ship.set_all("picture", Vector2(n[0], 200))
-		ship.set_all("rest", sky.rest)
-		ship.set_all("heights", sky.heights)
-		ship.set_all("eye_at", eye_at)
-		ship.set_all("rightward", rightward)
-		ship.set_all("forward", forward)
+		for k: String in shared:
+			ship.set_all(k, shared[k])
 		ship.set_all("ordered", float(i))
-		ship.set_all("ships", float(count))
+		ship.place = Vector2(side, 1) * away
+		ship.water = water
+		ship.bow = Vector2(sin(bow), cos(bow))
+		fleet.append(ship)
 		ship.set_all("damage", whole[at + 3] / maxf(whole[at + 4] - 1, 1))
 		ship.set_all("haze", (1 - exp(-away / 5000)) * 0.75)
 		for flag in ship.flags:
@@ -250,20 +261,22 @@ func show_ships(data: PackedByteArray, sky: NewSky) -> void:
 	for id: int in _ships.keys():
 		if not _ships[id].seen:
 			_drop(id)
+	_smoke.show_effects(effects, sky, fleet, shared)
 	_material.set_shader_parameter("canvas", canvas)
 	_material.set_shader_parameter("roll", roll)
 	_material.set_shader_parameter("rest", sky.rest)
 	_material.set_shader_parameter("count", count)
 	mirrored.resize(MOST)
 	_material.set_shader_parameter("mirrored", mirrored)
-	_eye.transform = Transform3D(Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)), Vector3(0, 110, (count - 1) * APART / 2))
-	_eye.size = maxf(110.0, ((count - 1) * APART + 110) / maxf(canvas.x / canvas.y, 1.0))
+	_eye.transform = Transform3D(Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)), Vector3(0, 110, maxi(count - 1, 0) * APART / 2))
+	_eye.size = maxf(110.0, (maxi(count - 1, 0) * APART + 110) / maxf(canvas.x / canvas.y, 1.0))
 	if not _on:
 		_on = true
 		show()
-	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any else SubViewport.UPDATE_ONCE
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any or _smoke.busy() else SubViewport.UPDATE_ONCE
 	_fit()
 	_light(sky)
+	_smoke.move(0)
 
 
 func _drop(id: int) -> void:
@@ -279,16 +292,23 @@ func _fit() -> void:
 		_view.size = wanted
 
 
-func _process(_delta: float) -> void:
+## When another moment of the game is loaded.
+func forget() -> void:
+	_smoke.clear()
+
+
+func _process(delta: float) -> void:
+	_smoke.take_ready()
 	for file: String in _coming.keys():
 		if ResourceLoader.load_threaded_get_status("res://data/ships/" + file) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			_take(file)
 	if _on:
+		_smoke.move(delta)
 		_light(_sky)
 
 
 ## The heights of the sea between the places of its map, as in waves.gdshaderinc.
-static func _height(map: PackedByteArray, p: Vector2) -> float:
+static func height(map: PackedByteArray, p: Vector2) -> float:
 	var o := p.floor()
 	var f := p - o
 	var g := Vector2.ONE - f
@@ -329,15 +349,17 @@ func _light(sky: NewSky) -> void:
 	var lamps := sky.lamp_light()
 	var foam := _linear(look["foam_colour"])
 	var haze := _linear(look["far_colour"])
+	var lights := {sun_colour = sun, light_up = up + bolt, light_side = side + bolt, light_down = down + bolt * 0.4, haze_colour = haze}
 	for id in _ships:
 		var ship := _ships[id]
-		ship.set_all("sun_colour", sun)
-		ship.set_all("light_up", up + bolt)
-		ship.set_all("light_side", side + bolt)
-		ship.set_all("light_down", down + bolt * 0.4)
-		ship.set_all("haze_colour", haze)
+		for k: String in lights:
+			ship.set_all(k, lights[k])
 		ship.set_all("lamp_light", lamps)
+		ship.set_all("lit_by_fire", not _smoke.bursts.is_empty())
+		if _smoke.bursts:
+			ship.set_all("bursts", _smoke.lights_at(ship.place, ship.water))
 		ship.foam.set_shader_parameter("colour", foam)
+	_smoke.set_light(lights, Vector3(sky.sun.x, maxf(sky.sun.y, 0.02), sky.sun.z), 1 - smoothstep(0.05, 0.6, bright))
 	_material.set_shader_parameter("bright", sky.bright)
 	var way := Vector3(sky.sun.x, maxf(sky.sun.y, 0.02), -sky.sun.z)
 	_sun.look_at_from_position(way * 100, Vector3.ZERO, Vector3.UP if absf(way.y) < 0.99 else Vector3.RIGHT)

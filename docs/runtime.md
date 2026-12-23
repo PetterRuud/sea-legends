@@ -65,7 +65,7 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   the six states of damage only one of each deck is on the graphics card; the next is read in the background and shown about 0.1 s later.
 - With "New graphics", the sky and the sea are left out too, in battles and on voyages (`Sea` in `native/wide.h`). Where the sky is
   finished (0x16594) the picture is filled with one colour, 220, and while the world is drawn the 80x80 colours of the sea are that one
-  colour as well. So ships, land and smoke still hide each other and sink behind waves as they did, and every pixel that is 220 at the end is
+  colour as well. So ships, land and what floats still hide each other and sink behind waves as they did, and every pixel that is 220 at the end is
   sky or sea. `picture_sea` gives those pixels, and what the game knew: the 80x80 heights, the place, the heading, the horizon, the roll,
   the hour (script variable `time_day`), the weather and lightning. `new_sky.gd` draws from that:
   - The sea (`shaders/sea.gdshader`) is a grid over the same heights, seen from the same place, but smooth between them. Twelve small waves,
@@ -76,7 +76,7 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   - The original decides about day, dawn, dusk, night and storm (0x14e454) when a battle or voyage begins, and changes only the palette.
     Here the light goes on: an hour in five minutes in battles, but not into the next hour of the game; on voyages an hour in 0.7 s, behind
     the clock of the game, which runs through a day in three.
-  - What else is left of the original's world (land, smoke) is shown in the colours of the day (the first palette in the player's own
+  - What else is left of the original's world (land, boats, floating pieces) is shown in the colours of the day (the first palette in the player's own
     `BATTLE.RES`) times the new light.
 - With "New graphics", the ships are left out too, and their flags (0x8bba1 and 0x1d854, `Ship` in `native/wide.h`). `picture_ships` tells of
   each, from far to near: class, country, damage as the original counts it (0x1d334), hull, place from the eye and where its bow points.
@@ -87,10 +87,20 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     (`shaders/ship.gdshaderinc`). All models are in one small world of their own, 160 m apart, with one sun and its shadows, and that picture
     is laid over the sea (`shaders/ships.gdshader`), with what the water mirrors.
   - The hull ends where the waves are, from the same heights as the sea. As in the original, waves nearer than half the way hide it.
-  - Smoke and land: the library compares the picture before each ship with the finished one, so each pixel knows how many ships are behind it.
+  - Land and boats: the library compares the picture before each ship with the finished one, so each pixel knows how many ships are behind it.
   - The models are made by `art/ships.py` in Blender: hulls from free models of Poly Haven (CC0), bent to the lines of the original's ships;
     masts, sails and ropes by number. The red of a corner's colour is the damage at which that part is gone. `art/ships_paint.py` makes the
     textures. Nothing in them is from the original. Each class has its own file, so any of them can be replaced.
+- With "New graphics", smoke, shots, splashes, hits, fires and explosions are left out too (`Effect` in `native/wide.h`). `picture_effects` tells
+  of each: kind, age in steps of the game (1/8 s), place from the eye, the way of a ball and the picture of a fire. `picture_sea` has the wind.
+  `new_smoke.gd` shows something new there, in the small world of the ships:
+  - Between two steps everything moves on by itself, as fast as the game moves it. The game's objects are not changed.
+  - Smoke, dust and splashes go on for up to two seconds after the original's object is gone, so they can fade away.
+  - Smoke, flames and water are moving pictures (`game/data/smoke`), simulated and drawn in Blender or by number (`art/smoke/make.sh`); nothing in
+    them is from the original. They hold how the smoke looks with light from each of six sides, so the sun of any hour can light it, and up to
+    four flashes or fires nearby. A second set of pictures says how things move to the next picture, so 36 of them are smooth.
+  - The original makes a cloud of black smoke every 15 steps. Here there are five in that time, from where the fire is then.
+  - They have the depth of the ship they are at, a little more or less, and are drawn from far to near with the ropes and the foam of the ships.
 - Rain (`new_rain.gd`) falls when the original has a storm: a veil under the deck and drops over it, but not over instruments and messages.
   The lanterns at the stern (`shaders/deck.gdshader`) burn from about 19:45 to 5:45, as long as they are whole in the painting.
 - A duel begins while the world is still being drawn (0x71290), so everything that is changed for a picture has to be put back there too.
@@ -153,7 +163,7 @@ The dialogue `to_026` sets `Date9`, the day the governor of Tortuga told you of 
 
 ## New graphics
 
-So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, and in battles and on voyages the ships, the sky and the sea (see above). The game itself is not changed:
+So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, and in battles and on voyages the ships, their guns' smoke, shots and fires, the sky and the sea (see above). The game itself is not changed:
 
 - `native/icons.h` looks for the original's icons in the finished picture, as colour numbers, where they are always exactly the same. It
   puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.
