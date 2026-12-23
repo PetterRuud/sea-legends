@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://beydein7sor6v"
-path="res://.godot/imported/side.webp-79c294b77c31edd99aafb26021ad107b.ctex"
+uid="uid://b7yqmwitl5rnx"
+path="res://.godot/imported/side_1.webp-f3cca416a7bfc0831f3b1b194c8a7258.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://data/deck/side.webp"
-dest_files=["res://.godot/imported/side.webp-79c294b77c31edd99aafb26021ad107b.ctex"]
+source_file="res://data/deck/side_1.webp"
+dest_files=["res://.godot/imported/side_1.webp-f3cca416a7bfc0831f3b1b194c8a7258.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.92
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

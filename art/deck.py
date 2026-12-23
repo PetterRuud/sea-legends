@@ -1,5 +1,7 @@
-# Makes game/data/deck from the two pictures in art/deck, which were made with Tripo for this port: cuts them out of the green, doubles their size,
+# Makes game/data/deck from the pictures in art/deck, which were made with Tripo for this port: cuts them out of the green, doubles their size,
 # fits the deck to the original's rail and gun ports, and puts a shadow under the guns. 4000x1667 is 576x200 pixels of the original.
+# The deck has six states, like the original's. Each keeps what is broken in the one before and adds pieces of the damaged pictures, which are the same
+# deck, laid exactly over the whole one.
 # usage, in art: uv run --with opencv-python-headless,torch,pillow python deck.py <realesr-general-x4v3.pth, see repaint_license.txt>
 import numpy as np, cv2, os, sys, torch, torch.nn as nn
 def upscale(f):
@@ -23,7 +25,25 @@ def key(f):
     return np.dstack([col*a[...,None],a*255])   # premultiplied
 def straight(p): a=p[...,3:]; return np.dstack([np.clip(p[...,:3]*255/np.maximum(a,1),0,255),a]).round().astype(np.uint8)
 W,H=4000,1667
-k=key(upscale('deck/side.jpg'))
+DARK=np.array([14,20,30.])   # below deck
+# what each state adds: x0,y0,x1,y1 in the picture, or what lies on the floor
+STATES=[[('light',690,520,860,640),('light',150,570,360,812)],
+ [('light',300,-20,700,556),('light',1040,520,1212,640)],
+ [('medium',600,515,905,660),('heavy_c',925,618,1235,842),('medium',1160,-20,1510,345),('heavy_c',)],
+ [('heavy_b',900,520,1250,842),('heavy_b',1160,-20,2000,560),('heavy_b',)],
+ [('heavy_c',0,-20,720,556),('heavy_a',560,553,900,842),('heavy_a',600,520,900,570),('heavy_c',1400,-20,2000,560),('heavy_a',)]]
+WALL=846   # its foot
+def litter(cur,i):   # the darker one of the two, so it gathers
+    i=i.copy(); i[i[...,1]>i[...,2]]=DARK; l=lambda p:cv2.GaussianBlur(p@np.array([.114,.587,.299],np.float32),(0,0),1.2)
+    m=np.clip((l(cur)-l(i)-12)/20,0,1)[...,None]; m[:WALL]=0; return cur*(1-m)+i*m
+def states():
+    read=lambda n:cv2.imread(f'deck/{n}.jpg').astype(np.float32); cur=read('side'); os.makedirs('../work/deck/cut',exist_ok=True); names=['deck/side.jpg']
+    for n,pieces in enumerate(STATES):
+        for name,*at in pieces:
+            if not at: cur=litter(cur,read(name)); continue
+            x0,y0,x1,y1=at; m=np.zeros(cur.shape[:2],np.float32); m[max(0,y0):y1,x0:x1]=1; m=cv2.GaussianBlur(m,(0,0),2.5,borderType=cv2.BORDER_REPLICATE)[...,None]; cur=cur*(1-m)+read(name)*m
+        names.append(f'../work/deck/cut/side_{n+1}.png'); cv2.imwrite(names[-1],cur.round().astype(np.uint8))
+    return names
 pts_dst=np.array([0,533,709,740,833])*2.; pts_src=np.array([0,551,773,847,985])*2.   # rail, below the gun ports, foot of the wall, planks
 Y=np.arange(H); src=np.interp(Y,pts_dst,pts_src).astype(np.float32); slope=np.gradient(src)
 def blur_rows(im):
@@ -32,11 +52,13 @@ def blur_rows(im):
         s=(hi-lo)/(pts_dst[list(pts_src).index(hi)]-pts_dst[list(pts_src).index(lo)]); a,b=int(lo),int(hi)+4
         if s>1.05: out[a:b]=cv2.sepFilter2D(im,-1,np.ones(1),cv2.getGaussianKernel(9,(s-1)*.6+.05))[a:b]
     return out
-x,y=np.meshgrid(np.arange(W,dtype=np.float32),src); d=cv2.remap(blur_rows(k),x,y,cv2.INTER_LINEAR)
+x,y=np.meshgrid(np.arange(W,dtype=np.float32),src)
 def store(name,p):
     from PIL import Image
     os.makedirs('../game/data/deck',exist_ok=True); Image.fromarray(straight(p)[...,[2,1,0,3]]).save(f'../game/data/deck/{name}.webp',quality=90,alpha_quality=95,method=6)
-store('side',d)
+for n,f in enumerate(states()):
+    k=key(upscale(f)); fl=slice(WALL*2+8,None); k[fl,:,:3]+=(1-k[fl,:,3:]/255)*DARK; k[fl,:,3]=255
+    store(f'side_{n}',cv2.remap(blur_rows(k),x,y,cv2.INTER_LINEAR))
 g=key(upscale('deck/guns.jpg')); halves=[]
 for h in (g[:,:1810],g[:,1810:]):
     m=h[...,3]>40; ys=np.where(m.any(1))[0]; xs=np.where(m.any(0))[0]; halves.append(h[ys[0]:ys[-1]+1,xs[0]:xs[-1]+1])

@@ -12,7 +12,12 @@ const FOOT := 1658  # where their wheels stand
 const AHEAD := Vector2(205, 408)  # muzzle and foot in the picture of the one that points away from you
 const ASLANT := Vector2(441, 424)  # and of the others, which point to the right
 
-var _side: Texture2D = load("res://data/deck/side.webp")
+const SIDE := "res://data/deck/side_%d.webp"  # whole, and five states of damage, as the original's
+const WIDTH := 4000
+
+var _side: Texture2D
+var _damage := -1  # the one in _side
+var _coming := -1  # the one being read, meanwhile the old one stays
 var _ahead: Texture2D = load("res://data/deck/gun_ahead.webp")
 var _aslant: Texture2D = load("res://data/deck/gun_aslant.webp")
 var _front: ImageTexture
@@ -35,6 +40,8 @@ func _init() -> void:
 func show_deck(data: PackedByteArray) -> void:
 	var view := data[0] if data else -1
 	var guns := data[2] if data else 0
+	if view >= 0:
+		_take_side(data[1])
 	if view != _view or guns != _guns:
 		_view = view
 		_guns = guns
@@ -47,6 +54,19 @@ func show_deck(data: PackedByteArray) -> void:
 	else:
 		_front = ImageTexture.create_from_image(image)
 		(material as ShaderMaterial).set_shader_parameter("front", _front)
+
+
+## Each takes 35 MB on the graphics card, so there is only one at a time. During a battle the next one is read in the background.
+func _take_side(damage: int) -> void:
+	if _coming < 0 and damage != _damage:
+		_coming = damage
+		ResourceLoader.load_threaded_request(SIDE % damage)
+	if _coming < 0 or _view >= 0 and ResourceLoader.load_threaded_get_status(SIDE % _coming) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	_side = ResourceLoader.load_threaded_get(SIDE % _coming)
+	_damage = _coming
+	_coming = -1
+	queue_redraw()
 
 
 func _draw() -> void:
@@ -65,7 +85,7 @@ func _draw() -> void:
 func _put(what: Texture2D, at: Vector2, turned: bool) -> void:
 	var width := what.get_width()
 	if _view == LEFT:
-		at.x = _side.get_width() - at.x - width
+		at.x = WIDTH - at.x - width
 		turned = not turned
-	var left := size.x / 2 + (at.x - _side.get_width() / 2.0) * PIXEL
+	var left := size.x / 2 + (at.x - WIDTH / 2.0) * PIXEL
 	draw_texture_rect(what, Rect2(left, at.y * PIXEL, width * PIXEL * (-1 if turned else 1), what.get_height() * PIXEL), false)

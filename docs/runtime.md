@@ -59,7 +59,8 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
 - With "New graphics", the gun decks are left out: after the world the game draws on an empty picture (colour 0), and at the end what it drew there
   (instruments, messages) is put over the world. `picture_deck` tells the view, the damage, the guns left and which pixels lie on top;
   `new_deck.gd` paints the new deck over the picture, with holes at those pixels. This works at any width, also 4:3. The pictures in
-  `game/data/deck` are made by `art/deck.py` from pictures made with Tripo for this port; nothing in them is from the original.
+  `game/data/deck` are made by `art/deck.py` from pictures made with Tripo for this port; nothing in them is from the original. Of
+  the six states of damage only the one in use is on the graphics card; the next is read in the background and shown about 0.1 s later.
 - Snapshots are taken between two worlds and without the changes, so they fit any width.
 
 When the program is not the known version, nothing is changed and battles stay 4:3.
