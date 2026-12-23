@@ -14,6 +14,8 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `godot.cpp` | the Godot class |
 | `wide.h` | wide sea battles |
 | `notes.h` | the price notebook |
+| `crew.h` | the page "Crew and Pay" |
+| `pen.h` | text and icons on the original's pages, for these two |
 | `moments.h` | tells when a town, a battle or a room begins, for the autosave |
 | `scripts.h` | corrects mistakes in the scripts of the original as it runs them |
 | `headless.cpp` | runs without a window from a list of steps, for tests |
@@ -61,6 +63,20 @@ pictures (`Machine::invoke` runs one of them at once).
   empty. Its page is the page of a town with other contents.
 - Switched off, no notes are taken; the ones already there stay.
 - Snapshots are taken without the changes, as with wide battles. When the program is not the known version, nothing is changed.
+
+## Crew and Pay
+
+`crew.h` puts `int 0xf9` at three places. Before a list is shown (`0x34c90`) it adds a row to the captain's list if there is none, so a
+game that was going on before has it too. The row has a type whose function does nothing in the original, and opens the page that lists
+the towns of one good, with other contents. The rows are not part of the original's saves. The page changes nothing.
+
+What it says follows the original's daily update (`0x397c0`); in eight tested cases leadership then went the way the page said:
+
+- The men eat 0.003 of a unit of food each a day. With food for two days or more leadership rises by 2-6, 2-4 or 1-3, by level of
+  difficulty. With less it falls by 4%, with none by 13%.
+- Pay is added up daily and becomes a debt monthly. While it is owed, `0x14d2ca` counts the days at sea. From the third day on leadership
+  falls by 1-6% a day, more the longer it takes and the more is owed per man. Paying gives some of it back.
+- In port none of this happens and leadership stays as it is. The code works out one more, but then stores the old number.
 
 ## Repainted pictures
 

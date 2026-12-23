@@ -37,6 +37,8 @@ Changes to the game. Each can be turned off in the settings:
 - **Price notebook.** The game remembers the prices you have seen in each town and when. The list of towns for one kind of goods (the eye on
   the goods in a shop, then click) shows them, best place to sell first. "Trade Info" has a new line, "All prices": where each kind of goods
   was cheapest and where it sold best. The notes are part of the saved game.
+- **Crew and Pay.** A new line in your captain's list. Its page shows how long the food lasts, what the crew is owed and for how long, the
+  pay of this month so far, how many men and captains you have, and whether your leadership rises or falls, and why.
 - **Autosave** (off unless you turn it on). The last three are kept. One is made when you reach a town, set sail or quit, and when you enter
   a room if the last one is five minutes old. Load them from the port menu; "Continue" on the start screen takes the newest.
 - **Speech and effects without hiss** (off unless you turn it on). They are recorded at 11 kHz; playing them the old way adds noise above that,

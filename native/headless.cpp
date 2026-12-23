@@ -1,7 +1,7 @@
 // Runs the game without a window, following a steps file. For tests and reference pictures.
 // usage: headless <game folder> <cd image or folder> <user folder> <out folder> <steps file, or - for standard input> [speed in million instructions/s] [language 0-2]
 // Steps: wait <ms>, shot <name>, raw <name> (colours, width, height and colour numbers), move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, sound on|off, set <script variable> <number>, script <line | line ...>, save <name>, load <name>, trace on|off,
-// smooth on|off, recruits on|off, notes on|off, moment (what began since the last time, see moments.h), width <pixels of a battle picture>, icons <file as for icons.h>, taken (which icons are seen; * partly covered), fonts <files as for texts.h>, texts (what can be read), peek <hex address> <count> and poke <hex address> <number> (16-bit numbers at documented addresses), where (code addresses on the stack). The sound goes to <out>/sound.raw.
+// smooth on|off, recruits on|off, notes on|off, crew on|off, moment (what began since the last time, see moments.h), width <pixels of a battle picture>, icons <file as for icons.h>, taken (which icons are seen; * partly covered), fonts <files as for texts.h>, texts (what can be read), peek <hex address> <count> and poke <hex address> <number> (16-bit numbers at documented addresses), where (code addresses on the stack). The sound goes to <out>/sound.raw.
 #include "machine.h"
 #include <chrono>
 #include <fstream>
@@ -34,6 +34,7 @@ int main(int n, char **a) {
 			else if (c == "script") { std::getline(s, name); std::replace(name.begin(), name.end(), '|', '\n'); m.call(0x54210, name + "\n", 0); run(5); }
 			else if (c == "recruits") { s >> name; m.set_recruits(name == "on"); }
 			else if (c == "notes") { s >> name; m.set_notes(name == "on"); }
+			else if (c == "crew") { s >> name; m.set_crew(name == "on"); }
 			else if (c == "smooth") { s >> name; m.sound.smooth = name == "on"; }
 			else if (c == "moment") printf("moment %d %s at %.0f\n", m.moments.take(), m.moments.place().c_str(), m.ms());
 			else if (c == "width") { s >> x; m.set_battle_width(x); }

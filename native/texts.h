@@ -126,7 +126,7 @@ private:
 		int end = r.x; for (auto &l : k.letters) { int gap = l.x - end; if (&l != &k.letters[0] && gap >= 4) r.text.push_back(' '); r.text.push_back((u8)font.glyphs[l.glyph].code); end = l.x + font.glyphs[l.glyph].w; }
 		for (size_t j = 0; j < r.text.size(); j++) if (r.text[j] == '0' || r.text[j] == 'O') { // the same picture
 			auto digit = [&](size_t q) { return q < r.text.size() && ((r.text[q] >= '1' && r.text[q] <= '9') || r.text[q] == '%'); }; auto mark = [&](size_t q) { return q < r.text.size() && (r.text[q] == '.' || r.text[q] == ',' || r.text[q] == '0'); };
-			bool number = digit(j - 1) || digit(j + 1) || (mark(j + 1) && digit(j + 2)) || (mark(j - 1) && digit(j - 2)) || (j + 1 == r.text.size() && (!j || r.text[j - 1] == ' ' || r.text[j - 1] == '0')); r.text[j] = number ? '0' : 'O';
+			bool number = digit(j - 1) || digit(j + 1) || (mark(j + 1) && digit(j + 2)) || (mark(j - 1) && digit(j - 2)) || ((j + 1 == r.text.size() || r.text[j + 1] == ' ') && (!j || r.text[j - 1] == ' ' || r.text[j - 1] == '0')); r.text[j] = number ? '0' : 'O';
 		}
 		int w = r.w + 2 * M, h = r.h + 2 * M; k.ink.assign(w * h, 0); for (auto &l : k.letters) { auto &g = font.glyphs[l.glyph]; for (int a = 0; a < g.w; a++) for (int b = 0; b < font.h; b++) if (g.columns[a] >> b & 1) k.ink[(b + M) * w + l.x - r.x + a + M] = 1; }
 		auto beside = [&](int d, int but) { int n[256] = {}, all = 0; for (int b = 1; b < h - 1; b++) for (int a = 1; a < w - 1; a++) if (k.ink[b * w + a] == 1 && k.ink[(b + d) * w + a + d] != 1) { int q = at(r.x - M + a + d, r.y - M + b + d); if (q >= 0 && q != but) n[q]++; if (q != but) all++; }

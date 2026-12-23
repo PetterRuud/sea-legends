@@ -9,10 +9,11 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "pen.h"
 
-template <class M> class Notes {
-	using u8 = uint8_t; using u16 = uint16_t; using u32 = uint32_t; using s16 = int16_t; using s32 = int32_t;
-	static constexpr u32 S = 0x400000;
+template <class M> class Notes : Pen<M> {
+	using u8 = uint8_t; using u16 = uint16_t; using u32 = uint32_t; using s16 = int16_t; using s32 = int32_t; using P = Pen<M>;
+	using P::m; using P::S; using P::language; using P::colour; using P::inside; using P::write; using P::picture; using P::show; using P::icon;
 	enum Reg { A, C, D, B, SP, BP, SI, DI };
 	enum : u32 { SEEN = 0x43e7c, TOWNS = 0x410c0, TOWNS_LOOP = 0x41150, TOWNS_END = 0x41229, ROW_MADE = 0x32fe5, ROW = 0x4483b, ROW_SHOWN = 0x44885, ROW_HIDDEN = 0x4481f, PAGE = 0x40280, PAGE_BUTTONS = 0x40292, PAGE_TEXT = 0x402b2, PAGE_WAIT = 0x40af7, PAGE_END = 0x40b35, PAGE_AGAIN = 0x401e7, EVENT = 0x3c5a0, EVENT_LEAVE = 0x3c5bc };
 	struct Hook { u32 at; std::vector<u8> was; };
@@ -24,7 +25,7 @@ template <class M> class Notes {
 	static constexpr u32 ALL = TOWN_COUNT; // the number of the page with all goods, after the towns
 	static constexpr const char *VARIABLE = "port_price_notes", *KEY = "prices";
 	struct Note { int buy = 0, sell = 0, day = 0; };
-	M &m; bool hooked_ = false; int page_ = 0, pages_ = 0; bool open_ = false, leave_ = false;
+	bool hooked_ = false; int page_ = 0, pages_ = 0; bool open_ = false, leave_ = false;
 
 	u32 get(u32 at) const { return m.template rd<u32>(at); }
 	int number(u32 at) const { return m.template rd<s16>(S + at); } // 16 bits, at a documented address
@@ -45,8 +46,7 @@ template <class M> class Notes {
 		u8 *p = &m.mem[at + ENTRY * (town * GOODS + good)]; digits(p, 2, std::min(buy, 8099)); digits(p + 2, 2, std::min(sell, 8099)); digits(p + 4, 3, std::clamp(day, 0, 728999));
 	}
 
-	// --- drawing, with the original's functions
-	int language() const { return std::clamp(number(0x128f98), 0, 2); }
+	// --- drawing
 	const char *word(int n) const {
 		static const char *const W[][3] = { { "Buy", "Kauf", "Achat" }, { "Sell", "Verk.", "Vente" }, { "Seen", "Am", "Vu" }, { "All prices", "Alle Preise", "Tous les prix" }, { "Buy cheapest", "Billigster Kauf", "Achat au mieux" }, { "Sell best", "Bester Verkauf", "Vente au mieux" }, { "Price", "Preis", "Prix" }, { "Town", "Stadt", "Ville" }, { "Goods", "Waren", "Biens" } };
 		return W[n][language()];
@@ -59,11 +59,6 @@ template <class M> class Notes {
 		std::string name = std::string(MONTHS[language()] + 3 * month, 3), n = std::to_string(d + 1); return language() ? n + " " + name : name + " " + n;
 	}
 	std::string when(int day, int now) const { return now - day < 365 ? date(day) : ">1" + std::string(language() == 1 ? " J." : language() ? " an" : " yr"); }
-	void colour() { m.invoke(0x2f8d0, 0xe); }
-	static bool inside(int x, int y) { return x >= 0 && y >= 0 && x < 600 && y < 460; } // the original crashes on text that is off the screen
-	void write(int x, int y, const std::string &text) { if (inside(x, y) && !text.empty()) m.invoke(0x318c0, m.scratch(text), x, y); }
-	u32 picture(u32 file, int a, int b, int c = -1) { const u32 N = ~0u; u32 id = m.invoke(0x7baeb, S + file, a, b, c, { N, N, N, N, N, N, N }); return id == N ? 0 : m.invoke(0x80920, id, N, N, N, { N, N, N, N, N, N }); }
-	void show(int x, int y, u32 sprite) { if (sprite && inside(x, y)) m.invoke(0x934a0, x, y, sprite, m.invoke(0x7dcf0)); }
 	std::string town(int t) { return (const char *)m.ptr(S + 0x15131c + 386 * t, 32); }
 	std::string good(int g) { return (const char *)m.ptr(S + 0x135380 + 52 * g, 40); }
 
@@ -92,7 +87,7 @@ template <class M> class Notes {
 		}
 		pages_ = ((int)rows.size() + ROWS - 1) / ROWS; colour(); write(44, 16, word(3)); write(152, 16, word(4)); write(388, 16, word(5)); write(44, 38, word(8)); for (int x : { 152, 388 }) write(x, 38, word(6)), write(x + 48, 38, word(7)), write(x + (x > 200 ? 178 : 170), 38, word(2));
 		for (int i = page_ * ROWS; i < std::min((int)rows.size(), (page_ + 1) * ROWS); i++) {
-			auto &r = rows[i]; int y = 60 + (i - page_ * ROWS) * 27; show(12, y, picture(0x155d0d, 5, r.icon, 0)); write(44, y + 5, good(r.good));
+			auto &r = rows[i]; int y = 60 + (i - page_ * ROWS) * 27; icon(12, y, r.icon); write(44, y + 5, good(r.good));
 			for (int k = 0; k < 2; k++) { int t = k ? r.high : r.low, x = k ? 388 : 152; auto &n = notes[t * GOODS + r.good]; write(x, y + 5, std::to_string(k ? n.sell : n.buy)); write(x + 48, y + 5, town(t)); write(x + (k ? 178 : 170), y + 5, when(n.day, now)); }
 		}
 	}
@@ -110,7 +105,7 @@ template <class M> class Notes {
 
 public:
 	bool on = false;
-	explicit Notes(M &machine) : m(machine) {}
+	explicit Notes(M &machine) : P(machine) {}
 	void reset() { hooked_ = open_ = leave_ = false; page_ = pages_ = 0; insert(); } // after the memory was replaced
 	void insert() { // Leaves the code alone when it is not the known one.
 		if (hooked_) return; for (auto &h : HOOKS) if (memcmp(&m.mem[S + h.at], h.was.data(), h.was.size())) return;

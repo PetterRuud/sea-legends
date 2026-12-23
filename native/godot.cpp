@@ -57,6 +57,7 @@ const Method METHODS[] = {
 	{ "set_recruits", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_recruits(as_int(a[0]) != 0); } }, // see fixes.h
 	{ "set_smooth", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_smooth(as_int(a[0]) != 0); } }, // speech and effects without hiss
 	{ "set_notes", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_notes(as_int(a[0]) != 0); } }, // the price notebook
+	{ "set_crew", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_crew(as_int(a[0]) != 0); } }, // the page "Crew and Pay"
 	{ "set_battle_width", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_width((int)as_int(a[0])); } }, // see wide.h
 	{ "set_fast", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->fast = as_int(a[0]) != 0; } },
 	{ "get_mode", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.p->playing); } }, // 0 scenes, 1 battle, 2 fencing
