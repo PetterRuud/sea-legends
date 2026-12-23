@@ -106,10 +106,14 @@ func _run() -> void:
 	var corrections: int = game.get_corrections()
 	data.save_setting("battle_fixes", true)
 	scene._close_menu()
-	check("corrections of the original are in place", corrections > 30 and game.get_corrections() == corrections + 8, [corrections, game.get_corrections()])
+	check("corrections of the original are in place", corrections > 30 and game.get_corrections() == corrections + 11, [corrections, game.get_corrections()])
 	data.save_setting("battle_fixes", false)
+	data.save_setting("trade_fix", true)
 	scene._close_menu()
-	check("and those for battles can be taken back", game.get_corrections() == corrections, game.get_corrections())
+	check("the one for trade is on its own", game.get_corrections() == corrections + 1, game.get_corrections())
+	data.save_setting("trade_fix", false)
+	scene._close_menu()
+	check("and they can be taken back", game.get_corrections() == corrections, game.get_corrections())
 
 	# A damaged quick save must not harm the running game.
 	check("damaged save is refused", game.load_state(game.save_state().slice(0, 5000000)) != "", game.load_state(PackedByteArray([1, 2, 3])))

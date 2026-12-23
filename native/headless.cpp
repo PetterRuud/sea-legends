@@ -38,6 +38,7 @@ int main(int n, char **a) {
 			else if (c == "crew") { s >> name; m.set_crew(name == "on"); }
 			else if (c == "corrected") { auto q = m.corrected(); printf("%d of %d corrections in place\n", q.first, q.second); }
 			else if (c == "battles") { s >> name; m.set_battle_fixes(name == "on"); }
+			else if (c == "trade") { s >> name; m.set_trade_fix(name == "on"); }
 			else if (c == "deadlines") { s >> name; m.set_deadlines(name == "on"); }
 			else if (c == "smooth") { s >> name; m.sound.smooth = name == "on"; }
 			else if (c == "moment") printf("moment %d %s at %.0f\n", m.moments.take(), m.moments.place().c_str(), m.ms());

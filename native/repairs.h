@@ -93,7 +93,7 @@ template <class M> class Repairs {
 	void duel_strength() { put(r(D), r(A)); put(r(D) + 4, std::max(1, (s32)r(A) / 5)); go(0x71495); }
 
 	const std::vector<Place> places_ = {
-		{ 0x3a3ce, { 0xbd, 0x64, 0, 0, 0 }, &Repairs::gunners_learn }, { 0x3a3fe, { 0xbd, 0x64, 0, 0, 0 }, &Repairs::sailors_learn }, { 0x3a35a, { 0xb9, 0x64, 0, 0, 0 }, &Repairs::fighters_learn },
+		{ 0x3a3ce, { 0xbd, 0x64, 0, 0, 0 }, &Repairs::gunners_learn, true }, { 0x3a3fe, { 0xbd, 0x64, 0, 0, 0 }, &Repairs::sailors_learn, true }, { 0x3a35a, { 0xb9, 0x64, 0, 0, 0 }, &Repairs::fighters_learn, true },
 		{ 0x39c5d, { 0x0f, 0xbf, 0xd6 }, &Repairs::gunners_forget }, { 0x39d2a, { 0x0f, 0xbf, 0xd6 }, &Repairs::fighters_forget },
 		{ 0x40d88, { 0x3b, 0x7d, 0x42, 0x7d, 0xd3 }, &Repairs::nearest_goods }, { 0x41448, { 0x3b, 0x75, 0x46, 0x7d, 0xd3 }, &Repairs::nearest_ships }, { 0x41a6b, { 0x39, 0xce, 0x7d, 0xc1 }, &Repairs::nearest_yard },
 		{ 0x458d4, { 0x01, 0xc7 }, &Repairs::dismiss }, { 0x61ef2, { 0x31, 0xc0 }, &Repairs::full_map }, { 0x3a179, { 0xba, 0xc7, 0x1b, 0x52, 0 }, &Repairs::deal_out },

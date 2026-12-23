@@ -73,19 +73,20 @@ public:
 	}
 	enum Mode { SCENE, BATTLE, FENCING };
 	Mode playing() const { u32 fence, battle; memcpy(&fence, &mem[SHIFT + 0x1561cc], 4); memcpy(&battle, &mem[SHIFT + 0x14e408], 4); return fence ? FENCING : battle ? BATTLE : SCENE; }
-	bool battle_fixes = false;
+	bool battle_fixes = false, trade_fix = false;
 	bool recruits = false;   // the change of that name in fixes.h. Change it with set_recruits once the game runs.
 	void set_battle_width(int w) { wide_.width(std::clamp(w, 320, 576) & ~3); } // 320, or as wide as the screen: 240 lines high in these units
 	void set_notes(bool on) { notes_.on = on; } // the price notebook
 	void set_crew(bool on) { crew_.on = on; } // the page "Crew and Pay"
 	void set_deadlines(bool on) { deadline.on = on; } // the days left for the Indian treasure
 	void set_battle_fixes(bool on) { battle_fixes = on; fix(FLEETS, on); repairs.battles(on); } // the mistakes whose correction changes how hard battles are
+	void set_trade_fix(bool on) { trade_fix = on; fix(TRADE, on); } // changes the prices, see fixes.h
 	void set_recruits(bool on) { recruits = on; fix(RECRUITS, on); }
-	void fix_bugs() { fix(DIVISION, true); for (auto &f : PRICES) fix(f, true); for (auto &f : BUGS) fix(f, true); set_battle_fixes(battle_fixes); }
+	void fix_bugs() { fix(DIVISION, true); for (auto &f : PRICES) fix(f, true); for (auto &f : BUGS) fix(f, true); set_battle_fixes(battle_fixes); set_trade_fix(trade_fix); }
 	// Leaves the code alone when it is not what the fix was made for.
 	void fix(const Fix &f, bool on) { auto &from = on ? f.was : f.now, &to = on ? f.now : f.was; u8 *p = &mem[SHIFT + f.at]; if (!memcmp(p, from.data(), from.size())) memcpy(p, to.data(), to.size()); }
 	// How many corrections are in place, of how many. For tests.
-	std::pair<int, int> corrected() const { int n = repairs.count(), all = repairs.total(); auto look = [&](const Fix &f) { all++; n += !memcmp(&mem[SHIFT + f.at], f.now.data(), f.now.size()); }; for (auto &f : BUGS) look(f); for (auto &f : PRICES) look(f); look(DIVISION); if (battle_fixes) look(FLEETS); return { n, all }; }
+	std::pair<int, int> corrected() const { int n = repairs.count(), all = repairs.total(); auto look = [&](const Fix &f) { all++; n += !memcmp(&mem[SHIFT + f.at], f.now.data(), f.now.size()); }; for (auto &f : BUGS) look(f); for (auto &f : PRICES) look(f); look(DIVISION); if (battle_fixes) look(FLEETS); if (trade_fix) look(TRADE); return { n, all }; }
 	bool skip_intro = false; // presses Escape in each animation before the first menu
 
 	void key(u8 scancode) { if (scancode != 0xe0) down_[scancode & 127] = !(scancode & 128); keys_.push_back(scancode); }

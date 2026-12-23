@@ -49,10 +49,12 @@ Changes to the game. Each can be turned off in the settings:
 - **Speech and effects without hiss** (off unless you turn it on). They are recorded at 11 kHz; playing them the old way adds noise above that,
   which this takes away. Music stays as it is.
 - **Large fleets find new crew.** In the original no town offers anyone once the men on all your ships outnumber your leadership.
-- **Mistakes of the original corrected.** Shots no longer fly through the bow of a ship, crews learn from battles, beaten captains become
+- **Mistakes of the original corrected.** Shots no longer fly through the bow of a ship, beaten captains become
   prisoners whatever their name, "nearest friendly town" is a friendly one, and more: `docs/bugs.md` and `docs/scripts.md`.
-- **Mistakes that change how hard battles are** (off unless you turn it on). Opponents also aim at your sails and guns, enemy fleets on the
+- **Mistakes that change how hard battles are** (off unless you turn it on). Your crews learn from battles, opponents also aim at your sails and guns, enemy fleets on the
   hardest level do not shrink when you are strong, and a few more.
+- **Trade of other ships corrected** (off unless you turn it on). They look at what a town really needs. Prices then differ more from town to
+  town, so trading pays better than in the original.
 
 Controller:
 

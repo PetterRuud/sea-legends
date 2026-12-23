@@ -13,13 +13,11 @@ the scripts are in `scripts.md`.
 |---|---|---|---|
 | `0x2bf97` | Shots: a rough first test takes "hits the front" for "misses", so shots fly through the bow of ships and parts of forts | The exact test after it decides | tested |
 | `0x4db58` | A beaten captain is not taken prisoner if the name has a U, n or k as 1st, 2nd or 3rd letter (Enrique, Andres, Anthony ...) | Only "Unknown" is left out | tested |
-| `0x3a35a`-`0x3a3fe` | The crew learns nothing from a battle: divided by 100 before multiplying | Learns 10-40 % of what is missing, by result and capture | tested |
 | `0x39c5d`, `0x39d2a` | Without battles the skill of gunners and fighters falls below 0; from -10 on the guns are not loaded again | Not below 0 | tested |
 | `0x40d88`, `0x41448`, `0x41a6b` and the lines that print | "Nearest friendly town" shows the nearest town, which is hostile, or is missing; on the page of shipyards always missing | The nearest friendly one | tested, not the shipyards |
 | `0x458d4` | Dismissed men get their part of the pay owed, but it stays owed | The debt falls by what was paid | tested |
 | `0x61ef2` | The sea map holds 32 marks. Battles fill it, then places of missions are left out silently | The oldest mark of a battle makes room | tested |
 | `0x3f814` | Ship's log: after "Restart Game" the size of the old log is still believed, and lines are written behind the new one | Its real size | tested |
-| `0x6c059` | Other ships' trade: what a town needs is read from another town's shop | From its own | |
 | `0x3a179` | When the food runs low, the later ships of a fleet keep theirs | All of it is shared | tested |
 | `0x208eb`, `0x2095c` | A ship taken by a boat belongs to nobody, and its captain disappears | It is yours, with half of the men from the boat, and the captain your prisoner | tested |
 | `0x5155b` | "We can not escape!", then a treasure ends the battle: the ships that could not escape are lost | They stay | |
@@ -38,10 +36,22 @@ the scripts are in `scripts.md`.
 | `0xcd230` | Hardest level: once you are strong (15) enemy fleets become smaller; the last number of a table is missing | 0.41 after 0.38, 0.39, 0.40; the number is a guess |
 | `0x29ffa` | The leader of an enemy fleet takes `dx + dy` for both parts of the distance: 0 along a diagonal, where you are ignored | The distance |
 | `0x2558a` | The captain of a ship that surrenders stays on it | Your prisoner, as when it is boarded |
+| `0x3a35a`-`0x3a3fe` | The crew learns nothing from a battle itself: divided by 100 before multiplying | Learns 0-50 % of what is missing, by result and capture |
 | `0x71493` | You start a duel at full strength however wounded | A fifth of your health, like the opponent |
 
 In a gun battle of 161 hits 22 were ones that the original would have let through (`0x2bf97`). With this setting opponents were seen to choose
 the guns, and a duel at health 30 began with strength 6 instead of 20. Aiming at sails and a surrender were not seen in play.
+
+Crews that learn make battles easier from one to the next, since only yours do: gunners at 40 are at 61 after a battle won and at 98 after ten.
+
+## Setting "Correct the trade of other ships", off by default
+
+| Address | Original | Port |
+|---|---|---|
+| `0x6c059` | What a town needs is read from another town's shop | From its own |
+
+The game was balanced with this mistake. Measured over two years without the player: 7.7 instead of 11.7 merchants set out each day, the
+highest price of a kind of goods is 53 % above the lowest instead of 37 %, and 2 % of the goods are sold out instead of 0.1 %.
 
 ## Not changed
 
