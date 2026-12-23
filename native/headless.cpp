@@ -1,6 +1,6 @@
 // Runs the game without a window, following a steps file. For tests and reference pictures.
 // usage: headless <game folder> <cd image or folder> <user folder> <out folder> <steps file, or - for standard input> [speed in million instructions/s] [language 0-2]
-// Steps: wait <ms>, shot <name>, raw <name> (colours, width, height and colour numbers), move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, sound on|off, set <script variable> <number>, script <line | line ...>, save <name>, load <name>, trace on|off,
+// Steps: wait <ms>, shot <name>, raw <name> (colours, width, height and colour numbers), move x y, click x y, rclick x y, drag x y x2 y2, key <scancode>, log <text>, call <hex address> <eax> <edx> <ebx> <ecx> <stack ...> (runs a function of the game, prints eax), bytes <hex address> <hex bytes>, sound on|off, set <script variable> <number>, script <line | line ...>, save <name>, load <name>, trace on|off,
 // smooth on|off, recruits on|off, notes on|off, crew on|off, deadlines on|off, moment (what began since the last time, see moments.h), width <pixels of a battle picture>, icons <file as for icons.h>, taken (which icons are seen; * partly covered), fonts <files as for texts.h>, texts (what can be read), peek <hex address> <count> and poke <hex address> <number> (16-bit numbers at documented addresses), where (code addresses on the stack). The sound goes to <out>/sound.raw.
 #include "machine.h"
 #include <chrono>
@@ -41,6 +41,8 @@ int main(int n, char **a) {
 			else if (c == "width") { s >> x; m.set_battle_width(x); }
 			else if (c == "peek") { u32 at; int n; s >> std::hex >> at >> std::dec >> n; printf("%x:", at); for (int i = 0; i < n; i++) printf(" %d", (short)m.rd<u16>(at + Machine::SHIFT + 2 * i)); printf("\n"); }
 			else if (c == "poke") { u32 at; int v; s >> std::hex >> at >> std::dec >> v; m.wr<u16>(at + Machine::SHIFT, (u16)v); }
+			else if (c == "call") { u32 at; s >> std::hex >> at >> std::dec; std::vector<u32> v; for (long long q; s >> q;) v.push_back((u32)q); v.resize(std::max<size_t>(v.size(), 4)); u32 r = m.invoke(at, v[0], v[1], v[2], v[3], { v.begin() + 4, v.end() }); printf("%x -> %d\n", at, (int)r); }
+			else if (c == "bytes") { u32 at; int v; s >> std::hex >> at; while (s >> v) m.mem[Machine::SHIFT + at++] = (u8)v; }
 			else if (c == "trace") { s >> name; m.trace = name == "on"; }
 			else if (c == "where") { printf("eip %x", m.eip - Machine::SHIFT); for (int i = 0; i < 400; i++) { u32 v = 0; try { v = m.rd<u32>(m.r[ESP] + 4 * i) - Machine::SHIFT; } catch (Fault &) { break; } if (v >= 0x10000 && v < 0xb5b4d) printf(" %x", v); } printf("\n"); }
 			else if (c == "sound") { s >> name; m.sound.enabled = name == "on"; } else if (c == "drag") { int x2, y2; s >> x >> y >> x2 >> y2; m.mouse(x, y, 0); run(60); m.mouse(x, y, 1); run(80); m.mouse(x2, y2, 1); run(80); m.mouse(x2, y2, 0); run(60); }
