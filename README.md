@@ -37,6 +37,8 @@ Changes to the game. Each can be turned off in the settings:
   The text in menus, lists and conversations is written in a real font, Josefin Slab.
   In sea battles the ship and its guns are painted anew, as wide as the screen. It shows damage in six states, and
   lost guns, as the original's does.
+  The sky and the sea of battles and voyages are new too, with the hour and the weather of the game: sunrise, day, sunset, a night with
+  moon and stars, and storms with lightning. On a voyage the days go by. The waves are the original's, so ships ride on them as before.
 - **Wide sea battles.** On a wide screen or window you see more sky, sea, land and ships to the left and right. The middle is as in the
   original, with the instruments where they were. Towns, menus, maps and fencing stay 4:3.
 - **Price notebook.** The game remembers the prices you have seen in each town and when. The list of towns for one kind of goods (the eye on

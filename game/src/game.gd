@@ -45,6 +45,7 @@ var _pixels: PackedByteArray
 var _icons: NewIcons  # while "New graphics" is on
 var _icons_wanted := false  # as soon as they are prepared
 var _deck: NewDeck  # also with "New graphics"
+var _sky: NewSky  # and this
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -137,7 +138,9 @@ func _process(delta: float) -> void:
 		if _icons:
 			_icons.show_picture(_game.picture_icons(), _game.picture_texts())
 		if _deck:
-			_deck.show_deck(_game.picture_deck())
+			var deck: PackedByteArray = _game.picture_deck()
+			_deck.show_deck(deck)
+			_sky.show_sea(_game.picture_sea(), not deck.is_empty())
 	elif _repaint and _stale:
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -336,14 +339,26 @@ func _prepare_deck() -> void:
 	var on: bool = GameData.setting("new_graphics", false)
 	if on == (_deck != null):
 		return
-	_game.set_deck_art(NewDeck.VIEWS if on else 0)
+	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART if on else 0)
 	if on:
 		_deck = NewDeck.new()
 		picture.add_child(_deck)
 		picture.move_child(_deck, 0)
+		_sky = NewSky.new()
+		_sky.light_changed.connect(_light_ships)
+		picture.add_child(_sky)
+		picture.move_child(_sky, 0)
 	else:
 		_deck.queue_free()
 		_deck = null
+		_sky.queue_free()
+		_sky = null
+
+
+func _light_ships(light: Color) -> void:
+	_deck.self_modulate = light
+	var ships := _sky.ship_light()
+	_game.set_light(int(ships.r * 256), int(ships.g * 256), int(ships.b * 256))
 
 
 func _prepare_repaint() -> void:

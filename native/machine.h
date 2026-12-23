@@ -60,7 +60,8 @@ public:
 
 	// Everything the game is doing at this moment. Only between calls of run_ms.
 	std::vector<u8> snapshot() {
-		while (wide_.active() && !quit) run_ms(0.25); // not while the code is changed for a wide picture
+		for (int i = 0; wide_.active() && !quit && i < 20000; i++) run_ms(0.25); // not while the code is changed for a wide picture; that takes a moment
+		wide_.stop();
 		wide_.remove(); notes_.remove(); crew_.remove(); deadline.remove(); repairs.remove(); moments.remove(); scripts_.remove(); State s; state(s); wide_.insert(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); return std::move(s.data);
 	}
 	// Continues from a snapshot. When it cannot be used, this throws and nothing has changed.
@@ -134,8 +135,13 @@ public:
 	bool picture(std::vector<u8> &rgba, int &w, int &h) {
 		std::vector<u8> px; if (!indices(px, w, h)) return false; replace(px, w, h);
 		rgba.resize((size_t)w * h * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
-		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4); return true;
+		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4);
+		sea = mode_ == 0x13 && !planar_ ? wide_.sea(vram_.data(), px, w) : Sea();
+		if (sea.on) { int sum = 0; for (int i = 72; i < 600; i++) sum += pal_[i]; const int full[] = { 15394, 15394, 8538, 9892, 8538 }; sea.bright = std::min(256, sum * 256 / full[std::clamp(sea.kind, 0, 4)] + 1); light(rgba, px, w); } return true;
 	}
+	// The sky and sea that were left out of the last picture, see wide.h; set_deck_art(16) for that.
+	using Sea = Wide<Machine>::Sea; Sea sea;
+	void set_light(float r, float g, float b) { light_[0] = r; light_[1] = g; light_[2] = b; } // on the ships, while the sky is left out: 1 for as they are
 	// The same as colour numbers. The colours: red, green and blue of each, 0 to 63.
 	const u8 *palette() const { return pal_; }
 	bool indices(std::vector<u8> &px, int &w, int &h) {
@@ -154,6 +160,22 @@ private:
 	struct Vector { u16 sel; u32 off; } vec_[256] = {};
 	double us_ = 0; u32 top_ = HEAP, low_ = LOWDOS; u16 next_sel_ = 0x80; u32 dta_ = 0; int depth_ = 0;
 	std::map<int, std::unique_ptr<Drives::File>> open_; std::vector<Drives::Found> found_;
+	float light_[3] = { 1, 1, 1 }; std::vector<u8> day_; // the game's colours of the day, from its file
+	// The ships in the colours of the day times the light: those of the game for dawn, dusk and night would be darkened twice, and are too violet for the new sky.
+	void light(std::vector<u8> &rgba, const std::vector<u8> &px, int w) {
+		if (day_.empty()) { // the palettes of battles lie one after the other, the day's first; 18 and 45 are grey
+			day_.assign(768, 0); std::vector<u8> d(768); auto f = drives.open("C:\\BATTLE.RES"); if (f) { f->pos = 0x88135; if (drives.read(*f, d.data(), 768) == 768 && d[54] == 60 && d[56] == 60 && d[135] == 23 && d[137] == 23) day_ = d; }
+		}
+		const bool own = sea.kind < 2 || !day_[54]; const u8 *p = own ? pal_ : day_.data(); const float by = own ? 1 : sea.bright / 256.f;
+		u8 lit[256][3]; for (int i = 0; i < 256; i++) for (int k = 0; k < 3; k++) lit[i][k] = (u8)std::min(255.f, p[3 * i + k] * 255 / 63 * by * light_[k] + 0.5f);
+		std::vector<u8> &r = sea.rest; for (int i = 0; i < w * 200; i++) if (r[i] == Wide<Machine>::WORLD_PIXEL) memcpy(&rgba[4 * i], lit[px[i]], 3);
+		// Where the sky begins, the colours of the ships go on for two pixels, so that nothing of the original's shines through at their edges.
+		std::vector<u8> done(r); for (int pass = 0; pass < 2; pass++) {
+			std::vector<u8> before(done); for (int y = 0; y < 200; y++) for (int x = 0; x < w; x++) if (int i = y * w + x; !before[i]) for (int d : { -1, 1, -w, w }) {
+				const int j = i + d; if (j < 0 || j >= 200 * w || (d == -1 && !x) || (d == 1 && x == w - 1) || !before[j]) continue; memcpy(&rgba[4 * i], &rgba[4 * j], 4); done[i] = 1; break;
+			}
+		}
+	}
 	Wide<Machine> wide_{ *this }; Notes<Machine> notes_{ *this }; Crew<Machine> crew_{ *this };
 	std::map<std::string, int> odd_; bool down_[128] = {}; double skip_at_ = 0;
 

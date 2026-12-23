@@ -20,6 +20,13 @@ func wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
 
+## Until it is so; a busy computer needs longer.
+func wait_for(what: Callable, seconds := 10.0) -> void:
+	var end := Time.get_ticks_msec() + int(seconds * 1000)
+	while not what.call() and Time.get_ticks_msec() < end:
+		await process_frame
+
+
 func press(code: Key, ctrl := false) -> void:
 	for down in [true, false]:
 		var e := InputEventKey.new()
@@ -117,7 +124,7 @@ func _run() -> void:
 
 	# A damaged quick save must not harm the running game.
 	check("damaged save is refused", game.load_state(game.save_state().slice(0, 5000000)) != "", game.load_state(PackedByteArray([1, 2, 3])))
-	await wait(0.5)
+	await wait_for(func() -> bool: return game.is_running() == 1, 5)
 	check("and the game goes on", game.is_running() == 1)
 
 	# The controller, if the system lets the test pretend there is one.
@@ -192,7 +199,7 @@ func _run() -> void:
 	if args.size() > 2:
 		await press(KEY_F12)
 		check("loads the duel", game.load_state(FileAccess.get_file_as_bytes(args[2])) == "")
-		await wait(0.1)
+		await wait_for(func() -> bool: return game.get_mode() == 2, 5)
 		check("fencing", game.get_mode() == 2, game.get_mode())
 		var e := InputEventKey.new()
 		e.physical_keycode = KEY_Q
@@ -252,10 +259,22 @@ func _run() -> void:
 			deck = game.picture_deck()
 			check("%s is new too" % view[0], deck.size() == 64003 and deck[0] == view[2] and scene._deck._view == view[2], deck.slice(0, 3))
 			await shot("9_deck_%d" % view[2])
+		var sea: PackedByteArray = game.picture_sea()
+		var numbers := sea.slice(0, 84).to_int32_array()
+		check("the sky and the sea are new", scene._sky.visible and sea.size() == 6528 + numbers[0] * 200 and numbers[8] > 0 and numbers[18] > 0, numbers)
+		var free := 0
+		for i in range(6528, sea.size()):
+			free += int(sea[i] == 0)
+		check("and take much of the picture", free > numbers[0] * 60, free)
+		check("in the light of the hour", absf(scene._sky.hour - numbers[2]) < 1.0, scene._sky.hour)
+		check("it is darker at night, and in a storm", sky_light(1.0, 0.0) < sky_light(6.0, 0.0) and sky_light(6.0, 0.0) < sky_light(12.0, 0.0) and sky_light(12.0, 1.0) < sky_light(12.0, 0.0))
+		for weather: String in ["few", "some", "many", "storm"]:
+			for part: String in ["shape", "sun_0", "sun_1", "sun_2"]:
+				check("clouds: %s %s" % [weather, part], ResourceLoader.exists("res://data/sky/%s_%s.webp" % [weather, part]))
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
-		await wait(0.5)
-		check("and the original's is back", game.picture_deck().is_empty() and scene._deck == null)
+		await wait_for(func() -> bool: return game.picture_deck().is_empty() and game.picture_sea().is_empty(), 5)
+		check("and the original's is back", game.picture_deck().is_empty() and game.picture_sea().is_empty() and scene._deck == null and scene._sky == null)
 		var middle := InputEventMouseMotion.new()
 		middle.position = root.size / 2
 		Input.parse_input_event(middle)
@@ -263,7 +282,7 @@ func _run() -> void:
 		check("the pointer is where it was", scene._pointer.distance_to(Vector2(320, 240)) < 2, scene._pointer)
 		var saved: PackedByteArray = game.save_state()
 		check("saves and loads in a wide battle", game.load_state(saved) == "")
-		await wait(0.5)
+		await wait_for(func() -> bool: return scene._texture.get_width() == 428, 5)
 		check("which goes on", game.is_running() == 1 and scene._texture.get_width() == 428, game.get_error())
 		root.size = Vector2i(1680, 720)
 		await wait(0.5)
@@ -289,7 +308,7 @@ func _run() -> void:
 		await wait(0.2)
 		check("Ctrl+H closes it", not scene.menu.visible and scene.menu._panel == null)
 		help_at = game.get_time()
-		await wait(0.4)
+		await wait_for(func() -> bool: return game.get_time() > help_at + 200, 5)
 		check("and the game goes on", game.get_time() > help_at + 200)
 		await press(KEY_F12)
 		await shot("13_menu")
@@ -538,3 +557,7 @@ func click(game: Object, at: Vector2i) -> void:
 	game.mouse(at.x, at.y, 1)
 	await wait(0.1)
 	game.mouse(at.x, at.y, 0)
+
+
+func sky_light(hour: float, storm: float) -> float:
+	return ((load("res://src/new_sky.gd") as GDScript).colours_at(hour, storm)["deck"] as Color).get_luminance()

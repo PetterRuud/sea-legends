@@ -60,7 +60,8 @@ const Method METHODS[] = {
 	{ "set_crew", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_crew(as_int(a[0]) != 0); } }, // the page "Crew and Pay"
 	{ "set_battle_fixes", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_fixes(as_int(a[0]) != 0); } }, // see repairs.h
 	{ "set_trade_fix", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_trade_fix(as_int(a[0]) != 0); } }, // see fixes.h
-	{ "set_deck_art", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_deck_art((int)as_int(a[0])); } }, // which decks are left out in battles: 1 bow, 2 right, 4 stern, 8 left
+	{ "set_light", { INT, INT, INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_light(as_int(a[0]) / 256.f, as_int(a[1]) / 256.f, as_int(a[2]) / 256.f); } }, // on the ships of battles without the original sky, 256 for as they are
+	{ "set_deck_art", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_deck_art((int)as_int(a[0])); } }, // which decks are left out in battles: 1 bow, 2 right, 4 stern, 8 left; 16 sky and sea
 	{ "set_deadlines", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_deadlines(as_int(a[0]) != 0); } }, // the days left for the Indian treasure
 	{ "set_battle_width", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_width((int)as_int(a[0])); } }, // see wide.h
 	{ "set_fast", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->fast = as_int(a[0]) != 0; } },
@@ -105,6 +106,14 @@ const Method METHODS[] = {
 	{ "picture_deck", {}, BYTES, [](Game &g, Args, Ret r) {
 		const auto &d = g.p->deck; const bool on = d.view >= 0 && g.p->front.size() == 64000; u8 *p = (u8 *)give_array<BYTES>(r, on ? 64003 : 0); if (!on) return;
 		p[0] = (u8)d.view; p[1] = (u8)d.damage; p[2] = (u8)d.guns; for (int i = 0; i < 64000; i++) p[3 + i] = g.p->front[i] ? 255 : 0;
+	} },
+	// The sky and sea left out of the newest picture, see Sea in wide.h. Empty when there is none. 32 numbers of 32 bits: width of the picture, kind, hour,
+	// weather, wave, heading, lightning, roll, strips, ends (4), at (2), map (2), eye, horizon, focus and how bright the colours are now, 1/256; the 80x80
+	// heights; then for each pixel 0 where the new sky or sea has to be.
+	{ "picture_sea", {}, BYTES, [](Game &g, Args, Ret r) {
+		const auto *s = g.p->sea.get(); const bool on = s && s->on; u8 *p = (u8 *)give_array<BYTES>(r, on ? 128 + 6400 + (s64)s->rest.size() : 0); if (!on) return; memset(p, 0, 128 + 6400);
+		const int n[] = { s->width, s->kind, s->hour, s->weather, s->wave, s->heading, s->lightning, s->roll, s->strips, s->ends[0], s->ends[1], s->ends[2], s->ends[3], s->at[0], s->at[1], s->map[0], s->map[1], s->eye, s->horizon, s->focus, s->bright }; memcpy(p, n, sizeof n);
+		if (s->heights.size() == 6400) memcpy(p + 128, s->heights.data(), 6400); memcpy(p + 128 + 6400, s->rest.data(), s->rest.size());
 	} },
 	// Stereo sound made since the last call, at 49716 samples a second.
 	{ "take_sound", {}, VECTORS, [](Game &g, Args, Ret r) { g.p->sound(g.pcm); s64 n = (s64)g.pcm.size() / 2; float *d = (float *)give_array<VECTORS>(r, n); for (s64 i = 0; i < 2 * n; i++) d[i] = g.pcm[i] / 32768.0f; } },

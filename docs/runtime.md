@@ -62,6 +62,21 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   `new_deck.gd` paints the new deck over the picture, with holes at those pixels. This works at any width, also 4:3. The pictures in
   `game/data/deck` are made by `art/deck.py` from pictures made with Tripo for this port; nothing in them is from the original. Of
   the six states of damage only one of each deck is on the graphics card; the next is read in the background and shown about 0.1 s later.
+- With "New graphics", the sky and the sea are left out too, in battles and on voyages (`Sea` in `native/wide.h`). Where the sky is
+  finished (0x16594) the picture is filled with one colour, 220, and while the world is drawn the 80x80 colours of the sea are that one
+  colour as well. So ships, land and smoke still hide each other and sink behind waves as they did, and every pixel that is 220 at the end is
+  sky or sea. `picture_sea` gives those pixels, and what the game knew: the 80x80 heights, the place, the heading, the horizon, the roll,
+  the hour (script variable `time_day`), the weather and lightning. `new_sky.gd` draws from that:
+  - The sea (`shaders/sea.gdshader`) is a grid over the same heights, seen from the same place, but smooth between them. Twelve small waves,
+    what they mirror, light and foam are made in the shader. Waves smaller than a pixel are left out, or the distance would flicker.
+  - The clouds are pictures of the whole horizon, 360 x 45 degrees, for four kinds of weather, made by `art/sky.py`; nothing in them is
+    from the original. They hold how much cloud there is, how far away, and how it is lit from eight places of the sun, so one picture works for
+    all hours. Colours by the hour are in `new_sky.gd`.
+  - The original decides about day, dawn, dusk, night and storm (0x14e454) when a battle or voyage begins, and changes only the palette.
+    Here the light goes on: an hour in five minutes in battles, but not into the next hour of the game; on voyages an hour in 0.7 s, behind
+    the clock of the game, which runs through a day in three.
+  - The original's ships are shown in the colours of the day (the first palette in the player's own `BATTLE.RES`) times the new light.
+- A duel begins while the world is still being drawn (0x71290), so everything that is changed for a picture has to be put back there too.
 - Snapshots are taken between two worlds and without the changes, so they fit any width.
 
 When the program is not the known version, nothing is changed and battles stay 4:3.
@@ -121,7 +136,7 @@ The dialogue `to_026` sets `Date9`, the day the governor of Tortuga told you of 
 
 ## New graphics
 
-So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them) and the text. The game itself is not changed:
+So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, and in battles the ship, the sky and the sea (see above). The game itself is not changed:
 
 - `native/icons.h` looks for the original's icons in the finished picture, as colour numbers, where they are always exactly the same. It
   puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.
