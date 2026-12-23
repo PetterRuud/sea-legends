@@ -9,6 +9,7 @@
 #include "le.h"
 #include "sound.h"
 #include "moments.h"
+#include "scripts.h"
 #include "notes.h"
 #include "wide.h"
 #include <functional>
@@ -38,7 +39,7 @@ public:
 		mem[IDLE] = 0xcf; memcpy(&mem[IDLE + 16], "\xcd\xfe\xeb\xfc", 4); // default handler: iretd. Then the return from the mouse callback.
 		mem[REAL] = 0xcf; mem[REAL + 16] = 0xf4;                          // the same two for real mode
 		for (int i = 0; i < 256; i++) { wr<u16>(i * 4, 0); wr<u16>(i * 4 + 2, REAL >> 4); vec_[i] = { CODE_SEL, IDLE }; }
-		vram_.assign(0x100000, 0); window = vram_.data(); dta_ = PSP + 0x80; fix(RECRUITS, recruits); fix_bugs(); wide_.insert(); notes_.insert(); moments.insert();
+		vram_.assign(0x100000, 0); window = vram_.data(); dta_ = PSP + 0x80; fix(RECRUITS, recruits); fix_bugs(); wide_.insert(); notes_.insert(); moments.insert(); scripts_.insert();
 	}
 	// 0 English, 1 or 2 as on the CD. It is part of the settings the game keeps inside SL.COM; the changed copy goes to the user folder.
 	// Call before boot(). The files of the other languages are read from the CD.
@@ -57,15 +58,15 @@ public:
 	// Everything the game is doing at this moment. Only between calls of run_ms.
 	std::vector<u8> snapshot() {
 		while (wide_.active() && !quit) run_ms(0.25); // not while the code is changed for a wide picture
-		wide_.remove(); notes_.remove(); moments.remove(); State s; state(s); wide_.insert(); notes_.insert(); moments.insert(); return std::move(s.data);
+		wide_.remove(); notes_.remove(); moments.remove(); scripts_.remove(); State s; state(s); wide_.insert(); notes_.insert(); moments.insert(); scripts_.insert(); return std::move(s.data);
 	}
 	// Continues from a snapshot. When it cannot be used, this throws and nothing has changed.
 	void resume(std::vector<u8> d) {
 		std::vector<u8> before = snapshot(); auto files = std::move(open_); open_.clear();
 		try { State s(std::move(d)); state(s); if (!s.finished()) throw std::runtime_error("The quick save is damaged."); }
-		catch (...) { State s(std::move(before)); state(s); open_ = std::move(files); wide_.reset(); notes_.reset(); moments.reset(); throw; }
+		catch (...) { State s(std::move(before)); state(s); open_ = std::move(files); wide_.reset(); notes_.reset(); moments.reset(); scripts_.reset(); throw; }
 		for (int i = 0; i < 128; i++) if (down_[i]) key((u8)(i | 0x80)); // nobody holds these keys any more
-		wide_.reset(); notes_.reset(); moments.reset(); fix(RECRUITS, recruits); fix_bugs(); // the snapshot has the code as it was then
+		wide_.reset(); notes_.reset(); moments.reset(); scripts_.reset(); fix(RECRUITS, recruits); fix_bugs(); // the snapshot has the code as it was then
 	}
 	enum Mode { SCENE, BATTLE, FENCING };
 	Mode playing() const { u32 fence, battle; memcpy(&fence, &mem[SHIFT + 0x1561cc], 4); memcpy(&battle, &mem[SHIFT + 0x14e408], 4); return fence ? FENCING : battle ? BATTLE : SCENE; }
@@ -100,7 +101,7 @@ public:
 	// A text where the game can read it.
 	u32 scratch(const std::string &text, u32 offset = 0) { memcpy(ptr(SCRATCH + offset, text.size() + 1), text.c_str(), text.size() + 1); return SCRATCH + offset; }
 
-	Moments<Machine> moments{ *this };
+	Moments<Machine> moments{ *this }; Scripts<Machine> scripts_{ *this };
 	Icons icons; std::vector<Icons::Hit> taken; Texts texts; std::vector<Written> written; // what was taken out of the last picture
 	// Takes the icons and the text out of a picture. Without the pointer, which the game draws over them, nothing is hidden, and nothing changes while it moves.
 	void replace(std::vector<u8> &px, int w, int h) {
@@ -242,7 +243,7 @@ private:
 			return;
 		}
 		switch (n) {
-			case 0x10: return int10(); case 0x21: return int21(); case 0x2f: return int2f(); case 0x31: return int31(); case 0x33: return int33(); case 0xfb: return moments.hook(); case 0xfc: return notes_.hook(); case 0xfd: return wide_.hook(); case 0xfe: in_mouse_ = false; restore(saved_.back()); saved_.pop_back(); stop = true; return;
+			case 0x10: return int10(); case 0x21: return int21(); case 0x2f: return int2f(); case 0x31: return int31(); case 0x33: return int33(); case 0xfa: return scripts_.hook(); case 0xfb: return moments.hook(); case 0xfc: return notes_.hook(); case 0xfd: return wide_.hook(); case 0xfe: in_mouse_ = false; restore(saved_.back()); saved_.pop_back(); stop = true; return;
 			case 0x1a: { u32 t = rd<u32>(0x46c); lo(ECX, t >> 16); lo(EDX, t); lo(EAX, 0); return; }
 		}
 		if (vec_[n].off != IDLE) { enter(vec_[n]); return; }

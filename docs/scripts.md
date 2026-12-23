@@ -49,3 +49,28 @@ Deliberate differences, none of which a shipped script triggers in these runs:
 
 The game itself runs the original interpreter, with one change (`DIVISION` in `native/fixes.h`): division by zero leaves the number as it
 is instead of ending the game. `-function()` still ends it; no shipped script has one.
+
+## Mistakes in the original's scripts
+
+Corrected in memory when the game runs the script (`SCRIPTS` in `native/fixes.h`, `native/scripts.h`), always on. The files stay as they are.
+Each was reproduced with the original code and checked again with the correction, except the jeweller's one.
+
+| Script | Original | Port |
+|---|---|---|
+| `to_027` | Paying the governor of Tortuga: `M > TortuMoney` is the wrong way round. With 5000 coins and a debt of 1000 all is lost and 4000 are owed. With 300 the debt counts as paid and the purse holds -700 | 4000 left; or 0 left and 700 owed |
+| `dnpr0121` | Owing the governor of Port Royal exactly what one has: nothing is paid | Paid |
+| `mn_9_2` | Thrown out by the governor of Tortuga: the relation with France becomes -30 depending on that with England. It can stay good, or even improve | Depends on that with France |
+| `_mi_5_2` | The rescued captain of the 'Hercules' (299): `cap_state_set (1)` and `cap_country_set (6)` lack the captain. They stay a prisoner, captain 1 leaves the player's service, captain 6 changes country | They join the player |
+| `_mi_14_1` | Refusing the offer about Oak Island leaves its mark on the map: `mark_delete` lacks the kind of mark | Removed |
+| `rbcm1` | The innkeeper of Cumana takes 75 coins even from a player who has less and learns nothing | As in Maracaibo: the talk waits until there are 75 |
+| `_sp_pir0` | A tavern guest names the captain with the number of the ship, wrong for about one ship in six | The ship's captain |
+| `_sp_pir1` | The check for a ship without a captain reads a variable that is never set | Reads the right one |
+
+Missing arguments are 0, unknown variables too, so none of these stops the game.
+
+Looks like a mistake but may be meant, not changed:
+
+- `ba8` (Maracaibo) lowers the relation with Spain to -30 for the battle. `ba4`, `ba10` and `ba11` put it back afterwards, `ba8` does not.
+- `_sp_boss`: a captain can be hired without enough money; the purse then holds 0.
+
+Never used: `fba1` to `fba19` (one has a position far off the map), `boatsw0`.

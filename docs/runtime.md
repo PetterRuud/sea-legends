@@ -15,6 +15,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `wide.h` | wide sea battles |
 | `notes.h` | the price notebook |
 | `moments.h` | tells when a town, a battle or a room begins, for the autosave |
+| `scripts.h` | corrects mistakes in the scripts of the original as it runs them |
 | `headless.cpp` | runs without a window from a list of steps, for tests |
 
 The install and the CD are only read. Saves and the changed `SL.COM` go to a folder of their own.
