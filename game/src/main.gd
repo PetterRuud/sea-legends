@@ -4,12 +4,15 @@ extends Control
 
 @onready var picture: TextureRect = $Picture
 @onready var caption: Label = $Caption
-@onready var setup: Control = $Setup
+@onready var setup: HangingSigns = $Setup
+@onready var harbour: TextureRect = $Harbour
 @onready var message: Label = %Message
 @onready var play: Button = %Play
 @onready var language: OptionButton = %Language
 @onready var dialog: FileDialog = $FileDialog
 @onready var licences: AcceptDialog = $Licences
+
+const SIGNS := Rect2(1231, 88, 434, 0)  # on the picture
 
 var _items: Array[Dictionary] = []
 var _current := 0
@@ -19,6 +22,9 @@ var _autosave := ""  # what "Continue" loads; the quick save when empty
 
 func _ready() -> void:
 	theme = Style.theme()
+	setup.add_title(31)
+	resized.connect(_place)
+	_place.call_deferred()
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	%Choose.pressed.connect(dialog.popup_centered)
@@ -70,9 +76,8 @@ func _ready_to_play() -> void:
 	language.visible = not GameData.cd.is_empty()
 	if not language.visible:
 		GameData.save_setting("language", 0)
-	message.hide()
+	%Ahoy.hide()
 	play.show()
-	_show_map()
 	_offer_to_continue()
 	play.grab_focus()
 	%Choose.hide()
@@ -90,17 +95,15 @@ func _offer_to_continue() -> void:
 	%Resume.text = "Continue autosave" if _autosave else "Continue quick save"
 
 
-## The original's map of the Caribbean, from the player's own files, fills the window.
-func _show_map() -> void:
-	var archive := GameData.archive("MAP.RES")
-	var pixels := archive.find("map0.bkg") if archive else null
-	var colours := archive.find("map.pal") if archive else null
-	if pixels == null or colours == null:
-		return
-	$Map.texture = IndexedImage.painting(archive.read(pixels), archive.read(colours))
-	var material_ := ShaderMaterial.new()
-	material_.shader = load("res://shaders/painted.gdshader")
-	$Map.material = material_
+## The harbour fills the window, and the signs hang from its beam.
+func _place() -> void:
+	var picture_size := harbour.texture.get_size()
+	var scale_ := maxf(size.x / picture_size.x, size.y / picture_size.y)
+	harbour.size = picture_size * scale_
+	# When the window is narrower, more of the left side goes than of the right, where the signs are.
+	harbour.position.x = clampf(size.x / 2 - harbour.size.x * 0.62, size.x - harbour.size.x, 0)
+	setup.position = harbour.position + SIGNS.position * scale_
+	setup.size = Vector2(SIGNS.size.x * scale_, 0)
 
 
 func _show_settings() -> void:
@@ -118,7 +121,7 @@ func _play() -> void:
 
 
 func _on_folder_chosen(path: String) -> void:
-	message.show()
+	%Ahoy.show()
 	message.text = "Checking the files..."
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -134,9 +137,7 @@ func _on_folder_chosen(path: String) -> void:
 
 func _browse() -> void:
 	setup.hide()
-	$Map.hide()
-	$Sea.hide()
-	$Emblem.hide()
+	harbour.hide()
 	for archive_name in GameData.archive_names():
 		var archive := GameData.archive(archive_name)
 		if archive == null:

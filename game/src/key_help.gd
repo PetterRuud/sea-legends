@@ -68,7 +68,6 @@ const PAGES := {
 		]]],
 	],
 }
-const TITLE := Color("f5cc75")
 
 var tabs: TabContainer
 
@@ -77,6 +76,7 @@ var tabs: TabContainer
 func _init(mode := 0, with_pad := not Input.get_connected_joypads().is_empty()) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = Style.theme()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var frame := PanelContainer.new()
 	var board := Style.panel()
 	board.set_content_margin_all(12)
@@ -119,7 +119,7 @@ func _page(title: String, with_pad: bool) -> Control:
 		side.custom_minimum_size.x = 240 if with_pad else 272
 		page.add_child(side)
 		for group: Array in groups:
-			side.add_child(_label(group[0], TITLE, 17))
+			side.add_child(_label(group[0], Style.TITLE, 17))
 			var grid := GridContainer.new()
 			grid.columns = 3 if with_pad else 2
 			grid.add_theme_constant_override("v_separation", 1)
@@ -133,7 +133,7 @@ func _page(title: String, with_pad: bool) -> Control:
 				grid.add_child(what)
 				grid.add_child(_label(keys_of(row), Color.WHITE, size))
 				if with_pad:
-					grid.add_child(_label(row[2], TITLE, size))
+					grid.add_child(_label(row[2], Style.TITLE, size))
 	return page
 
 

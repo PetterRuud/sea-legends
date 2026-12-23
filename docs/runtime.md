@@ -34,6 +34,13 @@ Autosaves (`game/src/autosave.gd`) are the same, three files in turn, compressed
 `int 0xfb` at the start of four functions of the original (`town_process_enter`, `start_battle`, `process_room` and `sl_start_screen`) to
 know when. Leaving through the original's own "Exit Game" makes none, because the game has ended by then.
 
+## The port's own screens
+
+Start screen, port menu (F12), settings and key help share one look, `game/src/style.gd`: wooden signs in iron frames, for everyone and
+independent of "New graphics". `sign_box.gd` draws a sign at any size from one picture, `hanging_signs.gd` hangs a menu of them on chains.
+On the start screen `main.gd` keeps them under the beam of the harbour picture at any shape of window. The pictures in `game/data/ui`
+(harbour, sign, chain) were made with Tripo for this port, then cut out and cleaned; nothing in them is from the original.
+
 ## Wide sea battles
 
 The original draws a battle in two steps: the world (sky, sea, land, ships, then the deck), and the instruments and messages on top.

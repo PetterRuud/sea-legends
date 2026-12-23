@@ -58,18 +58,11 @@ func show_keys(mode: int, back := closed.emit) -> void:
 func _start_column() -> VBoxContainer:
 	for child in get_children():
 		child.queue_free()
-	var frame := PanelContainer.new()
-	var column := VBoxContainer.new()
-	column.custom_minimum_size.x = 240
-	column.add_theme_constant_override("separation", 10)
-	frame.add_child(column)
-	add_child(frame)
-	var title := Label.new()
-	title.text = "Sea Legends"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color("f5cc75"))
-	column.add_child(title)
+	var column := HangingSigns.new()
+	column.from_the_top = true
+	column.custom_minimum_size.x = 250
+	column.add_title(34)
+	add_child(column)
 	return column
 
 

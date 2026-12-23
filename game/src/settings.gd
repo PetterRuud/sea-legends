@@ -65,10 +65,8 @@ static func fencing_key(code: Key, bindings: Dictionary) -> Key:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Style.theme()
-	var background := Style.panel()
-	background.set_corner_radius_all(0)
-	background.set_content_margin_all(14)
-	add_theme_stylebox_override("panel", background)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_theme_stylebox_override("panel", Style.panel())
 	var column := VBoxContainer.new()
 	# On a wide screen the page stays in the middle.
 	column.custom_minimum_size.x = 600
@@ -159,7 +157,8 @@ func _row(parent: Control, text: String, control: Control) -> void:
 	label.text = text
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	control.custom_minimum_size.x = 150
+	if control is not CheckButton:
+		control.custom_minimum_size.x = 150
 	row.add_child(label)
 	row.add_child(control)
 	parent.add_child(row)

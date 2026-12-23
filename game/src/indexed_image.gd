@@ -15,26 +15,6 @@ static func background(data: PackedByteArray) -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-## A .bkg in the colours of a .pal, for a picture whose colours never change.
-static func painting(data: PackedByteArray, colours: PackedByteArray) -> ImageTexture:
-	if data.size() < 4 or colours.size() != 768 or data.size() != 4 + data.decode_u16(0) * data.decode_u16(2):
-		return null
-	var table := PackedInt32Array()
-	for i in 256:
-		var c := 0xff
-		for part in 3:
-			var level := colours[i * 3 + part] & 63
-			c = c << 8 | (level << 2 | level >> 4)
-		# RGBA in memory, so red is the lowest byte.
-		table.append((c >> 16 & 0xff) | (c & 0xff00) | (c & 0xff) << 16 | 0xff << 24)
-	var out := PackedInt32Array()
-	out.resize(data.size() - 4)
-	for i in out.size():
-		out[i] = table[data[i + 4]]
-	return ImageTexture.create_from_image(
-		Image.create_from_data(data.decode_u16(0), data.decode_u16(2), false, Image.FORMAT_RGBA8, out.to_byte_array()))
-
-
 ## Decodes a .pal: 256 RGB triplets of 6-bit VGA levels.
 static func palette(data: PackedByteArray) -> ImageTexture:
 	if data.size() != 768:
