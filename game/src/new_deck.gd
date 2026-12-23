@@ -6,7 +6,7 @@ extends Control
 const VIEWS := 1 | 2 | 4 | 8  # all of them
 ## What each view shows, bow, right, stern and left, which is right mirrored; and how many states of damage are painted. The original has six of each.
 const KINDS: Array[String] = ["bow", "side", "stern", "side"]
-const STATES := {"side": 6, "bow": 1, "stern": 1}
+const STATES := {"side": 6, "bow": 1, "stern": 6}
 const LEFT := 3
 const PIXEL := 2.0 / 6.944  # from the paintings, 4000 for 576 pixels of the original, to this
 ## The guns in the order in which the game counts them: where the muzzle is in the painting, and whether the gun points to the left.
