@@ -13,7 +13,7 @@ template <class M> class Wide {
 	using u8 = uint8_t; using u16 = uint16_t; using u32 = uint32_t;
 	static constexpr u32 S = 0x400000;
 	static constexpr u32 PICTURE = 0x200010, ABOVE = 0x238010, TABLES = 0x240000; // memory between the first megabyte and the program, which nothing uses
-	enum : u32 { WORLD = 0x51339, WORLD_END = 0x5133c, SKY = 0x1634b, SKY_PANEL = 0x1625c, ROLL_DECK = 0x2ea46, DECK = 0x2eac0, GUN1_RIGHT = 0x2ebd0, GUN1_LEFT = 0x2ece3, GUN2_RIGHT = 0x2ec16, GUN2_LEFT = 0x2ed2c, GUN3 = 0x2ed72, DRAW = 0x8b05f, ROLL_MAST = 0x2df10, SHOW = 0x7de60, SHOWN = 0x516dc, DUEL = 0x71290, MENU = 0x5e030, SKY_END = 0x16594, STRIP = 0x4cfb4, THING = 0x8bba1, FLAG = 0x1d854, DRAW_THING = 0x7e360, MESSAGE = 0x2f5a7 };
+	enum : u32 { WORLD = 0x51339, WORLD_END = 0x5133c, SKY = 0x1634b, SKY_PANEL = 0x1625c, ROLL_DECK = 0x2ea46, DECK = 0x2eac0, GUN1_RIGHT = 0x2ebd0, GUN1_LEFT = 0x2ece3, GUN2_RIGHT = 0x2ec16, GUN2_LEFT = 0x2ed2c, GUN3 = 0x2ed72, DRAW = 0x8b05f, ROLL_MAST = 0x2df10, SHOW = 0x7de60, SHOWN = 0x516dc, DUEL = 0x71290, MENU = 0x5e030, SKY_END = 0x16594, STRIP = 0x4cfb4, THING = 0x8bba1, FLAG = 0x1d854, DRAW_THING = 0x7e360, MESSAGE = 0x2f5a7, FAR_LAND = 0x4b132, FAR_CUT = 0x4b49b, LAND_COLOURS = 0x11c56, LAND_HEIGHTS = 0x1190d };
 	static constexpr u32 ROWS = 20, OWN_ABOVE = 0x1296e4; // ABOVE: the sky just above the picture, which comes into view when the ship rolls
 	struct Hook { u32 at; std::vector<u8> was; };
 	static std::vector<u8> call_to(u32 at, u32 to) { u32 d = to - at - 5; return { 0xe8, (u8)d, (u8)(d >> 8), (u8)(d >> 16), (u8)(d >> 24) }; }
@@ -21,6 +21,7 @@ template <class M> class Wide {
 		{ WORLD, { 0xff, 0x52, 0x10 } }, { WORLD_END, { 0xe8, 0xff, 0x81, 0xfc, 0xff } }, { SKY, { 0xe8, 0x20, 0xa5, 0x03, 0x00 } }, { ROLL_DECK, { 0xe8, 0x85, 0x35, 0xfe, 0xff } }, { DECK, call_to(DECK, DRAW) }, { GUN1_RIGHT, call_to(GUN1_RIGHT, DRAW) }, { GUN1_LEFT, call_to(GUN1_LEFT, DRAW) }, { GUN2_RIGHT, call_to(GUN2_RIGHT, DRAW) }, { GUN2_LEFT, call_to(GUN2_LEFT, DRAW) }, { GUN3, call_to(GUN3, DRAW) }, { ROLL_MAST, { 0xe8, 0xbb, 0x40, 0xfe, 0xff } },
 		{ SHOW, { 0x53, 0x52 } }, { SHOWN, call_to(SHOWN, 0x85910) }, { DUEL, { 0x53, 0x51 } }, { MENU, { 0x53, 0x51 } },
 		{ SKY_END, { 0x89, 0xec } }, { STRIP, { 0x55, 0x89, 0xe5 } }, { THING, call_to(THING, DRAW_THING) }, { FLAG, call_to(FLAG, DRAW_THING) }, { MESSAGE, { 0x83, 0xec, 0x3c } },
+		{ FAR_LAND, { 0x83, 0xec, 0x3c } }, { FAR_CUT, call_to(FAR_CUT, 0x4af30) }, { LAND_COLOURS, { 0x55, 0x8b, 0xec } }, { LAND_HEIGHTS, { 0x55, 0x8b, 0xec } },
 	};
 	struct Change { u32 at, was, now; int size; };
 	M &m; std::vector<Change> changes_; int w_ = 0, next_ = 0; bool hooked_ = false, active_ = false, drawn_ = false, deck_ = false;
@@ -42,21 +43,22 @@ template <class M> class Wide {
 public:
 	static constexpr u8 WORLD_PIXEL = 254; static bool is_world(u8 r) { return r > 100 && r < 255; }
 	struct Ship {
-		u32 id; int kind, country, damage, states, hull; // kind: 0 warship, 1 hooker, 2 pinnace, 3 galleon, 4 fluyt, 5 pink, 6 battleship, 7 brig, 8 frigate, 9 war galleon; damage: 0 to states - 1; hull: it sinks below 100
+		u32 id; int kind, country, damage, states, hull; // kind: 0 warship, 1 hooker, 2 pinnace, 3 galleon, 4 fluyt, 5 pink, 6 battleship, 7 brig, 8 frigate, 9 war galleon, 10 a rowing boat; damage: 0 to states - 1, for a boat its age in steps of the game; hull: it sinks below 100
 		int right, ahead, down; float to_right, to_ahead; // from the eye in the game's units, and where its bow points
 	};
 	struct Effect {
 		u32 id; int kind, age, frame; // kind: 0 smoke of a gun, 1 a little smoke, 2 ball, 3 splash, 4 hit, 5 fire on a ship, 6 its smoke, 7 explosion; age: in steps of the game, about 1/8 second; frame: 0 for a ball, 1 grapeshot, 2 bomb; the picture of a fire, which begins with 0 to 28, burns with 29 to 76 and goes out until 105
 		int right, ahead, up, scale, step[3]; // from the eye; step: how far a ball flies in one step of the game, east, north and up
 	};
+	struct Thing { int kind, x, y, z, turn, state, country; }; // on the land: kind: 0-8 stones, 100-108 trees, 200-206 houses, 300-302 forts, in the order of their pictures; place in units from the middle of the map, east, north and up; turn: 1/1000 of a turn; state: 0, or how whole a fort is, 100 to 200, below 100 it is destroyed; country: whose fort it is
 	struct Sea {
 		bool on = false; int width = 320, kind = 0, hour = 12, weather = 1, wave = 0; // kind: 0 day, 1 storm, 2 dawn, 3 night, 4 dusk; wave: how high, 0-1000
 		int heading = 0, lightning = -1, roll = 0, strips = 0; // heading: 1/1000 of a turn from north over east; lightning: the quarter of the horizon it is in; roll: lines at the sides
 		int ends[4] = {}, at[2] = {}, map[2] = {}, eye = 0, horizon = 0, focus = 0, bright = 256, wind[2] = {}; // wind: how far it blows in one step of the game, east and north; bright: less than 256 while the picture fades; ends: of a strip, from the eye, for n = 1; at: the eye in the heights below, both 1/65536 places; map: the place of the first of them in the world
-		std::vector<u8> heights, rest; std::vector<Ship> ships; std::vector<Effect> effects; // rest: for each pixel of the picture 0 where sky or sea is, WORLD_PIXEL less the number of ships behind it for land and smoke, 255 for what lies on top of the world
+		std::vector<u8> heights, rest; std::vector<Ship> ships; std::vector<Effect> effects; int map_of_land = -1; std::vector<Thing> things; // rest: for each pixel of the picture 0 where sky or sea is, WORLD_PIXEL less the number of ships behind it for land and smoke, 255 for what lies on top of the world
 	};
 private:
-	static constexpr u32 SEA = 16, SHIPS = 32, SMOKE = 64, HAZE = 0xccdc4; u32 haze_ = 0; // the colour of the sea at the horizon
+	static constexpr u32 SEA = 16, SHIPS = 32, SMOKE = 64, LAND = 128, HAZE = 0xccdc4; u32 haze_ = 0; // the colour of the sea at the horizon
 	static constexpr u8 KEY = 171, OPEN = 59, BLUE = 220; Sea sea_now_, sea_shown_; std::vector<u8> sea_px_, colours_; u32 colours_at_ = 0; bool finished_ = false; // the colours of the sea, 80x80 places too, are KEY while the world is drawn. The game draws the colours between two neighbouring places too: between KEY and the sand of a beach, 172, there are none. Instruments and messages have some of KEY, so it becomes OPEN before they are drawn, a pink only a few portraits have. Where it still shows it becomes BLUE
 	static bool is_key(u8 c) { return c == OPEN; }
 	static bool is_land(u8 c) { return c <= 70 || (c >= 172 && c <= 196) || c >= 250; } // among the colours of the sea, where the land near by is too: those of VOXELSEA are 104-155 and 211-237
@@ -69,6 +71,10 @@ private:
 		const int strong = s.hull - 100, crew = small(0x412); s.damage = std::clamp(s.states - (crew < 1 ? strong : std::min(small(0x13b) * 80 / crew + 20, strong)) / (100 / s.states + 1), 1, s.states) - 1; // as in 0x1d334
 		if (s.country == 6) s.country = variable("hero_flag"); const size_t size = 200 * (active_ ? w_ : 320); before_.emplace_back(world(), world() + size); sea_now_.ships.push_back(s); return true;
 	}
+	bool boat(u32 o) { // a rowing boat, the same
+		if (!(art_ & SHIPS) || !sea_now_.on || m.template rd<u32>(o + 0x1b) != S + 0x19af0) return false; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); };
+		before_.emplace_back(world(), world() + 200 * (active_ ? w_ : 320)); sea_now_.ships.push_back({ o, 10, m.template rd<u8>(o + 0x10d), num(6), 0, 100, num(0x1f), num(0x23), num(0x27), m.template rd<float>(o + 0x83), m.template rd<float>(o + 0x8f) }); return true;
+	}
 	bool effect(u32 o) {
 		if (!(art_ & SMOKE) || !sea_now_.on) return false; static const u32 KINDS[] = { 0x17310, 0x172d0, 0x2cad0, 0x16e30, 0x16ac0, 0x19ab0, 0x19a70, 0x19a30 };
 		const u32 made = m.template rd<u32>(o + 0x1b) - S, *k = std::find(KINDS, std::end(KINDS), made); if (k == std::end(KINDS)) return false; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); };
@@ -79,6 +85,20 @@ private:
 			e.frame = std::clamp(e.frame, 0, 105);
 		}
 		sea_now_.effects.push_back(e); return true;
+	}
+	bool land(u32 o) { // the same for stones, trees, houses and forts
+		if (!(art_ & LAND) || !sea_now_.on) return false; static const u32 KINDS[] = { 0x199b0, 0x199f0, 0x19b40, 0x2bbc0 };
+		return std::find(KINDS, std::end(KINDS), m.template rd<u32>(o + 0x1b) - S) != std::end(KINDS);
+	}
+	void land_things() { // all of the map, seen or not
+		sea_now_.map_of_land = (int)m.template rd<u32>(S + 0xccda8); if (sea_now_.map_of_land < 0) return; sea_now_.map_of_land -= 7137; // the number in LAND.RES
+		const u32 all = m.template rd<u32>(S + 0x1bc40c), n = m.template rd<u32>(S + 0x1bc420); if (!all || n > 65536) return;
+		for (u32 i = 0; i < n; i++) if (const u32 o = m.template rd<u32>(all + 4 * i)) {
+			const u32 made = m.template rd<u32>(o + 0x1b) - S; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); }; int kind, state = 0, country = 0;
+			if (made == 0x199b0) kind = num(0xa3) - 0x1d76; else if (made == 0x199f0) kind = 100 + num(0xa3) - 0x1d6c; else if (made == 0x19b40) kind = 200 + m.template rd<u8>(o + 0x10d);
+			else if (made == 0x2bbc0) { kind = 290 + m.template rd<u8>(o + 0x135); state = (short)m.template rd<u16>(o + 0x143); country = m.template rd<u8>(o + 0x136); if (country == 6) country = variable("hero_flag"); } else continue;
+			const float turn = std::atan2(m.template rd<float>(o + 0x5f), m.template rd<float>(o + 0x5b)); sea_now_.things.push_back({ kind, num(0x4f), num(0x53), num(0x57), (int)std::lround(turn * 1000 / 6.2831853f), state, country });
+		}
 	}
 	void order() { // the world is finished
 		const size_t size = 200 * (active_ ? w_ : 320); const u8 *p = world(); behind_.assign(size, 0); for (size_t k = before_.size(); k--;) if (before_[k].size() == size) for (size_t i = 0; i < size; i++) if (!behind_[i] && before_[k][i] != p[i]) behind_[i] = (u8)std::min<size_t>(k + 1, 100);
@@ -307,7 +327,7 @@ public:
 	void hook() {
 		switch (m.eip - 2 - S) {
 			case WORLD: finished_ = false; done_.clear(); deck_now_ = {}; sea_now_ = {}; before_.clear(); behind_.clear(); if (art_ & SEA && !haze_) { haze_ = m.template rd<u32>(S + HAZE); m.template wr<u32>(S + HAZE, KEY); } begin(); { u32 to = m.template rd<u32>(m.r[2] + 0x10); call(to - S, WORLD_END); } return;
-			case WORLD_END: own_colours(); finish(); messages(); end(); deck_ = false; call(0x19540, 0x51341); return;
+			case WORLD_END: if (art_ & LAND && sea_now_.on) land_things(); own_colours(); finish(); messages(); end(); deck_ = false; call(0x19540, 0x51341); return;
 			case SKY: if (third_sky()) { m.eip = S + SKY_PANEL; return; } sky_done(); call(0x50870, 0x16350); return;
 			case ROLL_DECK: deck_ = active_; gun_ = {}; roll(); call(0x11fd0, 0x2ea4b); return;
 			case ROLL_MAST: roll(); call(0x11fd0, 0x2df15); return;
@@ -321,9 +341,12 @@ public:
 			case SHOW: end(); if (m.template rd<u32>(m.r[4]) == S + SHOWN) { end_front(); copying_ = true; } sea_ends(); show(); push(m.r[3]); push(m.r[2]); return;
 			case SKY_END: if (art_ & SEA) sea_begins(m.template rd<u32>(m.r[5] - 4)); m.r[4] = m.r[5]; return;
 			case STRIP: strip(m.r[0], (int)m.r[2]); push(m.r[5]); m.r[5] = m.r[4]; m.eip++; return;
-			case THING: if (ship(m.r[6]) || effect(m.r[6])) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, THING + 5); return;
-			case FLAG: if (art_ & SHIPS && !sea_now_.ships.empty()) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, FLAG + 5); return;
+			case THING: if (ship(m.r[6]) || boat(m.r[6]) || effect(m.r[6]) || land(m.r[6])) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, THING + 5); return;
+			case FLAG: if ((art_ & SHIPS && !sea_now_.ships.empty()) || (art_ & LAND && sea_now_.on)) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, FLAG + 5); return;
 			case MESSAGE: if (!m.template rd<u8>(m.r[0] + 0xc1)) message(); m.r[4] -= 0x3c; return;
+			case FAR_LAND: if (art_ & LAND && sea_now_.on) { m.eip = S + 0x4b185; return; } m.r[4] -= 0x3c; return;
+			case FAR_CUT: if (!(art_ & LAND) || !sea_now_.on) call(0x4af30, FAR_CUT + 5); return;
+			case LAND_COLOURS: case LAND_HEIGHTS: if (art_ & LAND) { m.eip = m.template rd<u32>(m.r[4]); m.r[4] += 4; return; } push(m.r[5]); m.r[5] = m.r[4]; return;
 			case SHOWN: copying_ = false; call(0x85910, SHOWN + 5); return;
 			case DUEL: case MENU: own_colours(); finish(); end(); end_front(); sea_ends(); push(m.r[3]); push(m.r[1]); return;
 		}

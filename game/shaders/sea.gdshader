@@ -5,7 +5,6 @@ shader_type canvas_item;
 #include "res://shaders/sky.gdshaderinc"
 #include "res://shaders/waves.gdshaderinc"
 
-uniform vec2 eye_at;  // where the eye is among them
 uniform vec2 left_end;  // from the eye to both ends of a strip, at distance 1
 uniform vec2 right_end;
 uniform vec2 world;  // the eye in the whole sea, in places, for the small waves
@@ -38,6 +37,11 @@ varying vec2 place;  // of the map, from the eye
 varying float distance_now;
 varying vec2 pixel;
 
+// Where the ground is near.
+uniform vec3 clear_water : source_color = vec3(0.275, 0.769, 0.737);
+uniform float clear_to = 4.5;  // metres of water through which one sees the ground
+uniform float clear_much = 0.85;
+
 float smooth_noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = p - i;
@@ -63,7 +67,7 @@ void vertex() {
 	float d = focus_lines * eye / (78.0 * down);
 	place = mix(left_end, right_end, UV.x) * d;
 	distance_now = d;
-	float h = surface(eye_at + place).x * swell;
+	float h = sea_at(eye_at + place) * swell;
 	pixel.x = UV.x * picture.x;
 	pixel.y = horizon + down * (1.0 - 40.0 * h / eye) - roll * (pixel.x - picture.x * 0.5) / 160.0;
 	VERTEX = pixel * vec2(2.0, 2.4);
@@ -71,7 +75,9 @@ void vertex() {
 
 void fragment() {
 	float side = (pixel.x - picture.x * 0.5) / 160.0;
-	vec3 big = surface(eye_at + place) * swell;
+	float depth = land_on ? depth_of_water(place, max(log2(max(length(fwidth(place)), 1e-4) * 0.5), 0.0)) : 17.0;
+	float waves_left = left_of_waves(depth);
+	vec3 big = surface(eye_at + place) * swell * waves_left;
 	vec2 p = (world + place) * METRES;
 	float far = length(place) * METRES;
 	// How large a pixel of the screen is on the water; waves smaller than that are left out.
@@ -94,6 +100,7 @@ void fragment() {
 		slope += w.y * 2.0 * e * cos(q) * k * dir * rough;
 		crest += i > 1 && i < 8 ? (e + 0.466 * (1.0 - fade)) / 6.0 : 0.0;
 	}
+	slope *= mix(0.45, 1.0, waves_left);
 	// The map is laid out like a map: its y goes south.
 	vec3 normal = normalize(vec3(-slope.x, 1.0, slope.y));
 	vec3 view = normalize(vec3(-place.x, length(place) * line / 133.33 / sqrt(1.0 + side * side), place.y));
@@ -112,6 +119,14 @@ void fragment() {
 	float lift = clamp(h / 0.9 + 0.5 + (big.x - 1.6) * 0.18, 0.0, 1.0);
 	vec3 body = mix(deep, mid, towards);
 	body += (shallow - body) * clamp((lift - 0.35) * 1.1 * towards * (1.0 - facing * 0.6), 0.0, 1.0) * 0.55;
+	if (depth < 16.0) {
+		float seen_through = exp(-max(depth, 0.0) / clear_to) * clear_much;
+		vec3 light_water = clear_water * mix(vec3(dot(far_colour, vec3(0.333))), far_colour, 0.35) * 1.45 * (0.8 + 0.4 * towards);
+		// Weed and stones on the ground here and there.
+		light_water *= mix(1.0, 0.62, smoothstep(0.52, 0.62, cloudy(p / 60.0, grain / 60.0)) * smoothstep(0.8, 3.0, depth));
+		body = mix(body, light_water, seen_through);
+		mirror *= mix(1.0, 0.75, seen_through);
+	}
 	vec3 c = mix(body, reflected, mirror);
 	float spark = pow(clamp(dot(normal, normalize(view + sun)), 0.0, 1.0), gloss);
 	c += glint * spark * shining;
@@ -124,6 +139,17 @@ void fragment() {
 		float foam = smoothstep(0.0, 0.16, white + (patches - 0.5) * 0.35) * (0.45 + 0.55 * smoothstep(0.6, 0.95, threads));
 		foam += 0.35 * smoothstep(0.82, 1.0, threads) * smoothstep(-0.12, 0.05, white + (patches - 0.5) * 0.3) * (1.0 - foam);
 		c = mix(c, foam_colour, clamp(foam, 0.0, 1.0) * 0.85 * exp(-far / 500.0));
+	}
+	if (depth < 3.0) {
+		// Breakers run ashore and die.
+		float uneven = cloudy(p / 45.0 + 9.0, grain / 45.0) * 2.4 + cloudy(p / 9.0, grain / 9.0) * 0.5;
+		float run = depth * 2.6 + TIME * 0.35 + uneven;
+		float front = smoothstep(0.0, 0.10, fract(run)) * (1.0 - smoothstep(0.10, 0.55, fract(run)));
+		float torn = 0.35 + 0.65 * smoothstep(0.35, 0.65, cloudy(p * 0.35 + vec2(0.0, TIME * 0.2), grain * 0.35));
+		float alive = smoothstep(0.35, 0.6, cloudy(vec2(p.x + p.y, p.x - p.y) / 80.0 + floor(run) * 3.7, grain / 80.0));
+		float breaker = front * torn * alive * (1.0 - smoothstep(0.9, 1.9, depth)) * smoothstep(-0.05, 0.15, depth);
+		float edge = 1.0 - smoothstep(0.0, 0.22 + 0.12 * sin(TIME * 0.5 + uneven * 3.0), depth);
+		c = mix(c, foam_colour, clamp(breaker + edge * 0.75 * torn, 0.0, 1.0) * exp(-far / 2500.0));
 	}
 	c = mix(c, far_colour, (1.0 - exp(-far / 5000.0)) * 0.75);
 	c += flash * vec3(0.10, 0.11, 0.14);

@@ -1,5 +1,6 @@
 // Makes the player available to Godot as the class OriginalGame. Uses Godot's plain C interface, so nothing else is needed to build.
 #include "player.h"
+#include "land.h"
 #include "third_party/gdextension_interface.h"
 
 namespace {
@@ -42,7 +43,7 @@ template <int TYPE> void *give_array(GDExtensionVariantPtr r, s64 size) {
 	else { API(GDExtensionInterfacePackedVector2ArrayOperatorIndex, packed_vector2_array_operator_index); return packed_vector2_array_operator_index(p, 0); }
 }
 
-struct Game { std::unique_ptr<Player> p = std::make_unique<Player>(); std::vector<u8> px, before; std::vector<s16> pcm; int w = 0, h = 0, old_w = 0, old_h = 0; };
+struct Game { std::unique_ptr<Player> p = std::make_unique<Player>(); std::vector<u8> px, before; std::vector<s16> pcm; Ground land; int w = 0, h = 0, old_w = 0, old_h = 0; };
 using Args = const GDExtensionConstVariantPtr *; using Ret = GDExtensionVariantPtr;
 struct Method { const char *name; std::vector<int> args; int result; void (*call)(Game &, Args, Ret); };
 enum { NIL = GDEXTENSION_VARIANT_TYPE_NIL, BOOL = GDEXTENSION_VARIANT_TYPE_BOOL, INT = GDEXTENSION_VARIANT_TYPE_INT, FLOAT = GDEXTENSION_VARIANT_TYPE_FLOAT, STRING = GDEXTENSION_VARIANT_TYPE_STRING, BYTES = GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, VECTORS = GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR2_ARRAY };
@@ -124,6 +125,25 @@ const Method METHODS[] = {
 	{ "picture_effects", {}, BYTES, [](Game &g, Args, Ret r) {
 		const auto *s = g.p->sea.get(); const size_t n = s && s->on ? s->effects.size() : 0; static_assert(sizeof(decltype(s->effects)::value_type) == 44); void *p = give_array<BYTES>(r, (s64)n * 44); if (n) memcpy(p, s->effects.data(), n * 44);
 	} },
+	// The land of the same picture, see Thing in wide.h: the number of its map in LAND.RES, then 7 numbers of 32 bits for each thing on it. Empty when there is none.
+	{ "picture_land", {}, BYTES, [](Game &g, Args, Ret r) {
+		const auto *s = g.p->sea.get(); const size_t n = s && s->on && s->map_of_land >= 0 ? s->things.size() : 0; static_assert(sizeof(decltype(s->things)::value_type) == 28); const bool on = s && s->on && s->map_of_land >= 0;
+		u8 *p = (u8 *)give_array<BYTES>(r, on ? 4 + (s64)n * 28 : 0); if (!on) return; memcpy(p, &s->map_of_land, 4); if (n) memcpy(p + 4, s->things.data(), n * 28);
+	} },
+	// The new ground, see land.h; these may be called by another thread than the rest. make_land: an entry of LAND.RES, a Ground::Look and any number of Ground::Spot
+	// as 32-bit numbers; land_part: 0 the heights as 16-bit numbers, 1 the slopes, 2 the cover; land_plants: column, row and a Ground::Sowing.
+	{ "make_land", { BYTES, BYTES, BYTES }, INT, [](Game &g, Args a, Ret r) {
+		const auto map = as_bytes(a[0]), look = as_bytes(a[1]), spots = as_bytes(a[2]); Ground::Look l; std::vector<Ground::Spot> s(spots.size() / sizeof(Ground::Spot)); if (look.size() == sizeof l) memcpy(&l, look.data(), sizeof l); if (!s.empty()) memcpy(s.data(), spots.data(), s.size() * sizeof(Ground::Spot));
+		give_int(r, look.size() == sizeof l && g.land.make(map.data(), map.size(), l, s));
+	} },
+	{ "land_part", { INT }, BYTES, [](Game &g, Args a, Ret r) {
+		if (as_int(a[0]) == 0) { const auto &h = g.land.height; auto *p = (u16 *)give_array<BYTES>(r, (s64)h.size() * 2); for (size_t i = 0; i < h.size(); i++) p[i] = Ground::half(h[i]); return; }
+		const auto &v = as_int(a[0]) == 1 ? g.land.slope : g.land.cover; void *p = give_array<BYTES>(r, (s64)v.size()); if (!v.empty()) memcpy(p, v.data(), v.size());
+	} },
+	{ "land_plants", { INT, INT, BYTES }, BYTES, [](Game &g, Args a, Ret r) {
+		Ground::Sowing how; const auto given = as_bytes(a[2]); if (given.size() == sizeof how) memcpy(&how, given.data(), sizeof how); const auto v = g.land.plants((int)as_int(a[0]), (int)as_int(a[1]), how); void *p = give_array<BYTES>(r, (s64)v.size() * 4); if (!v.empty()) memcpy(p, v.data(), v.size() * 4);
+	} },
+	{ "land_height", { FLOAT, FLOAT }, FLOAT, [](Game &g, Args a, Ret r) { double v = g.land.height_at((float)as_double(a[0]), (float)as_double(a[1])); give<FLOAT>(r, &v); } },
 	// Stereo sound made since the last call, at 49716 samples a second.
 	{ "take_sound", {}, VECTORS, [](Game &g, Args, Ret r) { g.p->sound(g.pcm); s64 n = (s64)g.pcm.size() / 2; float *d = (float *)give_array<VECTORS>(r, n); for (s64 i = 0; i < 2 * n; i++) d[i] = g.pcm[i] / 32768.0f; } },
 	{ "take_log", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.p->log()); } }, { "get_error", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.p->error()); } },

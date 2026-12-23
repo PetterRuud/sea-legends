@@ -1,6 +1,6 @@
 extends SceneTree
 ## Tests what the port adds. Changes settings, so give it a home folder of its own:
-##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [one in a battle] [one in the main menu] [one in a shop] [one next to someone to talk to] [one of the book at the start] [and one with prices in the notebook]
+##   HOME=<empty folder> godot --path game -s tests/features.gd -- <game folder> <folder for pictures> [a snapshot taken while fencing] [one in a battle] [one in the main menu] [one in a shop] [one next to someone to talk to] [one of the book at the start] [one with prices in the notebook] [one with the Indian treasure] [and one in a battle near land]
 
 var scene: Node
 var out := ""
@@ -320,10 +320,36 @@ func _run() -> void:
 		check("then there is nothing", not scene._ships.visible and smoke.things.is_empty())
 		scene.set_process(true)
 		check("no rain in fair weather", not scene._rain[0].visible and not scene._rain[1].visible)
+		for file: String in ["ground.webp", "ground_way.webp", "trees_color.webp", "trees_normal.webp", "buildings.glb", "rocks.glb"]:
+			check("land: " + file, ResourceLoader.exists("res://data/land/" + file))
+		check("no land on the open sea", game.picture_land().is_empty() and not scene._land.visible)
+		if args.size() > 10:
+			check("loads a battle near land", game.load_state(FileAccess.get_file_as_bytes(args[10])) == "")
+			await wait_for(func() -> bool: return scene._land.visible, 20)
+			var land: PackedInt32Array = game.picture_land().to_int32_array()
+			check("the land and what stands on it are told", land.size() > 1 and land.size() % scene._land.NUMBERS == 1 and land[0] >= 0, land.size())
+			check("and are new", scene._land.visible and scene._land._standing.size() > 0 and scene._land._plants.size() > 0, [scene._land._standing.size(), scene._land._plants.size()])
+			var highest := 0.0
+			for i in 10000:
+				highest = maxf(highest, game.land_height(scene._land.ACROSS * (i % 100) / 100.0, scene._land.ACROSS * floorf(i / 100.0) / 100.0))
+			check("with hills", highest > 20, highest)
+			await wait(1)
+			await shot("11_land")
+			var boat := PackedFloat32Array([0.0, 1.0]).to_byte_array()
+			boat = PackedInt32Array([77, NewShips.BOAT, 0, 5, 0, 100, 300, 3000, 300]).to_byte_array() + boat
+			scene.set_process(false)
+			scene._ships.forget()
+			scene._ships.show_ships(boat, PackedByteArray(), scene._sky)
+			check("a rowing boat is new", scene._ships.visible and scene._ships._ships.size() == 1 and scene._ships._ships.values()[0].rowing)
+			scene._ships.forget()
+			scene.set_process(true)
+			check("goes back to the first battle", game.load_state(FileAccess.get_file_as_bytes(args[3])) == "")
+			await wait_for(func() -> bool: return not scene._land.visible, 5)
+			check("where there is no land", not scene._land.visible and game.picture_land().is_empty())
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
 		await wait_for(func() -> bool: return game.picture_deck().is_empty() and game.picture_sea().is_empty(), 5)
-		check("and the original's is back", game.picture_deck().is_empty() and game.picture_sea().is_empty() and scene._deck == null and scene._sky == null and scene._ships == null and scene._rain.is_empty() and game.picture_ships().is_empty() and game.picture_effects().is_empty())
+		check("and the original's is back", game.picture_deck().is_empty() and game.picture_sea().is_empty() and scene._deck == null and scene._sky == null and scene._ships == null and scene._rain.is_empty() and game.picture_ships().is_empty() and game.picture_effects().is_empty() and scene._land == null and game.picture_land().is_empty())
 		var middle := InputEventMouseMotion.new()
 		middle.position = root.size / 2
 		Input.parse_input_event(middle)

@@ -7,6 +7,7 @@ uniform vec3 slot;  // where this ship stands in its world
 uniform vec2 sight = vec2(0.0, -1.0);  // the way from the eye to it, x and z
 uniform float across = 0.0;  // from the middle of the view, in the units of the picture: 2x2.4 is one pixel of the original
 uniform float away = 100.0;
+uniform float nearest = 70.0;  // what is nearer is seen as if it were this far away, only larger
 uniform float water = 0.0;  // how high the sea is there
 uniform float eye = 8.0;
 uniform float horizon = 259.0;  // in the same units
@@ -17,12 +18,12 @@ uniform float ships = 1.0;
 uniform float damage = 0.0;  // 0 none, 1 the worst
 
 // Where the sea is, to cut the ship off at the water: the eye among the heights, and one metre to the right and forward.
-uniform vec2 eye_at;
 uniform vec2 rightward;
 uniform vec2 forward;
 
 uniform sampler2D rest : repeat_disable, filter_nearest;  // see NewSky
 uniform vec2 picture = vec2(576.0, 200.0);
+uniform sampler2D land_far : repeat_disable, filter_nearest;  // how far away the new land is, in hundreds of metres, 0 where there is none
 
 // Light, as numbers and not as the screen shows them.
 uniform vec3 sun_colour = vec3(0.8);
@@ -64,7 +65,7 @@ vec3 spot_of(vec3 world) {
 }
 
 float nearness(float back) {
-	return 1.0 + back / max(away, 70.0);
+	return 1.0 + back / max(away, nearest);
 }
 
 // up is 1 or -1, as this system counts the lines of the picture.
@@ -81,8 +82,14 @@ vec2 on_canvas(vec2 fragment, vec2 size) {
 	return vec2(fragment.x / size.x - 0.5, fragment.y / size.y) * canvas;
 }
 
-// Whether land or smoke is in front.
+// Whether land or something of the original is in front.
 bool covered(vec2 c) {
+	if (land_on) {
+		float land = textureLod(land_far, vec2(c.x / canvas.x + 0.5, c.y / canvas.y), 0.0).r * 100.0;
+		if (land > 0.0 && land < away - 4.0) {
+			return true;
+		}
+	}
 	vec2 p = vec2(c.x + 0.5 * canvas.x, c.y) / vec2(2.0, 2.4) - 0.5;
 	vec2 o = floor(p);
 	vec2 f = p - o;
@@ -107,13 +114,13 @@ float above_water(vec2 c, vec3 p, bool on_it) {
 	float line = c.y + roll * c.x - horizon;
 	float side = c.x / FOCUS;
 	float z = away * nearness(p.z);
-	float free = on_it ? 9.0 : height - surface(eye_at + z * (side * rightward + forward)).x * RISE;
+	float free = on_it ? 9.0 : height - sea_at(eye_at + z * (side * rightward + forward)) * RISE;
 	for (int k = 0; k < 6; k++) {
 		float nearer = z * 0.5 - float(k) * 11.0;
 		if (nearer < 3.0) {
 			break;
 		}
-		free = min(free, eye - nearer * line / FOCUS - surface(eye_at + nearer * (side * rightward + forward)).x * RISE);
+		free = min(free, eye - nearer * line / FOCUS - sea_at(eye_at + nearer * (side * rightward + forward)) * RISE);
 	}
 	return free;
 }

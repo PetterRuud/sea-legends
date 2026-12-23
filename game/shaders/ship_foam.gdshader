@@ -2,11 +2,12 @@ shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled, blend_mix, depth_draw_never, shadows_disabled;
 // The foam around the hull, on the water.
 
-#include "res://shaders/ship.gdshaderinc"
+#include "res://shaders/boat.gdshaderinc"
 
 uniform vec3 colour = vec3(0.8, 0.85, 0.9);
 uniform float speed = 0.6;
 uniform float much = 1.0;
+uniform bool of_boat = false;
 
 varying vec3 world;
 
@@ -16,13 +17,15 @@ void vertex() {
 	spot = spot_of(world);
 	float z = away * nearness(spot.z);
 	float side = (across + FOCUS * spot.x / z) / FOCUS;
-	spot.y = surface(eye_at + z * (side * rightward + forward)).x * RISE - water;
+	spot.y = sea_at(eye_at + z * (side * rightward + forward)) * RISE - water;
+	inside = vec3(VERTEX.x, spot.y, VERTEX.z);
+	eye_in = eye_from(MODEL_MATRIX);
 	POSITION = seen(spot, sign(PROJECTION_MATRIX[1][1]));
 }
 
 void fragment() {
 	vec2 c = on_canvas(FRAGCOORD.xy, VIEWPORT_SIZE);
-	if (above_water(c, spot, true) < 0.0 || covered(c)) {
+	if (above_water(c, spot, true) < 0.0 || covered(c) || of_boat && within() && !behind_the_side()) {
 		discard;
 	}
 	vec3 p = vec3(UV.x * 0.7 + TIME * speed, UV.y * 2.2 - TIME * 0.25, TIME * 0.3);

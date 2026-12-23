@@ -7,8 +7,10 @@ uniform vec2 canvas = vec2(1152.0, 480.0);
 uniform float roll = 0.0;
 uniform float bright = 1.0;
 uniform sampler2D rest : repeat_disable, filter_nearest;
+uniform bool land_on = false;
+uniform sampler2D land_far : repeat_disable, filter_nearest;  // see ship.gdshaderinc
 uniform int count = 0;
-uniform vec4 mirrored[8];  // middle, line of the water, half the width, how much
+uniform vec4 mirrored[12];  // middle, line of the water, half the width, how much
 
 vec3 shown(vec3 c) {
 	return mix(12.92 * c, 1.055 * pow(max(c, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
@@ -35,7 +37,7 @@ float ripple(vec2 p) {
 void fragment() {
 	vec4 c = ship_at(UV);
 	c = vec4(c.rgb * c.a, c.a);
-	if (c.a < 0.99 && count > 0) {
+	if (c.a < 0.99 && count > 0 && !(land_on && textureLod(land_far, UV, 0.0).r > 0.0)) {
 		vec2 at = UV * canvas - vec2(canvas.x * 0.5, 0.0);
 		float level = at.y + roll * at.x;
 		vec4 below = vec4(0.0);

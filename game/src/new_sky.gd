@@ -15,6 +15,7 @@ const MOON_AT := Vector2(145, 24)
 const VOYAGE_HOUR := 0.7
 ## In a battle the clock of the original stands still. Here the light moves on a little: an hour in so many seconds, but never into another part of the day.
 const BATTLE_HOUR := 300.0
+const LAND_PLACE := 32.4  # metres in a place of the original's map of the land, as in native/land.h
 
 const COLOURS: Array[String] = ["top", "low", "cloud_sun", "cloud_sky", "glow", "disc", "deep", "mid", "shallow", "glint", "far_colour", "foam_colour", "deck"]
 const NUMBERS: Array[String] = ["gradient", "cloud_haze", "slope_from", "slope_range", "shining", "gloss", "stars"]
@@ -62,7 +63,9 @@ var width := 320
 var numbers := PackedInt32Array()  # of the sea, see picture_sea in native/godot.cpp
 var heights_now := PackedByteArray()
 var rest: ImageTexture
+var land := {land_on = false}  # what the sea and everything on it have to know of the new land
 var heights: ImageTexture
+var _ground := Callable()  # how high it is at a place, in metres
 var _sky := ColorRect.new()
 var _sea := MeshInstance2D.new()
 var _materials: Array[ShaderMaterial] = []
@@ -183,6 +186,24 @@ func show_sea(data: PackedByteArray, deck: bool) -> void:
 		_on = true
 		_update()
 		show()
+
+
+## From NewLand; nothing if there is none.
+func set_land(values: Dictionary, ground := Callable()) -> void:
+	land = values if values else {land_on = false}
+	_ground = ground
+	for k: String in land:
+		_materials[1].set_shader_parameter(k, land[k])
+
+
+## How high the sea is at a place of the map of its heights, in metres, as in waves.gdshaderinc.
+func wave(p: Vector2) -> float:
+	var high := NewShips.height(heights_now, p) * NewShips.RISE
+	if land["land_on"]:
+		var at: Vector2 = (land["land_eye"] + (p - Vector2(numbers[13], numbers[14]) / 65536) * 0.5) * LAND_PLACE
+		if Rect2(0, 0, 800 * LAND_PLACE, 800 * LAND_PLACE).has_point(at):
+			high *= smoothstep(0.3, 9.0, -float(_ground.call(at.x, at.y)))
+	return high
 
 
 ## The clouds of one weather, read in the background; the first ones at once.

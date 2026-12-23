@@ -1,6 +1,6 @@
 class_name NewShips
 extends Control
-## With "New graphics", the ships of battles and voyages: models instead of the original's pictures, with the same sizes, places, directions, flags and
+## With "New graphics", the ships and rowing boats of battles and voyages: models instead of the original's pictures, with the same sizes, places, directions, flags and
 ## damage. The library leaves the original's out of the picture and says where they are (Ship in native/wide.h). Lies over the new sky and sea. The models
 ## are drawn in a world of their own, which then lies over the sea; see shaders/ship.gdshaderinc for how they are seen. Smoke, shots, splashes and fire
 ## stand there too, see new_smoke.gd.
@@ -8,14 +8,17 @@ extends Control
 const ART := 32  # for set_deck_art
 ## In the order of the game.
 const NAMES: Array[String] = ["warship", "hooker", "pinnace", "galleon", "fluyt", "pink", "batship", "brig", "frigate", "wargal"]
+const BOAT := 10  # the kind of the rowing boats
+const STROKE := 8.0  # steps of the game for one stroke of the oars, as the original's four pictures take
+const STEP := 0.125  # seconds
 const NUMBERS := 11  # for each ship from the library
 const METRES := 16.2 / 2048  # in a unit of the game, on the sea as it looks; the original draws ships at half their distance on it
 const RISE := 0.571  # metres in one step of the heights of the sea
 const FOCUS := 320.0  # as in ship.gdshaderinc
 const APART := 160.0  # between the ships in their world, so that the shadow of one never falls on another
-const MOST := 8
+const MOST := 12  # as in ships.gdshader
 
-const SHADERS := {hull = "ship_hull", wood = "ship_wood", lamp = "ship_wood", sail = "ship_sail", flag = "ship_sail", pennant = "ship_sail", rope = "ship_rope", glow = "ship_glow", foam = "ship_foam"}
+const SHADERS := {hull = "ship_hull", wood = "ship_wood", lamp = "ship_wood", sail = "ship_sail", flag = "ship_sail", pennant = "ship_sail", rope = "ship_rope", glow = "ship_glow", foam = "ship_foam", planks = "boat_wood", oar = "boat_wood", crew = "boat_crew"}
 ## The colours of the original's ships: the stain of the wood, how much of it, how light; paint of the upper parts and where it is (1 is the rail); the rail.
 const COLOURS := {
 	warship = {stain = Color(0.52, 0.33, 0.14), stained = 0.6, strength = 0.72, edge = Color(0.85, 0.42, 0.10), edged = 0.85, pennant = Color(0.55, 0.85, 0.85)},
@@ -41,6 +44,9 @@ class Ship:
 	var place := Vector2.ZERO  # to the right of the eye and ahead, in metres
 	var water := 0.0  # how high the sea is there
 	var bow := Vector2.ZERO  # to the east and north
+	var rowing: MeshInstance3D  # the crew of a boat and their oars
+	var age := 0  # of a boat, in steps of the game
+	var since := 0.0  # seconds
 
 	func set_all(name_of: String, value: Variant) -> void:
 		for m in materials:
@@ -49,6 +55,13 @@ class Ship:
 	func set_order(k: int) -> void:
 		for m in materials:
 			m.render_priority = k
+
+	## The oars between two steps of the game. The mesh is the first of eight moments of a stroke, its shapes are the others.
+	func row(delta: float) -> void:
+		since = minf(since + delta, STEP)
+		var moment := fposmod(age + since / STEP, STROKE) / STROKE * 8
+		for k in range(1, 8):
+			rowing.set_blend_shape_value(k - 1, maxf(1 - absf(moment - k), 0))
 
 
 var _view := SubViewport.new()
@@ -97,8 +110,9 @@ func _init() -> void:
 	for part: String in SHADERS:
 		if not _shaders.has(SHADERS[part]):
 			_shaders[SHADERS[part]] = load("res://shaders/%s.gdshader" % SHADERS[part])
-	for file: String in ["dutch_colour.webp", "dutch_normal.webp", "pinnace_colour.webp", "pinnace_normal.webp", "canvas.webp", "flags.webp"]:
+	for file: String in ["dutch_colour.webp", "dutch_normal.webp", "pinnace_colour.webp", "pinnace_normal.webp", "canvas.webp", "flags.webp", "boat_wood.webp", "boat_wood_normal.webp", "boat_crew.webp", "boat_crew_normal.webp"]:
 		_coming[file] = true
+	_coming["boat.glb"] = true
 	for model in NAMES:
 		_coming[model + ".glb"] = true
 	for file in _coming:
@@ -116,7 +130,46 @@ func _take(file: String) -> Resource:
 	return _files[file]
 
 
+func _make_boat() -> Ship:
+	var made := Ship.new()
+	made.kind = BOAT
+	made.rowing = MeshInstance3D.new()
+	made.rowing.extra_cull_margin = 30
+	made.node.add_child(made.rowing)
+	var scene := (_take("boat.glb") as PackedScene).instantiate()
+	for part: Array in [[made.node, "boat"], [made.rowing, "rowing"]]:
+		var node := part[0] as MeshInstance3D
+		node.mesh = (scene.find_child(part[1]) as MeshInstance3D).mesh
+		for i in node.mesh.get_surface_count():
+			var name_of := node.mesh.surface_get_material(i).resource_name
+			var m := ShaderMaterial.new()
+			m.shader = _shaders[SHADERS["planks" if name_of == "wood" else name_of]]
+			match name_of:
+				"foam":
+					made.foam = m
+					m.set_shader_parameter("of_boat", true)
+				"crew":
+					m.set_shader_parameter("colours", _take("boat_crew.webp"))
+					m.set_shader_parameter("bumps", _take("boat_crew_normal.webp"))
+				_:
+					m.set_shader_parameter("colours", _take("boat_wood.webp"))
+					m.set_shader_parameter("bumps", _take("boat_wood_normal.webp"))
+					m.set_shader_parameter("stain", Color(1.0, 0.86, 0.72))
+					m.set_shader_parameter("strength", 0.82 if name_of == "wood" else 1.43)
+					m.set_shader_parameter("worn", 0.55)
+			node.set_surface_override_material(i, m)
+			made.materials.append(m)
+	scene.free()
+	made.size = Vector3(2.6, 2, 9.4)
+	made.set_all("nearest", 13.0)
+	made.set_all("lamps", PackedVector3Array([Vector3(0, 0, 1000), Vector3(0, 0, 1000), Vector3(0, 0, 1000)]))
+	_view.add_child(made.node)
+	return made
+
+
 func _make(kind: int) -> Ship:
+	if kind == BOAT:
+		return _make_boat()
 	var made := Ship.new()
 	made.kind = kind
 	var scene := (_take(NAMES[kind] + ".glb") as PackedScene).instantiate()
@@ -201,6 +254,7 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 		eye = eye, horizon = horizon, roll = roll, canvas = canvas, picture = Vector2(n[0], 200), rest = sky.rest, heights = sky.heights, eye_at = eye_at,
 		rightward = rightward, forward = forward, ships = float(maxi(count, 1)),
 	}
+	shared.merge(sky.land)
 	var fleet: Array[Ship] = []
 	var any := false
 	for i in count:
@@ -216,23 +270,26 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 		var ahead := maxf(whole[at + 7], 1)
 		var side := whole[at + 6] / ahead
 		var away := 2 * ahead * METRES
+		if kind == BOAT:
+			away = maxf(away, 18)  # or the one that you steer would not be seen whole
 		var looks := compass + atan(side)
 		var bow := compass + atan2(part[at + 9], part[at + 10])
 		# It lies on the waves as they are under it.
 		var bow_way := Vector2(sin(bow), -cos(bow))
 		var here := eye_at + away * (side * rightward + forward)
 		var half := bow_way * ship.size.z * 0.33
-		var beam := Vector2(-bow_way.y, bow_way.x) * 7.0
+		var broad := 1.5 if kind == BOAT else 7.0
+		var beam := Vector2(-bow_way.y, bow_way.x) * broad
 		var h: Array[float] = []
 		for p: Vector2 in [half, -half, beam, -beam]:
-			h.append(height(sky.heights_now, here + p / 16.2) * RISE)
+			h.append(sky.wave(here + p / 16.2))
 		var water := (h[0] + h[1] + h[2] + h[3]) / 4
 		ship.node.visible = absf(FOCUS * side) < canvas.x / 2 + FOCUS * ship.size.z / away
 		any = any or ship.node.visible
 		var hull := whole[at + 5]
 		var sunk := clampf(1 - hull / 100.0, 0, 1)
 		var climb := (h[0] - h[1]) / (2 * half.length()) - sunk * 0.35
-		var lean := (h[2] - h[3]) / 14.0 * 0.6 + sunk * 0.3
+		var lean := (h[2] - h[3]) / (2 * broad) * (0.8 if kind == BOAT else 0.6) + sunk * 0.3
 		var fore := Vector3(bow_way.x, climb, bow_way.y).normalized()
 		var starboard := Vector3(-bow_way.y, lean, bow_way.x)
 		starboard = (starboard - fore * starboard.dot(fore)).normalized()
@@ -251,13 +308,18 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 		ship.water = water
 		ship.bow = Vector2(sin(bow), cos(bow))
 		fleet.append(ship)
-		ship.set_all("damage", whole[at + 3] / maxf(whole[at + 4] - 1, 1))
+		if kind == BOAT:
+			ship.age = whole[at + 3]
+			ship.since = 0
+			ship.row(0)
+		else:
+			ship.set_all("damage", whole[at + 3] / maxf(whole[at + 4] - 1, 1))
 		ship.set_all("haze", (1 - exp(-away / 5000)) * 0.75)
 		for flag in ship.flags:
 			flag.set_shader_parameter("country", clampi(whole[at + 2], 0, 5) if hull >= 100 else -1)
 		ship.foam.set_shader_parameter("much", 1 - sunk)
 		var wide := absf(sin(bow - looks)) * ship.size.z + absf(cos(bow - looks)) * ship.size.x
-		mirrored.append(Vector4(FOCUS * side, horizon + FOCUS * (eye - water) / away, FOCUS * wide / 2 / away, 0.42 * (1 - sunk)))
+		mirrored.append(Vector4(FOCUS * side, horizon + FOCUS * (eye - water) / away, FOCUS * wide / 2 / away, 0.5 * smoothstep(12, 45, away) if kind == BOAT else 0.42 * (1 - sunk)))
 	for id: int in _ships.keys():
 		if not _ships[id].seen:
 			_drop(id)
@@ -266,6 +328,8 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 	_material.set_shader_parameter("roll", roll)
 	_material.set_shader_parameter("rest", sky.rest)
 	_material.set_shader_parameter("count", count)
+	for k: String in sky.land:
+		_material.set_shader_parameter(k, sky.land[k])
 	mirrored.resize(MOST)
 	_material.set_shader_parameter("mirrored", mirrored)
 	_eye.transform = Transform3D(Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)), Vector3(0, 110, maxi(count - 1, 0) * APART / 2))
@@ -303,6 +367,9 @@ func _process(delta: float) -> void:
 		if ResourceLoader.load_threaded_get_status("res://data/ships/" + file) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			_take(file)
 	if _on:
+		for id in _ships:
+			if _ships[id].rowing:
+				_ships[id].row(delta)
 		_smoke.move(delta)
 		_light(_sky)
 
@@ -331,11 +398,15 @@ static func _hue(c: Vector3) -> Vector3:
 	return c / maxf(c.x * 0.3 + c.y * 0.55 + c.z * 0.15, 0.001)
 
 
-## The light of the hour, from the colours of the sky.
-func _light(sky: NewSky) -> void:
+static func brightness(sky: NewSky) -> float:
+	var c := _linear(sky.look["deck"])
+	return c.x * 0.3 + c.y * 0.55 + c.z * 0.15
+
+
+## The light of the hour, from the colours of the sky, as numbers.
+static func light_of(sky: NewSky) -> Dictionary[String, Vector3]:
 	var look := sky.look
-	var level := _linear(look["deck"])
-	var bright := level.x * 0.3 + level.y * 0.55 + level.z * 0.15
+	var bright := brightness(sky)
 	var direct := smoothstep(-0.02, 0.09, sky.sun.y) * (1 - sky.storm)
 	var top := _hue(_linear(look["top"]))
 	var low := _hue(_linear(look["low"]))
@@ -346,10 +417,13 @@ func _light(sky: NewSky) -> void:
 	var down := Vector3.ONE.lerp(sea, 0.6) * 0.16 * soft
 	var bolt := Vector3(0.45, 0.48, 0.6) * sky.flash * 0.6
 	var sun := _hue(_linear(look["cloud_sun"])) * bright * direct * 0.85
+	return {sun_colour = sun, light_up = up + bolt, light_side = side + bolt, light_down = down + bolt * 0.4, haze_colour = _linear(look["far_colour"])}
+
+
+func _light(sky: NewSky) -> void:
+	var lights := light_of(sky)
 	var lamps := sky.lamp_light()
-	var foam := _linear(look["foam_colour"])
-	var haze := _linear(look["far_colour"])
-	var lights := {sun_colour = sun, light_up = up + bolt, light_side = side + bolt, light_down = down + bolt * 0.4, haze_colour = haze}
+	var foam := _linear(sky.look["foam_colour"])
 	for id in _ships:
 		var ship := _ships[id]
 		for k: String in lights:
@@ -359,8 +433,8 @@ func _light(sky: NewSky) -> void:
 		if _smoke.bursts:
 			ship.set_all("bursts", _smoke.lights_at(ship.place, ship.water))
 		ship.foam.set_shader_parameter("colour", foam)
-	_smoke.set_light(lights, Vector3(sky.sun.x, maxf(sky.sun.y, 0.02), sky.sun.z), 1 - smoothstep(0.05, 0.6, bright))
+	_smoke.set_light(lights, Vector3(sky.sun.x, maxf(sky.sun.y, 0.02), sky.sun.z), 1 - smoothstep(0.05, 0.6, brightness(sky)))
 	_material.set_shader_parameter("bright", sky.bright)
 	var way := Vector3(sky.sun.x, maxf(sky.sun.y, 0.02), -sky.sun.z)
 	_sun.look_at_from_position(way * 100, Vector3.ZERO, Vector3.UP if absf(way.y) < 0.99 else Vector3.RIGHT)
-	_sun.visible = direct > 0.001
+	_sun.visible = lights["sun_colour"] != Vector3.ZERO

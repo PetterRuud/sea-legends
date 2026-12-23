@@ -1,0 +1,6 @@
+The ground is made from the textures "Aerial Beach 01", "Aerial Rocks 01" and "Aerial Rocks 02", the houses and forts
+from "Clay Roof Tiles 02", "Clay Roof Tiles 03", "Coral Fort Wall 01", "Coral Fort Wall 02", "Coral Stone Wall",
+"Medieval Blocks 05", "Old Planks 02", "Rough Plaster Broken", "Thatch Roof Angled", "Weathered Brown Planks", "Weathered
+Planks" and "White Rough Plaster", and the rocks from the models "Namaqualand Boulder 03" to "Namaqualand Boulder 06" and
+"Rock Moss Set 01", all by Poly Haven (https://polyhaven.com), which are in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). The trees are made for this port.

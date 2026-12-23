@@ -1,3 +1,4 @@
 The hulls of the ships are made from the ship models "Dutch Ship Large 01", "Dutch Ship Large 02",
 "Dutch Ship Medium" and "Ship Pinnace" by Poly Haven (https://polyhaven.com), which are in the
 public domain (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/).
+The wood of the rowing boats is made from the texture "Weathered Brown Planks", also by Poly Haven (CC0 1.0).

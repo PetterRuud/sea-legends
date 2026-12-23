@@ -12,7 +12,8 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `state.h` | reads and writes the state of the whole machine |
 | `player.h` | runs the machine in a thread; fast-forward |
 | `godot.cpp` | the Godot class |
-| `wide.h` | wide sea battles |
+| `wide.h` | wide sea battles, and what "New graphics" leaves out of the world |
+| `land.h` | the ground of the new land |
 | `notes.h` | the price notebook |
 | `crew.h` | the page "Crew and Pay" |
 | `deadline.h` | the days left for the Indian treasure |
@@ -86,7 +87,7 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   - The original decides about day, dawn, dusk, night and storm (0x14e454) when a battle or voyage begins, and changes only the palette.
     Here the light goes on: an hour in five minutes in battles, but not into the next hour of the game; on voyages an hour in 0.7 s, behind
     the clock of the game, which runs through a day in three.
-  - What else is left of the original's world (land, boats, floating pieces) is shown in the colours of the day (the first palette in the player's own
+  - What else is left of the original's world (floating pieces) is shown in the colours of the day (the first palette in the player's own
     `BATTLE.RES`) times the new light.
 - With "New graphics", the ships are left out too, and their flags (0x8bba1 and 0x1d854, `Ship` in `native/wide.h`). `picture_ships` tells of
   each, from far to near: class, country, damage as the original counts it (0x1d334), hull, place from the eye and where its bow points.
@@ -97,7 +98,7 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     (`shaders/ship.gdshaderinc`). All models are in one small world of their own, 160 m apart, with one sun and its shadows, and that picture
     is laid over the sea (`shaders/ships.gdshader`), with what the water mirrors.
   - The hull ends where the waves are, from the same heights as the sea. As in the original, waves nearer than half the way hide it.
-  - Land and boats: the library compares the picture before each ship with the finished one, so each pixel knows how many ships are behind it.
+  - What still floats from the original: the library compares the picture before each ship with the finished one, so each pixel knows how many ships are behind it.
   - The models are made by `art/ships.py` in Blender: hulls from free models of Poly Haven (CC0), bent to the lines of the original's ships;
     masts, sails and ropes by number. The red of a corner's colour is the damage at which that part is gone. `art/ships_paint.py` makes the
     textures. Nothing in them is from the original. Each class has its own file, so any of them can be replaced.
@@ -111,6 +112,23 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     four flashes or fires nearby. A second set of pictures says how things move to the next picture, so 36 of them are smooth.
   - The original makes a cloud of black smoke every 15 steps. Here there are five in that time, from where the fire is then.
   - They have the depth of the ship they are at, a little more or less, and are drawn from far to near with the ropes and the foam of the ships.
+- With "New graphics", rowing boats are left out too and told with the ships, as class 10, with their age in steps instead of the damage. `new_ships.gd`
+  shows an open boat of 9.4 m (`art/boats.py`, Blender) with a crew that rows. It is bent by the shader, one stroke in 8 steps of the game, which is as long as the original's four pictures take. The boat one steers is
+  close to the eye in the original and cut off at the bottom of the picture; here it is at least 18 m away.
+- With "New graphics", the land of battles is left out too (`Thing` in `native/wide.h`): the coast far away (0x4b132, 0x4b49b), the colours and the
+  heights of the ground near by (0x11c56, 0x1190d), and the stones, trees, houses and forts. `picture_land` tells which of the maps in `LAND.RES`
+  it is and what stands on it, with the turn of each thing, and how whole a fort is and whose. Voyages have no such map, and so no land.
+  - `native/land.h` makes the ground from the map, which has 800 x 800 places of 32.4 m: heights every 8.1 m, with beaches, a sea floor, hills and
+    mountains. The game itself goes on with its own map, so ships run aground where they always did. That takes 0.3 to 0.9 s, in the
+    background; then the land comes out of the haze.
+  - `new_land.gd` shows it in pieces, small ones near by and larger ones far away, whose edges move into each other without steps. The woods are
+    planted in squares around the eye, by number, always the same ones. Stones, houses, forts and the trees that stand alone are where the
+    original has them, and on the forts is the flag of their country. Below 100 a fort is a ruin.
+  - Everything is seen from the same place and with the same horizon as the sea, and it is drawn a second time with only its distance: so
+    ships behind land are hidden, and water that is not deep lets one see the ground (`shaders/sea.gdshader`).
+  - The houses, forts and rocks (`art/land.py`) and the trees (`art/land_trees.py`) are made in Blender, their surfaces and the ground
+    (`art/land_ground.py`) from textures and boulders of Poly Haven (CC0). Nothing in them is from the original; the shape of the land comes from the player's
+    own `LAND.RES`.
 - Rain (`new_rain.gd`) falls when the original has a storm: a veil under the deck and drops over it, but not over instruments and messages.
   The lanterns at the stern (`shaders/deck.gdshader`) burn from about 19:45 to 5:45, as long as they are whole in the painting.
 - A duel begins while the world is still being drawn (0x71290), so everything that is changed for a picture has to be put back there too.
@@ -173,7 +191,7 @@ The dialogue `to_026` sets `Date9`, the day the governor of Tortuga told you of 
 
 ## New graphics
 
-So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, and in battles and on voyages the ships, their guns' smoke, shots and fires, the sky and the sea (see above). The game itself is not changed:
+So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, and in battles and on voyages the ships and boats, their guns' smoke, shots and fires, the land, the sky and the sea (see above). The game itself is not changed:
 
 - `native/icons.h` looks for the original's icons in the finished picture, as colour numbers, where they are always exactly the same. It
   puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.

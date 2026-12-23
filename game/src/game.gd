@@ -46,6 +46,7 @@ var _icons: NewIcons  # while "New graphics" is on
 var _icons_wanted := false  # as soon as they are prepared
 var _deck: NewDeck  # also with "New graphics"
 var _sky: NewSky  # and these
+var _land: NewLand
 var _ships: NewShips
 var _rain: Array[NewRain] = []  # the veil and the drops
 var _buttons := 0
@@ -143,7 +144,10 @@ func _process(delta: float) -> void:
 			var deck: PackedByteArray = _game.picture_deck()
 			_deck.show_deck(deck)
 			_sky.show_sea(_game.picture_sea(), not deck.is_empty())
-			_ships.show_ships(_game.picture_ships(), _game.picture_effects(), _sky)
+			var ships: PackedByteArray = _game.picture_ships()
+			var effects: PackedByteArray = _game.picture_effects()
+			_land.show_land(_game.picture_land(), _sky, not (ships.is_empty() and effects.is_empty()))
+			_ships.show_ships(ships, effects, _sky)
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
 	elif _repaint and _stale:
@@ -348,7 +352,7 @@ func _prepare_deck() -> void:
 	var on: bool = GameData.setting("new_graphics", false)
 	if on == (_deck != null):
 		return
-	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART if on else 0)
+	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART | NewLand.ART if on else 0)
 	if on:
 		_deck = NewDeck.new()
 		_rain = [NewRain.new(false), NewRain.new(true)]
@@ -361,6 +365,9 @@ func _prepare_deck() -> void:
 		_ships = NewShips.new()
 		picture.add_child(_ships)
 		picture.move_child(_ships, 0)
+		_land = NewLand.new(_game)
+		picture.add_child(_land)
+		picture.move_child(_land, 0)
 		_sky = NewSky.new()
 		_sky.light_changed.connect(_light_ships)
 		picture.add_child(_sky)
@@ -372,12 +379,16 @@ func _prepare_deck() -> void:
 		_sky = null
 		_ships.queue_free()
 		_ships = null
+		_land.queue_free()
+		_land = null
 		for rain in _rain:
 			rain.queue_free()
 		_rain.clear()
 
 
 func _light_ships(light: Color) -> void:
+	if _sky == null:
+		return
 	_deck.set_light(light, _sky.lamp_light())
 	var ships := _sky.ship_light()
 	_game.set_light(int(ships.r * 256), int(ships.g * 256), int(ships.b * 256))

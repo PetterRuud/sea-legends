@@ -183,7 +183,7 @@ func show_effects(data: PackedByteArray, sky: NewSky, ships: Array[NewShips.Ship
 		if thing.kind == SPLASH:
 			# It stands on the waves as they are there.
 			var spot: Vector2 = shared["eye_at"] + thing.here.x * shared["rightward"] + thing.here.y * shared["forward"]
-			thing.high = NewShips.height(sky.heights_now, spot) * NewShips.RISE
+			thing.high = sky.wave(spot)
 		for part in thing.parts:
 			_share(part.material)
 	_sort(ships)
