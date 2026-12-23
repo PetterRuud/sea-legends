@@ -1,0 +1,54 @@
+# Makes game/data/deck from the two pictures in art/deck, which were made with Tripo for this port: cuts them out of the green, doubles their size,
+# fits the deck to the original's rail and gun ports, and puts a shadow under the guns. 4000x1667 is 576x200 pixels of the original.
+# usage, in art: uv run --with opencv-python-headless,torch,pillow python deck.py <realesr-general-x4v3.pth, see repaint_license.txt>
+import numpy as np, cv2, os, sys, torch, torch.nn as nn
+def upscale(f):
+    os.makedirs('../work/deck/cut',exist_ok=True); o=f'../work/deck/cut/{os.path.basename(f)[:-4]}_2x.png'
+    if not os.path.exists(o):
+        w=torch.load(sys.argv[1],map_location='cpu'); w=w.get('params',w); L=[nn.Conv2d(3,64,3,1,1),nn.PReLU(64)]
+        for _ in range(32): L+=[nn.Conv2d(64,64,3,1,1),nn.PReLU(64)]
+        L+=[nn.Conv2d(64,48,3,1,1)]; b=nn.Sequential(*L); b.load_state_dict({k.replace('body.',''):v for k,v in w.items()}); d='mps' if torch.backends.mps.is_available() else 'cpu'; b.to(d).eval()
+        im=cv2.imread(f); t=torch.from_numpy(im[...,::-1].copy()).float().permute(2,0,1)[None].to(d)/255; Hh=t.shape[2]; out=np.zeros((Hh*2,t.shape[3]*2,3),np.uint8)
+        with torch.no_grad():
+            for y in range(0,Hh,256):
+                y0,y1=max(0,y-40),min(Hh,y+296); p=t[:,:,y0:y1]; r=(nn.functional.pixel_shuffle(b(p),4)+nn.functional.interpolate(p,scale_factor=4)).clamp(0,1)[0].permute(1,2,0).cpu().numpy()[...,::-1]*255
+                r=cv2.resize(r,None,fx=.5,fy=.5,interpolation=cv2.INTER_AREA); e=min(Hh,y+256); out[y*2:e*2]=r[(y-y0)*2:(e-y0)*2]
+        cv2.imwrite(o,cv2.addWeighted(out,.7,cv2.resize(im,(out.shape[1],out.shape[0]),interpolation=cv2.INTER_CUBIC),.3,0))
+    return o
+def key(f):
+    c=cv2.imread(f).astype(np.float32); b,g,r=c[...,0],c[...,1],c[...,2]; d=g-np.maximum(r,b)
+    bg=cv2.GaussianBlur(np.where((d>150)[...,None],c,0),(0,0),25)/np.maximum(cv2.GaussianBlur((d>150).astype(np.float32),(0,0),25),1e-3)[...,None]
+    bd=np.clip(bg[...,1]-np.maximum(bg[...,0],bg[...,2]),150,255); a=1-np.clip((d-12)/(bd*.86-12),0,1)
+    a[a<.04]=0; col=np.clip((c-(1-a[...,None])*bg)/np.maximum(a[...,None],.15),0,255); lim=np.maximum(col[...,2]*.6+col[...,0]*.4,col[...,0]*1.0); col[...,1]=np.minimum(col[...,1],np.maximum(lim,0)); col[a==0]=0
+    return np.dstack([col*a[...,None],a*255])   # premultiplied
+def straight(p): a=p[...,3:]; return np.dstack([np.clip(p[...,:3]*255/np.maximum(a,1),0,255),a]).round().astype(np.uint8)
+W,H=4000,1667
+k=key(upscale('deck/side.jpg'))
+pts_dst=np.array([0,533,709,740,833])*2.; pts_src=np.array([0,551,773,847,985])*2.   # rail, below the gun ports, foot of the wall, planks
+Y=np.arange(H); src=np.interp(Y,pts_dst,pts_src).astype(np.float32); slope=np.gradient(src)
+def blur_rows(im):
+    out=im.copy()
+    for lo,hi in zip(pts_src[1:-1],pts_src[2:]):
+        s=(hi-lo)/(pts_dst[list(pts_src).index(hi)]-pts_dst[list(pts_src).index(lo)]); a,b=int(lo),int(hi)+4
+        if s>1.05: out[a:b]=cv2.sepFilter2D(im,-1,np.ones(1),cv2.getGaussianKernel(9,(s-1)*.6+.05))[a:b]
+    return out
+x,y=np.meshgrid(np.arange(W,dtype=np.float32),src); d=cv2.remap(blur_rows(k),x,y,cv2.INTER_LINEAR)
+def store(name,p):
+    from PIL import Image
+    os.makedirs('../game/data/deck',exist_ok=True); Image.fromarray(straight(p)[...,[2,1,0,3]]).save(f'../game/data/deck/{name}.webp',quality=90,alpha_quality=95,method=6)
+store('side',d)
+g=key(upscale('deck/guns.jpg')); halves=[]
+for h in (g[:,:1810],g[:,1810:]):
+    m=h[...,3]>40; ys=np.where(m.any(1))[0]; xs=np.where(m.any(0))[0]; halves.append(h[ys[0]:ys[-1]+1,xs[0]:xs[-1]+1])
+# where the wheels stand, in the cut-out at its first size: middle, foot, half width
+WHEELS=[[(88,948,48),(687,948,48),(142,695,34),(632,695,34)],[(530,951,62),(92,806,55),(788,736,48),(400,660,36)]]
+PAD=40
+for n,(h,wheels,height) in enumerate(zip(halves,WHEELS,(408,424))):
+    f=height/h.shape[0]; i=cv2.resize(h,None,fx=f,fy=f,interpolation=cv2.INTER_AREA); q=2*f; hh,ww=i.shape[0]+PAD,i.shape[1]+3*PAD; c=np.zeros((hh,ww,4),np.float32); c[:i.shape[0],PAD:PAD+i.shape[1]]=i
+    s=np.zeros((hh*2,ww+200),np.float32); P=[(int(x*q)+PAD,int(yy*q)) for x,yy,_ in wheels]
+    under=s.copy(); hull=cv2.convexHull(np.array([(a+12,b-4) for a,b in P],np.int32)); cv2.fillConvexPoly(under,hull,1.); under=cv2.GaussianBlur(under,(0,0),13)*.62
+    touch=s.copy()
+    for (a,b),(_,_,r) in zip(P,wheels): cv2.ellipse(touch,(a+int(r*q*.35),b-3),(int(r*q*1.25),max(4,int(r*q*.26))),0,0,360,1.,-1)
+    touch=cv2.GaussianBlur(touch,(0,0),3.2)*.85; sh=1-(1-under)*(1-touch); sh=sh[:hh,:ww]
+    ga=c[...,3:]/255; out=np.dstack([c[...,:3],(ga[...,0]+sh*(1-ga[...,0]))*255]); store(('gun_ahead','gun_aslant')[n],out)
+    m=c[:int(40*q+30),:,3]; mx=np.average(np.where(m[10:30]>128)[1]); print(n,out.shape,'muzzle x',mx,'foot',i.shape[0])

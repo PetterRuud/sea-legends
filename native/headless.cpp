@@ -42,6 +42,8 @@ int main(int n, char **a) {
 			else if (c == "deadlines") { s >> name; m.set_deadlines(name == "on"); }
 			else if (c == "smooth") { s >> name; m.sound.smooth = name == "on"; }
 			else if (c == "moment") printf("moment %d %s at %.0f\n", m.moments.take(), m.moments.place().c_str(), m.ms());
+			else if (c == "art") { s >> x; m.set_deck_art((u32)x); }
+			else if (c == "front") { s >> name; std::vector<u8> f; auto d = m.deck(f); printf("DECK view %d damage %d guns %d\n", d.view, d.damage, d.guns); std::ofstream(out / (name + ".front"), std::ios::binary).write((char *)f.data(), f.size()); }
 			else if (c == "width") { s >> x; m.set_battle_width(x); }
 			else if (c == "peek") { u32 at; int n; s >> std::hex >> at >> std::dec >> n; printf("%x:", at); for (int i = 0; i < n; i++) printf(" %d", (short)m.rd<u16>(at + Machine::SHIFT + 2 * i)); printf("\n"); }
 			else if (c == "poke") { u32 at; int v; s >> std::hex >> at >> std::dec >> v; m.wr<u16>(at + Machine::SHIFT, (u16)v); }

@@ -60,6 +60,7 @@ const Method METHODS[] = {
 	{ "set_crew", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_crew(as_int(a[0]) != 0); } }, // the page "Crew and Pay"
 	{ "set_battle_fixes", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_fixes(as_int(a[0]) != 0); } }, // see repairs.h
 	{ "set_trade_fix", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_trade_fix(as_int(a[0]) != 0); } }, // see fixes.h
+	{ "set_deck_art", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_deck_art((int)as_int(a[0])); } }, // which decks are left out in battles: 1 bow, 2 right, 4 stern, 8 left
 	{ "set_deadlines", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_deadlines(as_int(a[0]) != 0); } }, // the days left for the Indian treasure
 	{ "set_battle_width", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_width((int)as_int(a[0])); } }, // see wide.h
 	{ "set_fast", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->fast = as_int(a[0]) != 0; } },
@@ -98,6 +99,12 @@ const Method METHODS[] = {
 	{ "picture_icons", {}, BYTES, [](Game &g, Args, Ret r) {
 		std::vector<u8> d; for (auto &i : g.p->taken) { auto num = [&](int v) { d.push_back((u8)v); d.push_back((u8)(v >> 8)); }; for (int v : { i.icon, i.state, i.x, i.y, i.w, i.h }) num(v); for (float t : i.tint) num((int)(t * 256)); for (u8 f : i.front) d.push_back(f ? 255 : 0); }
 		void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size());
+	} },
+	// The deck left out of the newest picture: view (0 bow, 1 right, 2 stern, 3 left), damage (0 to 5), guns on this side; then 255 for each of the middle
+	// 320x200 pixels that lies on top of it. Empty when there is none.
+	{ "picture_deck", {}, BYTES, [](Game &g, Args, Ret r) {
+		const auto &d = g.p->deck; const bool on = d.view >= 0 && g.p->front.size() == 64000; u8 *p = (u8 *)give_array<BYTES>(r, on ? 64003 : 0); if (!on) return;
+		p[0] = (u8)d.view; p[1] = (u8)d.damage; p[2] = (u8)d.guns; for (int i = 0; i < 64000; i++) p[3 + i] = g.p->front[i] ? 255 : 0;
 	} },
 	// Stereo sound made since the last call, at 49716 samples a second.
 	{ "take_sound", {}, VECTORS, [](Game &g, Args, Ret r) { g.p->sound(g.pcm); s64 n = (s64)g.pcm.size() / 2; float *d = (float *)give_array<VECTORS>(r, n); for (s64 i = 0; i < 2 * n; i++) d[i] = g.pcm[i] / 32768.0f; } },

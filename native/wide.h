@@ -13,12 +13,12 @@ template <class M> class Wide {
 	using u8 = uint8_t; using u16 = uint16_t; using u32 = uint32_t;
 	static constexpr u32 S = 0x400000;
 	static constexpr u32 PICTURE = 0x200010, TABLES = 0x240000; // memory between the first megabyte and the program, which nothing uses
-	enum : u32 { WORLD = 0x51339, WORLD_END = 0x5133c, SKY = 0x1634b, SKY_PANEL = 0x1625c, ROLL_DECK = 0x2ea46, DECK = 0x2eac0, GUN2_RIGHT = 0x2ec16, GUN2_LEFT = 0x2ed2c, GUN3 = 0x2ed72, DRAW = 0x8b05f, ROLL_MAST = 0x2df10, SHOW = 0x7de60, DUEL = 0x71290, MENU = 0x5e030 };
+	enum : u32 { WORLD = 0x51339, WORLD_END = 0x5133c, SKY = 0x1634b, SKY_PANEL = 0x1625c, ROLL_DECK = 0x2ea46, DECK = 0x2eac0, GUN1_RIGHT = 0x2ebd0, GUN1_LEFT = 0x2ece3, GUN2_RIGHT = 0x2ec16, GUN2_LEFT = 0x2ed2c, GUN3 = 0x2ed72, DRAW = 0x8b05f, ROLL_MAST = 0x2df10, SHOW = 0x7de60, SHOWN = 0x516dc, DUEL = 0x71290, MENU = 0x5e030 };
 	struct Hook { u32 at; std::vector<u8> was; };
 	static std::vector<u8> call_to(u32 at, u32 to) { u32 d = to - at - 5; return { 0xe8, (u8)d, (u8)(d >> 8), (u8)(d >> 16), (u8)(d >> 24) }; }
 	inline static const Hook HOOKS[] = {
-		{ WORLD, { 0xff, 0x52, 0x10 } }, { WORLD_END, { 0xe8, 0xff, 0x81, 0xfc, 0xff } }, { SKY, { 0xe8, 0x20, 0xa5, 0x03, 0x00 } }, { ROLL_DECK, { 0xe8, 0x85, 0x35, 0xfe, 0xff } }, { DECK, call_to(DECK, DRAW) }, { GUN2_RIGHT, call_to(GUN2_RIGHT, DRAW) }, { GUN2_LEFT, call_to(GUN2_LEFT, DRAW) }, { GUN3, call_to(GUN3, DRAW) }, { ROLL_MAST, { 0xe8, 0xbb, 0x40, 0xfe, 0xff } },
-		{ SHOW, { 0x53, 0x52 } }, { DUEL, { 0x53, 0x51 } }, { MENU, { 0x53, 0x51 } },
+		{ WORLD, { 0xff, 0x52, 0x10 } }, { WORLD_END, { 0xe8, 0xff, 0x81, 0xfc, 0xff } }, { SKY, { 0xe8, 0x20, 0xa5, 0x03, 0x00 } }, { ROLL_DECK, { 0xe8, 0x85, 0x35, 0xfe, 0xff } }, { DECK, call_to(DECK, DRAW) }, { GUN1_RIGHT, call_to(GUN1_RIGHT, DRAW) }, { GUN1_LEFT, call_to(GUN1_LEFT, DRAW) }, { GUN2_RIGHT, call_to(GUN2_RIGHT, DRAW) }, { GUN2_LEFT, call_to(GUN2_LEFT, DRAW) }, { GUN3, call_to(GUN3, DRAW) }, { ROLL_MAST, { 0xe8, 0xbb, 0x40, 0xfe, 0xff } },
+		{ SHOW, { 0x53, 0x52 } }, { SHOWN, call_to(SHOWN, 0x85910) }, { DUEL, { 0x53, 0x51 } }, { MENU, { 0x53, 0x51 } },
 	};
 	struct Change { u32 at, was, now; int size; };
 	M &m; std::vector<Change> changes_; int w_ = 0, next_ = 0; bool hooked_ = false, active_ = false, drawn_ = false, deck_ = false;
@@ -27,6 +27,9 @@ template <class M> class Wide {
 	// A picture of the game: u16 0x400, u32 size, u16 width, height, then runs (0x40 | n, colour) and n colours (n, ...). 0 is transparent.
 	struct Sprite { int w = 0, h = 0; std::vector<u8> px; u8 at(int x, int y) const { return x < 0 || y < 0 || x >= w || y >= h ? 0 : px[w * y + x]; } };
 	std::vector<u8> shown_; Sprite gun_; int view_ = 0;
+	// New art instead of the deck and its guns: they are left out here and painted by whoever shows the picture. What the game draws
+	// after them (instruments, messages, smoke) has to lie on top, so it goes to an empty picture first.
+	struct Deck { int view = -1, damage = 0, guns = 0; }; Deck deck_now_, deck_shown_; std::vector<u8> world_, front_, both_; u32 art_ = 0; bool copying_ = false; // art_: a bit for each view that has some; copying_: the new picture is on its way to the screen
 
 	void number(u32 a, u32 from, u32 to) { // in the instruction at a
 		for (u32 i = 0; i < 12; i++) if (m.template rd<u32>(S + a + i) == from) { changes_.push_back({ a + i, from, to, 4 }); return; }
@@ -146,40 +149,56 @@ template <class M> class Wide {
 	}
 	void push(u32 v) { m.r[4] -= 4; m.template wr<u32>(m.r[4], v); }
 	void call(u32 to, u32 back) { push(S + back); m.eip = S + to; }
+	bool leave_out() const { return deck_now_.view >= 0; }
+	void begin_front() { const u8 *p = m.ptr(surface(), 64000); world_.assign(p, p + 64000); memset(m.ptr(surface(), 64000), 0, 64000); }
+	void end_front() {
+		deck_shown_ = deck_now_; if (!leave_out()) return; u8 *p = m.ptr(surface(), 64000); front_.assign(p, p + 64000);
+		for (int i = 0; i < 64000; i++) if (!p[i]) p[i] = world_[i]; both_.assign(p, p + 64000); deck_now_ = {};
+	}
 	void show() {
-		const bool battle = m.template rd<u32>(m.r[4]) == S + 0x516dc; shown_.clear(); if (!battle || !drawn_ || !w_) return;
+		const bool battle = m.template rd<u32>(m.r[4]) == S + SHOWN; shown_.clear(); if (!battle || !drawn_ || !w_) return;
 		shown_.assign(&m.mem[PICTURE], &m.mem[PICTURE] + w_ * 200);
 	}
 
 public:
 	explicit Wide(M &machine) : m(machine) {}
-	bool active() const { return active_; }
+	bool active() const { return active_ || leave_out(); } // between the world and the finished picture
 	// The width from the next frame on; 320 is the original.
 	void width(int w) { next_ = w; if (w <= 320) shown_.clear(); }
 	void reset() { hooked_ = false; insert(); } // after the memory was replaced
 	void insert() { // the hooks. Leaves the code alone when it is not the known one.
-		active_ = drawn_ = false; sky_.on = false; shown_.clear(); if (hooked_) return;
+		active_ = drawn_ = false; sky_.on = false; deck_now_ = deck_shown_ = {}; copying_ = false; shown_.clear(); if (hooked_) return;
 		for (auto &h : HOOKS) if (memcmp(&m.mem[S + h.at], h.was.data(), h.was.size())) return;
 		for (auto &h : HOOKS) { memset(&m.mem[S + h.at], 0x90, h.was.size()); m.mem[S + h.at] = 0xcd; m.mem[S + h.at + 1] = 0xfd; } hooked_ = true;
 	}
 	void remove() { if (!hooked_) return; for (auto &h : HOOKS) memcpy(&m.mem[S + h.at], h.was.data(), h.was.size()); hooked_ = false; }
-	void hide() { shown_.clear(); }
+	void hide() { shown_.clear(); deck_shown_ = {}; }
 	// The picture on the screen with its sides, or nothing when it has none now. own: the 320x200 pixels of the screen.
 	bool picture(const u8 *own, std::vector<u8> &px, int &w) {
 		if (shown_.empty()) return false; w = w_; px = shown_; for (int y = 0; y < 200; y++) memcpy(&px[w_ * y + side()], own + 320 * y, 320); return true;
 	}
+	void art(u32 views) { art_ = views; }
+	// The deck to paint, or view -1. front: which of the 320x200 pixels of the screen lie on top of it.
+	Deck deck(const u8 *own, std::vector<u8> &front) const {
+		if (deck_shown_.view < 0) return {}; front.resize(64000); for (int i = 0; i < 64000; i++) front[i] = front_[i] || (!copying_ && own[i] != both_[i]); return deck_shown_; // the pointer is drawn on the screen itself
+	}
 	void hook() {
 		switch (m.eip - 2 - S) {
-			case WORLD: begin(); { u32 to = m.template rd<u32>(m.r[2] + 0x10); call(to - S, WORLD_END); } return;
+			case WORLD: deck_now_ = {}; begin(); { u32 to = m.template rd<u32>(m.r[2] + 0x10); call(to - S, WORLD_END); } return;
 			case WORLD_END: end(); deck_ = false; call(0x19540, 0x51341); return;
 			case SKY: if (third_sky()) { m.eip = S + SKY_PANEL; return; } sky_done(); call(0x50870, 0x16350); return;
 			case ROLL_DECK: deck_ = active_; gun_ = {}; roll(); call(0x11fd0, 0x2ea4b); return;
 			case ROLL_MAST: roll(); call(0x11fd0, 0x2df15); return;
-case DECK: if (deck_) { view_ = m.template rd<u8>(m.r[7] + 0xd5); deck_sides(sprite(m.r[3]), view_); } call(DRAW, DECK + 5); return;
-			case GUN2_RIGHT: case GUN2_LEFT: if (deck_) gun_ = sprite(m.r[3]); call(DRAW, m.eip - 2 - S + 5); return;
-			case GUN3: if (!deck_ || !gun_.w) { call(DRAW, GUN3 + 5); return; } whole_guns(view_, (int)m.r[7]); m.eip = S + GUN3 + 5; return;
-			case SHOW: end(); show(); push(m.r[3]); push(m.r[2]); return;
-			case DUEL: case MENU: end(); push(m.r[3]); push(m.r[1]); return;
+			case DECK:
+				view_ = m.template rd<u8>(m.r[7] + 0xd5);
+				if (art_ >> view_ & 1) { deck_now_ = { view_, (int)m.template rd<u32>(m.r[7] + 0xa3), 0 }; begin_front(); m.eip = S + DECK + 5; return; }
+				if (deck_) deck_sides(sprite(m.r[3]), view_); call(DRAW, DECK + 5); return;
+			case GUN1_RIGHT: case GUN1_LEFT: if (leave_out()) { deck_now_.guns = (int)m.r[7]; m.eip += 3; return; } call(DRAW, m.eip - 2 - S + 5); return;
+			case GUN2_RIGHT: case GUN2_LEFT: if (leave_out()) { m.eip += 3; return; } if (deck_) gun_ = sprite(m.r[3]); call(DRAW, m.eip - 2 - S + 5); return;
+			case GUN3: if (leave_out()) { m.eip = S + GUN3 + 5; return; } if (!deck_ || !gun_.w) { call(DRAW, GUN3 + 5); return; } whole_guns(view_, (int)m.r[7]); m.eip = S + GUN3 + 5; return;
+			case SHOW: end(); if (m.template rd<u32>(m.r[4]) == S + SHOWN) { end_front(); copying_ = true; } show(); push(m.r[3]); push(m.r[2]); return;
+			case SHOWN: copying_ = false; call(0x85910, SHOWN + 5); return;
+			case DUEL: case MENU: end(); end_front(); push(m.r[3]); push(m.r[1]); return;
 		}
 		throw Fault("int 0xfd");
 	}

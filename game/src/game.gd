@@ -44,6 +44,7 @@ var _calm_since := 0  # when a large part of the picture last changed
 var _pixels: PackedByteArray
 var _icons: NewIcons  # while "New graphics" is on
 var _icons_wanted := false  # as soon as they are prepared
+var _deck: NewDeck  # also with "New graphics"
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -135,6 +136,8 @@ func _process(delta: float) -> void:
 		show_picture(pixels, _game.picture_width(), _game.picture_height(), _game.picture_changes() if _repaint else PackedVector2Array())
 		if _icons:
 			_icons.show_picture(_game.picture_icons(), _game.picture_texts())
+		if _deck:
+			_deck.show_deck(_game.picture_deck())
 	elif _repaint and _stale:
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -244,6 +247,7 @@ func _close_menu() -> void:
 	_set_battle_width()
 	_look = GameData.setting("look", SettingsPanel.Look.SHARP)
 	_prepare_icons()
+	_prepare_deck()
 	_prepare_repaint()
 	_choose_shader()
 	sides.visible = GameData.setting("sides", false)
@@ -326,6 +330,20 @@ func _prepare_icons() -> void:
 		return _tell("The new graphics could not be prepared.")
 	_icons = NewIcons.new()
 	picture.add_child(_icons)
+
+
+func _prepare_deck() -> void:
+	var on: bool = GameData.setting("new_graphics", false)
+	if on == (_deck != null):
+		return
+	_game.set_deck_art(NewDeck.VIEWS if on else 0)
+	if on:
+		_deck = NewDeck.new()
+		picture.add_child(_deck)
+		picture.move_child(_deck, 0)
+	else:
+		_deck.queue_free()
+		_deck = null
 
 
 func _prepare_repaint() -> void:

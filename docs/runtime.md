@@ -56,6 +56,10 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   together while drawing, from their own parts at the spacing they have: gun ports and posts, balusters, shrouds, planks. The third gun
   is cut off in the original's picture, so the second one, which is whole, is drawn mirrored in its place. Further guns appear beside
   it when the ship has that many left.
+- With "New graphics", the gun decks are left out: after the world the game draws on an empty picture (colour 0), and at the end what it drew there
+  (instruments, messages) is put over the world. `picture_deck` tells the view, the damage, the guns left and which pixels lie on top;
+  `new_deck.gd` paints the new deck over the picture, with holes at those pixels. This works at any width, also 4:3. The pictures in
+  `game/data/deck` are made by `art/deck.py` from pictures made with Tripo for this port; nothing in them is from the original.
 - Snapshots are taken between two worlds and without the changes, so they fit any width.
 
 When the program is not the known version, nothing is changed and battles stay 4:3.
