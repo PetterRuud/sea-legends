@@ -66,6 +66,14 @@
   shop paid, "Minimum price was" the highest price a shop asked. The port shows them the right way (`PRICES` in `native/fixes.h`).
 - "Trade Info" lists the towns visited, with what they produce and need, but no prices.
 
+## Music
+
+- `MUSIC.RES` has 55 tunes in four folders: `fm.res`, `gm.res`, `gus.res`, `sws.res`. The type of the music driver chooses one (0x5dd90); its name is
+  then at 0x1bcfec. The notes in `fm.res` and `gm.res` are the same; 20 tunes have other instrument volumes in `gm.res`.
+- The game hands MIDI messages to the music driver with function 0x502: CX messages at offset 0x370 of the driver, 3 bytes each, 2 for a program change.
+- Playing them on sampled instruments was tried (TinySoundFont; GeneralUser GS and MuseScore General) and not kept: the FM music was preferred.
+- Speech and effects are 8 bits at 11 kHz, nearly all of them. The game mixes them at 22 kHz without smoothing, which adds noise above 5.5 kHz.
+
 ## Compared with DOSBox-X
 `tools/dosbox_capture.sh` records the original without anyone at the keyboard; `tools/compare_picture.py` finds a screenshot
 of the port in the recording.

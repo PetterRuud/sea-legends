@@ -39,6 +39,8 @@ Changes to the game. Each can be turned off in the settings:
   was cheapest and where it sold best. The notes are part of the saved game.
 - **Autosave** (off unless you turn it on). The last three are kept. One is made when you reach a town, set sail or quit, and when you enter
   a room if the last one is five minutes old. Load them from the port menu; "Continue" on the start screen takes the newest.
+- **Speech and effects without hiss** (off unless you turn it on). They are recorded at 11 kHz; playing them the old way adds noise above that,
+  which this takes away. Music stays as it is.
 - **Large fleets find new crew.** In the original no town offers anyone once the men on all your ships outnumber your leadership.
 
 Controller:

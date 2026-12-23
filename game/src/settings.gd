@@ -86,6 +86,7 @@ func _ready() -> void:
 	volume.value = GameData.setting("volume", 1.0)
 	volume.value_changed.connect(func(v: float) -> void: _change("volume", v))
 	_row(rows, "Volume", volume)
+	_toggle(rows, "Speech and effects without hiss (off: as in the original)", "smooth_sound", false)
 	_toggle(rows, "Full screen (Alt+Enter)", "fullscreen", false)
 	var look := OptionButton.new()
 	for text in ["Sharp", "Smooth", "Enhanced", "Repainted"]:  # in the order of Look

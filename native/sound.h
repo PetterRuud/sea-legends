@@ -12,6 +12,7 @@ public:
 	std::deque<s16> out; // stereo pairs at RATE
 	bool irq = false;    // an interrupt waits to be delivered
 	bool enabled = true;
+	bool smooth = false; // speech and effects without the hiss above what was recorded
 	std::vector<std::string> notes;
 
 	explicit SoundCard(const std::vector<u8> &mem) : mem_(mem), opl_(*this) { opl_.reset(); reset_mixer(); }
@@ -26,9 +27,10 @@ public:
 				phase_ += rate_ / RATE; while (phase_ >= 1 && playing_) { phase_ -= 1; next_sample(); }
 				l = left_; r = right_;
 			}
+			double dl = l, dr = r; if (smooth) for (auto &f : filter_) { dl = f.run(dl, 0); dr = f.run(dr, 1); }
 			ymfm::ymf262::output_data o; opl_.generate(&o);
 			int fl = o.data[0], fr = o.data[1]; // the card leaves the other two outputs unconnected
-			double L = (l * gain(0x32) * dac_gain_ + fl * gain(0x34)) * gain(0x30), R = (r * gain(0x33) * dac_gain_ + fr * gain(0x35)) * gain(0x31);
+			double L = (dl * gain(0x32) * dac_gain_ + fl * gain(0x34)) * gain(0x30), R = (dr * gain(0x33) * dac_gain_ + fr * gain(0x35)) * gain(0x31);
 			if (enabled) { out.push_back(clip(L)); out.push_back(clip(R)); }
 		}
 		if (out.size() > (size_t)RATE * 2) out.erase(out.begin(), out.end() - (size_t)RATE * 2);
@@ -81,6 +83,13 @@ public:
 	}
 
 private:
+	// Nearly all speech and effects are recorded at 11 kHz, so nothing above 5.5 kHz belongs to them. Two of these make a Butterworth filter of order 4.
+	struct LowPass {
+		double b, a1, a2, x1[2] = {}, x2[2] = {}, y1[2] = {}, y2[2] = {};
+		LowPass(double hz, double q) { double w = 2 * 3.14159265358979 * hz / RATE, al = std::sin(w) / (2 * q), a0 = 1 + al; b = (1 - std::cos(w)) / 2 / a0; a1 = -2 * std::cos(w) / a0; a2 = (1 - al) / a0; }
+		double run(double x, int c) { double y = b * (x + 2 * x1[c] + x2[c]) - a1 * y1[c] - a2 * y2[c] + 1e-15; x2[c] = x1[c]; x1[c] = x; y2[c] = y1[c]; y1[c] = y; return y; }
+	};
+	LowPass filter_[2] = { { 5500, 0.5412 }, { 5500, 1.3066 } };
 	const std::vector<u8> &mem_; ymfm::ymf262 opl_; double us_ = 0, made_ = 0;
 	// --- OPL timers, used by drivers to detect the chip
 	int opl_reg_ = 0; u8 t_[2] = {}, opl_status_ = 0, t_ctl_ = 0; double t_end_[2] = { -1, -1 };
