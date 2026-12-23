@@ -53,7 +53,8 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   the 64,000 pixels of the sea and tilted horizon differ from the original, by about half a pixel in position.
 - With the roll of the ship the original shifts columns of the picture. The same is done to the sides. Above the picture the original draws 20 more rows
   of sky (`0x1296e4`), which come into view then; they are as wide as the picture too.
-- The decks are paintings of 320 (`FGROUND.RES`: bow, stern and both sides, each in six states of damage). What lies beside them is put
+- The decks are paintings of 320 (`FGROUND.RES`: bow, stern and both sides, each in six states of damage). All ten classes of
+  ships have the same ones: the picture is chosen by the view and the damage only (0x2ea58), and at most three guns are drawn. What lies beside them is put
   together while drawing, from their own parts at the spacing they have: gun ports and posts, balusters, shrouds, planks. The third gun
   is cut off in the original's picture, so the second one, which is whole, is drawn mirrored in its place. Further guns appear beside
   it when the ship has that many left.
