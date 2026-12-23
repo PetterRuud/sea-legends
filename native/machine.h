@@ -133,7 +133,7 @@ public:
 	}
 	// The picture as RGBA. Returns false while the screen is in text mode.
 	bool picture(std::vector<u8> &rgba, int &w, int &h) {
-		std::vector<u8> px; if (!indices(px, w, h)) return false; replace(px, w, h);
+		std::vector<u8> px; if (!indices(px, w, h)) return false; replace(px, w, h); if (mode_ == 0x13 && !planar_) wide_.blue(vram_.data(), px, w);
 		rgba.resize((size_t)w * h * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
 		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4);
 		sea = mode_ == 0x13 && !planar_ ? wide_.sea(vram_.data(), px, w) : Sea();

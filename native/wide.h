@@ -13,14 +13,14 @@ template <class M> class Wide {
 	using u8 = uint8_t; using u16 = uint16_t; using u32 = uint32_t;
 	static constexpr u32 S = 0x400000;
 	static constexpr u32 PICTURE = 0x200010, ABOVE = 0x238010, TABLES = 0x240000; // memory between the first megabyte and the program, which nothing uses
-	enum : u32 { WORLD = 0x51339, WORLD_END = 0x5133c, SKY = 0x1634b, SKY_PANEL = 0x1625c, ROLL_DECK = 0x2ea46, DECK = 0x2eac0, GUN1_RIGHT = 0x2ebd0, GUN1_LEFT = 0x2ece3, GUN2_RIGHT = 0x2ec16, GUN2_LEFT = 0x2ed2c, GUN3 = 0x2ed72, DRAW = 0x8b05f, ROLL_MAST = 0x2df10, SHOW = 0x7de60, SHOWN = 0x516dc, DUEL = 0x71290, MENU = 0x5e030, SKY_END = 0x16594, STRIP = 0x4cfb4, THING = 0x8bba1, FLAG = 0x1d854, DRAW_THING = 0x7e360 };
+	enum : u32 { WORLD = 0x51339, WORLD_END = 0x5133c, SKY = 0x1634b, SKY_PANEL = 0x1625c, ROLL_DECK = 0x2ea46, DECK = 0x2eac0, GUN1_RIGHT = 0x2ebd0, GUN1_LEFT = 0x2ece3, GUN2_RIGHT = 0x2ec16, GUN2_LEFT = 0x2ed2c, GUN3 = 0x2ed72, DRAW = 0x8b05f, ROLL_MAST = 0x2df10, SHOW = 0x7de60, SHOWN = 0x516dc, DUEL = 0x71290, MENU = 0x5e030, SKY_END = 0x16594, STRIP = 0x4cfb4, THING = 0x8bba1, FLAG = 0x1d854, DRAW_THING = 0x7e360, MESSAGE = 0x2f5a7 };
 	static constexpr u32 ROWS = 20, OWN_ABOVE = 0x1296e4; // ABOVE: the sky just above the picture, which comes into view when the ship rolls
 	struct Hook { u32 at; std::vector<u8> was; };
 	static std::vector<u8> call_to(u32 at, u32 to) { u32 d = to - at - 5; return { 0xe8, (u8)d, (u8)(d >> 8), (u8)(d >> 16), (u8)(d >> 24) }; }
 	inline static const Hook HOOKS[] = {
 		{ WORLD, { 0xff, 0x52, 0x10 } }, { WORLD_END, { 0xe8, 0xff, 0x81, 0xfc, 0xff } }, { SKY, { 0xe8, 0x20, 0xa5, 0x03, 0x00 } }, { ROLL_DECK, { 0xe8, 0x85, 0x35, 0xfe, 0xff } }, { DECK, call_to(DECK, DRAW) }, { GUN1_RIGHT, call_to(GUN1_RIGHT, DRAW) }, { GUN1_LEFT, call_to(GUN1_LEFT, DRAW) }, { GUN2_RIGHT, call_to(GUN2_RIGHT, DRAW) }, { GUN2_LEFT, call_to(GUN2_LEFT, DRAW) }, { GUN3, call_to(GUN3, DRAW) }, { ROLL_MAST, { 0xe8, 0xbb, 0x40, 0xfe, 0xff } },
 		{ SHOW, { 0x53, 0x52 } }, { SHOWN, call_to(SHOWN, 0x85910) }, { DUEL, { 0x53, 0x51 } }, { MENU, { 0x53, 0x51 } },
-		{ SKY_END, { 0x89, 0xec } }, { STRIP, { 0x55, 0x89, 0xe5 } }, { THING, call_to(THING, DRAW_THING) }, { FLAG, call_to(FLAG, DRAW_THING) },
+		{ SKY_END, { 0x89, 0xec } }, { STRIP, { 0x55, 0x89, 0xe5 } }, { THING, call_to(THING, DRAW_THING) }, { FLAG, call_to(FLAG, DRAW_THING) }, { MESSAGE, { 0x83, 0xec, 0x3c } },
 	};
 	struct Change { u32 at, was, now; int size; };
 	M &m; std::vector<Change> changes_; int w_ = 0, next_ = 0; bool hooked_ = false, active_ = false, drawn_ = false, deck_ = false;
@@ -57,9 +57,10 @@ public:
 	};
 private:
 	static constexpr u32 SEA = 16, SHIPS = 32, SMOKE = 64, HAZE = 0xccdc4; u32 haze_ = 0; // the colour of the sea at the horizon
-	static constexpr u8 KEY = 220; Sea sea_now_, sea_shown_; std::vector<u8> sea_px_, colours_; u32 colours_at_ = 0; // the colours of the sea, 80x80 places too, are KEY while the world is drawn
-	static bool is_key(u8 c) { return c == KEY; }
-	std::vector<std::vector<u8>> before_; std::vector<u8> behind_; // the world before each ship; how many ships are behind each pixel
+	static constexpr u8 KEY = 171, OPEN = 59, BLUE = 220; Sea sea_now_, sea_shown_; std::vector<u8> sea_px_, colours_; u32 colours_at_ = 0; bool finished_ = false; // the colours of the sea, 80x80 places too, are KEY while the world is drawn. The game draws the colours between two neighbouring places too: between KEY and the sand of a beach, 172, there are none. Instruments and messages have some of KEY, so it becomes OPEN before they are drawn, a pink only a few portraits have. Where it still shows it becomes BLUE
+	static bool is_key(u8 c) { return c == OPEN; }
+	static bool is_land(u8 c) { return c <= 70 || (c >= 172 && c <= 196) || c >= 250; } // among the colours of the sea, where the land near by is too: those of VOXELSEA are 104-155 and 211-237
+	static constexpr u8 ON_TOP = 255; std::vector<std::vector<u8>> before_; std::vector<u8> behind_, done_; // the world before each ship; how many ships are behind each pixel, or ON_TOP; the world before the first message on it
 	const u8 *world() { return active_ ? m.ptr(PICTURE, 200 * w_) : m.ptr(surface(), 64000); }
 	bool ship(u32 o) { // true if it is left out
 		const u32 made = m.template rd<u32>(o + 0x1b); if (!(art_ & SHIPS) || !sea_now_.on || (made != S + 0x24c20 && made != S + 0x29db0)) return false;
@@ -92,6 +93,16 @@ private:
 		if (behind_.empty() || !by) return; const int w = (int)behind_.size() / 200, d = (w - 320) / 2; const std::vector<u8> was(behind_);
 		for (int x = 0; x < w; x++) { const int down = lower(x - d, by); for (int y = 0; y < 200; y++) { const int from = y - down; behind_[w * y + x] = from < 0 || from > 199 ? 0 : was[w * from + x]; } }
 	}
+	void finish() { // the world is drawn, what comes now lies on top. Before the deck, or at the end when there is none
+		if (finished_) return; finished_ = true; order(); if (!sea_now_.on) return; const int w = active_ ? w_ : 320; u8 *p = m.ptr(active_ ? PICTURE : surface(), 200 * w), *q = m.ptr(active_ ? ABOVE : S + OWN_ABOVE, ROWS * w);
+		for (u8 *i = p; i < p + 200 * w; i++) *i = *i == KEY ? OPEN : *i == OPEN ? OPEN + 1 : *i; std::replace(q, q + ROWS * w, KEY, OPEN);
+	}
+	void message() { // one begins, from outside the ship; before them come the sky and the sea
+		if (finished_ || !sea_now_.strips) return; finish(); done_.assign(world(), world() + 200 * (active_ ? w_ : 320));
+	}
+	void messages() { // all are drawn
+		if (done_.size() == size_t(200 * (active_ ? w_ : 320))) { behind_.resize(done_.size()); const u8 *p = world(); for (size_t i = 0; i < done_.size(); i++) if (p[i] != done_[i]) behind_[i] = ON_TOP; } done_.clear();
+	}
 	void own_colours() { // the original's again
 		if (haze_) m.template wr<u32>(S + HAZE, haze_), haze_ = 0;
 		if (colours_at_) { u8 *p = m.ptr(colours_at_, 6400); for (int i = 0; i < 6400; i++) if (p[i] == KEY) p[i] = colours_[i]; colours_at_ = 0; }
@@ -112,9 +123,9 @@ private:
 		s.strips = n; s.heading = -num(0xd5); s.eye = num(0xf9); s.horizon = num(0xe5); s.focus = (int)m.template rd<u32>(S + 0xf24b0); const int l[4] = { num(0xfd), -num(0x101), num(0x105), -num(0x109) }; std::copy(l, l + 4, s.ends);
 		s.map[0] = num(0xed); s.map[1] = num(0xe9); s.at[0] = num(0xf1) * 32 + (400 - s.map[0]) * 65536; s.at[1] = num(0xf5) * -32 + (400 - s.map[1]) * 65536;
 		const u8 *p = m.ptr((u32)num(0xe1) + 4, 6400); s.heights.assign(p, p + 6400);
-		if (haze_) { colours_at_ = (u32)num(0xdd) + 4; u8 *c = m.ptr(colours_at_, 6400); colours_.assign(c, c + 6400); memset(c, KEY, 6400); }
+		if (haze_) { colours_at_ = (u32)num(0xdd) + 4; u8 *c = m.ptr(colours_at_, 6400); colours_.assign(c, c + 6400); for (int i = 0; i < 6400; i++) if (!is_land(c[i])) c[i] = KEY; }
 	}
-	u8 beyond(int i, int w) const { return (int)behind_.size() == 200 * w ? WORLD_PIXEL - behind_[i] : WORLD_PIXEL; }
+	u8 beyond(int i, int w) const { return (int)behind_.size() != 200 * w ? WORLD_PIXEL : behind_[i] == ON_TOP ? ON_TOP : WORLD_PIXEL - behind_[i]; }
 	void sea_ends() { // the picture is finished
 		if (!sea_now_.on) return; sea_shown_ = std::move(sea_now_); sea_now_ = {}; Sea &s = sea_shown_; const u8 *own = m.ptr(surface(), 64000); s.rest.assign(200 * s.width, WORLD_PIXEL);
 		if (s.width > 320) for (int i = 0; i < 200 * s.width; i++) s.rest[i] = is_key(m.mem[PICTURE + i]) ? 0 : beyond(i, s.width);
@@ -165,7 +176,7 @@ private:
 	// Before the deck, the game tilts the picture with the ship: it moves columns down on one side, up on the other (0x11fd0), in steps
 	// of one line. This does the same to the sides, one step after the other.
 	void roll() {
-		sea_now_.roll = (short)m.r[2]; tilt((short)m.r[2]); if (!active_) return; end(); m.r[3] = surface();
+		finish(); messages(); sea_now_.roll = (short)m.r[2]; tilt((short)m.r[2]); if (!active_) return; end(); m.r[3] = surface();
 		const int by = (short)m.r[2], n = by < 0 ? -by : by; if (!n) return;
 		const int step = (318 / (2 * n + 1) + 1) & 0xfe, first = (320 - (2 * n - 1) * step) / 2; u8 column[200];
 		for (int k = 0; k < side(); k++) {
@@ -273,6 +284,11 @@ public:
 		if (shown_.empty()) return false; w = w_; px = shown_; for (int y = 0; y < 200; y++) memcpy(&px[w_ * y + side()], own + 320 * y, 320); return true;
 	}
 	void art(u32 views) { art_ = views; }
+	// What is left of the sea in the picture as it is shown, for when no new one is painted there. own: the 320x200 pixels of the screen.
+	void blue(const u8 *own, std::vector<u8> &px, int w) const {
+		if (!sea_shown_.on || sea_px_.size() != 64000 || px.size() != (size_t)200 * w) return;
+		for (int i = 0; i < 200 * w; i++) if (px[i] == OPEN) { const int x = i % w - (w - 320) / 2, at = i / w * 320 + x; if (x < 0 || x > 319 || (own[at] == OPEN && sea_px_[at] == OPEN)) px[i] = BLUE; }
+	}
 	// The deck to paint, or view -1. front: which of the 320x200 pixels of the screen lie on top of it.
 	Deck deck(const u8 *own, std::vector<u8> &front) const {
 		if (deck_shown_.view < 0) return {}; front.resize(64000); for (int i = 0; i < 64000; i++) front[i] = front_[i] || (!copying_ && own[i] != both_[i]); return deck_shown_; // the pointer is drawn on the screen itself
@@ -290,8 +306,8 @@ public:
 	}
 	void hook() {
 		switch (m.eip - 2 - S) {
-			case WORLD: deck_now_ = {}; sea_now_ = {}; before_.clear(); behind_.clear(); if (art_ & SEA && !haze_) { haze_ = m.template rd<u32>(S + HAZE); m.template wr<u32>(S + HAZE, KEY); } begin(); { u32 to = m.template rd<u32>(m.r[2] + 0x10); call(to - S, WORLD_END); } return;
-			case WORLD_END: own_colours(); order(); end(); deck_ = false; call(0x19540, 0x51341); return;
+			case WORLD: finished_ = false; done_.clear(); deck_now_ = {}; sea_now_ = {}; before_.clear(); behind_.clear(); if (art_ & SEA && !haze_) { haze_ = m.template rd<u32>(S + HAZE); m.template wr<u32>(S + HAZE, KEY); } begin(); { u32 to = m.template rd<u32>(m.r[2] + 0x10); call(to - S, WORLD_END); } return;
+			case WORLD_END: own_colours(); finish(); messages(); end(); deck_ = false; call(0x19540, 0x51341); return;
 			case SKY: if (third_sky()) { m.eip = S + SKY_PANEL; return; } sky_done(); call(0x50870, 0x16350); return;
 			case ROLL_DECK: deck_ = active_; gun_ = {}; roll(); call(0x11fd0, 0x2ea4b); return;
 			case ROLL_MAST: roll(); call(0x11fd0, 0x2df15); return;
@@ -307,8 +323,9 @@ public:
 			case STRIP: strip(m.r[0], (int)m.r[2]); push(m.r[5]); m.r[5] = m.r[4]; m.eip++; return;
 			case THING: if (ship(m.r[6]) || effect(m.r[6])) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, THING + 5); return;
 			case FLAG: if (art_ & SHIPS && !sea_now_.ships.empty()) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, FLAG + 5); return;
+			case MESSAGE: if (!m.template rd<u8>(m.r[0] + 0xc1)) message(); m.r[4] -= 0x3c; return;
 			case SHOWN: copying_ = false; call(0x85910, SHOWN + 5); return;
-			case DUEL: case MENU: own_colours(); end(); end_front(); sea_ends(); push(m.r[3]); push(m.r[1]); return;
+			case DUEL: case MENU: own_colours(); finish(); end(); end_front(); sea_ends(); push(m.r[3]); push(m.r[1]); return;
 		}
 		throw Fault("int 0xfd");
 	}

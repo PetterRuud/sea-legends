@@ -70,10 +70,14 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   `game/data/deck` are made by `art/deck.py` from pictures made with Tripo for this port; nothing in them is from the original. Of
   the six states of damage only one of each deck is on the graphics card; the next is read in the background and shown about 0.1 s later.
 - With "New graphics", the sky and the sea are left out too, in battles and on voyages (`Sea` in `native/wide.h`). Where the sky is
-  finished (0x16594) the picture is filled with one colour, 220, and while the world is drawn the 80x80 colours of the sea are that one
-  colour as well. So ships, land and what floats still hide each other and sink behind waves as they did, and every pixel that is 220 at the end is
-  sky or sea. `picture_sea` gives those pixels, and what the game knew: the 80x80 heights, the place, the heading, the horizon, the roll,
-  the hour (script variable `time_day`), the weather and lightning. `new_sky.gd` draws from that:
+  finished (0x16594) the picture is filled with one colour, 171, and while the world is drawn the 80x80 colours are that one colour too
+  wherever they are sea; the land near by is among them and stays. The original draws the colours between two neighbours as well, and
+  there are none between 171 and a beach (172). When the world is finished, 171 becomes 59: the instruments and messages have 171, and
+  59 is only in a few portraits. In the deck views that is before the deck, from outside before the first message (0x2f5a0), which the
+  original draws with the world there. So ships, land and what floats still hide each other and sink behind waves as they did, and
+  every pixel that is 59 at the end is sky or sea. `picture_sea` gives those pixels, and what the game knew: the 80x80 heights, the
+  place, the heading, the horizon, the roll, the hour (script variable `time_day`), the weather and lightning. `new_sky.gd` draws from
+  that:
   - The sea (`shaders/sea.gdshader`) is a grid over the same heights, seen from the same place, but smooth between them. Twelve small waves,
     what they mirror, light and foam are made in the shader. Waves smaller than a pixel are left out, or the distance would flicker.
   - The clouds are pictures of the whole horizon, 360 x 45 degrees, for four kinds of weather, made by `art/sky.py`; nothing in them is
