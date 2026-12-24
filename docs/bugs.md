@@ -58,4 +58,5 @@ highest price of a kind of goods is 53 % above the lowest instead of 37 %, and 2
 ## Not changed
 
 - A captain can be hired in a tavern without enough money (`_sp_boss`): the purse then holds 0. Decided to stay as in the original.
+- Leadership does not rise in port (`0x399d4`): the daily update works out one more, but stores the old number. Decided to stay as in the original.
 - The boatswain takes on as many men as you can lead, but all others who were waiting in the town are gone too (`0x3b810`). It may be meant.
