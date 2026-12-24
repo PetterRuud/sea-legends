@@ -84,7 +84,8 @@ public:
 	// The deck that was left out of the picture, and which pixels of the middle 320x200 lie on top of it.
 	DeckView deck(std::vector<u8> &front) { if (mode_ != 0x13 || planar_) return {}; auto d = wide_.deck(vram_.data(), front); return { d.view, d.damage, d.guns }; }
 	// The sword fight that was left out of the picture (1024 in set_deck_art), and where something else is on the screen; see duel.h.
-	using Fight = Duel<Machine>::View; Fight fight(std::vector<u8> &front) { front.clear(); return mode_ == 0x13 && !planar_ ? duel_.view(vram_.data(), front) : Fight(); }
+	using Fight = Duel<Machine>::View; Fight fight(std::vector<u8> &front) { front.clear(); return mode_ == 0x13 && !planar_ ? duel_.view(vram_.data(), pal_, front) : Fight(); }
+	void set_fight_ready(bool on) { duel_.ready(on); }
 	void set_notes(bool on) { notes_.on = on; } // the price notebook
 	void set_crew(bool on) { crew_.on = on; } // the page "Crew and Pay"
 	void set_deadlines(bool on) { deadline.on = on; } // the days left for the Indian treasure

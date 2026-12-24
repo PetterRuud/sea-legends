@@ -20,14 +20,15 @@ public:
 	// file, for the opponent from the first of their own; next: the picture of the next step if nothing happens, or -1; kind: 0 soldier, 1 the man in the red coat, 2 pirate, 3 old captain
 	struct Man { int strength = 0, stamina = 0, move = 0, at = 0, way = 0, far = 0, picture = 0, next = -1, kind = 0; };
 	struct View {
-		int on = 0, count = 0, when = 0; // count: of the steps drawn since the game began; when: at which ms of the game's time this one was
+		int on = 0, out = 0, count = 0, when = 0; // out: whether the original's picture was left out, which is so as soon as the new one is ready; count: of the steps drawn since the game began; when: at which ms of the game's time this one was
 		int place = 0, sky = 0, hour = 12, weather = 0, battle = 0; // place: 0 town, 1 jungle, 2 ship; sky: 0 day, 1 storm, 2 morning, 3 night
 		int camera = 0, slide = 0, way = 0; // camera: 0 to 60; slide: 0 to 5, its way to the next place; way: 1 or 254, where it goes
-		int men[6] = {}, most = 1; // in battles: the men who fight, then those at the guns, then the others, always the opponent's before
+		int bright = 256; // less than 256 while the picture fades
+		int men[6] = {}, most = 1; // in battles, beside the bars: at the right and at the left below, in the middle and above; most: what a full bar is
 		Man hero, enemy;
 	};
 private:
-	static constexpr u8 KEY = 171; M &m; bool hooked_ = false, left_out_ = false, drawing_ = false, drawn_ = false; u32 art_ = 0, block_ = 0; View view_; std::vector<u8> shown_;
+	static constexpr u8 KEY = 171; M &m; bool hooked_ = false, left_out_ = false, drawing_ = false, drawn_ = false, ready_ = false; u32 art_ = 0, block_ = 0; int full_ = 0, full_at_ = 0; View view_; std::vector<u8> shown_;
 	template <class T> T get(u32 at) const { return m.template rd<T>(at); }
 	int pick(u32 table, const Man &a, int move, int at) const { return move < 1 || move > 20 || at < 0 || at > 10 ? -1 : get<u8>(S + table + (move - 1) * 11 + at); }
 	int variable(const char *name) { return (int)m.invoke(0x52e90, m.scratch(name)); } // of the scripts
@@ -65,7 +66,8 @@ public:
 		for (auto &h : HOOKS) memset(&m.mem[S + h.at], 0x90, h.was.size()), m.mem[S + h.at] = 0xcd, m.mem[S + h.at + 1] = 0xf4; hooked_ = true;
 	}
 	void remove() { if (!hooked_) return; for (auto &h : HOOKS) memcpy(&m.mem[S + h.at], h.was.data(), h.was.size()); hooked_ = false; }
-	void reset() { hooked_ = left_out_ = false; view_.on = 0; insert(); } // after the memory was replaced
+	void reset() { hooked_ = left_out_ = ready_ = false; view_.on = 0; insert(); } // after the memory was replaced
+	void ready(bool on) { if (ready_ && !on) settle(), view_.out = 0; ready_ = on; } // whether there is a new picture of this fight; without it the original's is drawn, but told all the same
 	void art(u32 views) { const bool off = art_ & FIGHT && !(views & FIGHT); art_ = views; if (off) settle(), view_.on = 0; }
 	// A snapshot has the original's picture, so that it fits every setting. Returns whether save_ends has to be called, which takes it away again. screen: its 320x200 pixels.
 	bool save_begins() { return left_out_ && settle(); }
@@ -73,17 +75,20 @@ public:
 	void hook() {
 		switch (m.eip - 2 - S) {
 			case DRAW:
-				if (!drawing_ && art_ & FIGHT && known(m.r[0])) { // all of it becomes one colour, which is copied to the screen as always: so it can be seen what else is drawn there
-					block_ = m.r[0]; look(block_); leave_out(); m.r[0] = 0; m.eip = S + SHOW; return;
+				if (!drawing_) {
+					left_out_ = false; if (art_ & FIGHT && known(m.r[0])) look(m.r[0]); else view_.on = 0;
+					// all of it becomes one colour, which is copied to the screen as always: so it can be seen what else is drawn there
+					if (view_.on && ready_) { block_ = m.r[0]; view_.out = 1; leave_out(); m.r[0] = 0; m.eip = S + SHOW; return; }
 				}
-				if (!drawing_) view_.on = 0, left_out_ = false; m.push(m.r[3]); m.push(m.r[1]); return;
-			case OVER: if (left_out_) draw(); m.r[0] = get<u32>(S + HERO); m.eip = S + OVER + 5; return; // from here on the picture stays until something else is shown
+				m.push(m.r[3]); m.push(m.r[1]); return; // what was here
+			case OVER: if (left_out_) draw(); else view_.on = 0; ready_ = false; m.r[0] = get<u32>(S + HERO); m.eip = S + OVER + 5; return; // from here on the picture stays until something else is shown
 		}
 		throw Fault("int 0xf4");
 	}
-	// What to draw, or nothing. front: 1 for each of the 320x200 pixels where something else is on the screen; empty if there is none.
-	View view(const u8 *screen, std::vector<u8> &front) const {
-		front.clear(); if (!view_.on || shown_.size() != 64000) return {}; int same = 0; for (int i = 0; i < 64000; i++) same += screen[i] == shown_[i];
+	// What to draw, or nothing. colours: the 256 now, as red, green and blue from 0 to 63; front: 1 for each of the 320x200 pixels where something else is on the screen; empty if there is none.
+	View view(const u8 *screen, const u8 *colours, std::vector<u8> &front) {
+		int sum = 0; for (int i = 0; i < 768; i++) sum += colours[i]; if (full_at_ != view_.count) full_ = sum, full_at_ = view_.count; view_.bright = full_ ? std::min(256, sum * 256 / full_) : 256; // it never fades while they fight
+		front.clear(); if (!view_.on) return {}; if (!view_.out) return view_; if (shown_.size() != 64000) return {}; int same = 0; for (int i = 0; i < 64000; i++) same += screen[i] == shown_[i];
 		if (same < 48000) return {}; if (same < 64000) { front.resize(64000); for (int i = 0; i < 64000; i++) front[i] = screen[i] != shown_[i]; } return view_;
 	}
 };

@@ -40,7 +40,7 @@ int main(int n, char **a) {
 			}
 			else if (c == "taken") { std::vector<u8> p, q; int w, h; m.indices(q, w, h); auto t = std::chrono::steady_clock::now(); m.replace(q, w, h); auto &hits = m.taken; double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t).count(); printf("%d icons in %.0f us:", (int)hits.size(), us); for (auto &i : hits) printf(" %d.%d@%d,%d%s", i.icon, i.state, i.x, i.y, std::count(i.front.begin(), i.front.end(), 1) ? "*" : ""); printf("\n"); }
 			else if (c == "save") { s >> name; auto d = m.snapshot(); fwrite(d.data(), 1, d.size(), FilePtr(open_file(out / name, "wb")).get()); }
-			else if (c == "load") { s >> name; std::ifstream in(out / name, std::ios::binary); m.resume(std::vector<u8>(std::istreambuf_iterator<char>(in), {})); }
+			else if (c == "load") { s >> name; std::ifstream in(out / name, std::ios::binary); m.resume(std::vector<u8>(std::istreambuf_iterator<char>(in), {})); m.set_fight_ready(true); }
 			else if (c == "set") { s >> name >> x; m.call(0x52960, name, (u32)x); run(5); }
 			else if (c == "script") { std::getline(s, name); std::replace(name.begin(), name.end(), '|', '\n'); m.call(0x54210, name + "\n", 0); run(5); }
 			else if (c == "recruits") { s >> name; m.set_recruits(name == "on"); }
@@ -52,7 +52,7 @@ int main(int n, char **a) {
 			else if (c == "deadlines") { s >> name; m.set_deadlines(name == "on"); }
 			else if (c == "smooth") { s >> name; m.sound.smooth = name == "on"; }
 			else if (c == "moment") printf("moment %d %s at %.0f\n", m.moments.take(), m.moments.place().c_str(), m.ms());
-			else if (c == "art") { s >> x; m.set_deck_art((u32)x); }
+			else if (c == "art") { m.set_fight_ready(true); s >> x; m.set_deck_art((u32)x); }
 			else if (c == "front") { s >> name; std::vector<u8> f; auto d = m.deck(f); printf("DECK view %d damage %d guns %d\n", d.view, d.damage, d.guns); std::ofstream(out / (name + ".front"), std::ios::binary).write((char *)f.data(), f.size()); }
 			else if (c == "duel") { std::vector<u8> f; const auto d = m.fight(f); int v[sizeof d / 4]; memcpy(v, &d, sizeof d); printf("DUEL"); for (int i : v) printf(" %d", i); printf(" front %d\n", (int)std::count(f.begin(), f.end(), 1)); }
 			else if (c == "light") { float r, g, b; s >> r >> g >> b; m.set_light(r, g, b); }

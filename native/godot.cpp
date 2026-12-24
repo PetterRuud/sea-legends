@@ -1,4 +1,5 @@
 // Makes the player available to Godot as the class OriginalGame. Uses Godot's plain C interface, so nothing else is needed to build.
+#include "fencers.h"
 #include "films.h"
 #include "land.h"
 #include "third_party/gdextension_interface.h"
@@ -132,9 +133,10 @@ const Method METHODS[] = {
 	// The sword fight left out of the newest picture (1024 in set_deck_art): the numbers of View in duel.h, 32 bits each, and if something else is on the screen 255 for each
 	// of the 320x200 pixels where it is. Empty when there is none.
 	{ "picture_duel", {}, BYTES, [](Game &g, Args, Ret r) {
-		const auto &d = g.p->fight; const auto &f = g.p->fight_front; static_assert(sizeof d == 4 * 36); u8 *p = (u8 *)give_array<BYTES>(r, d.on ? (s64)(sizeof d + f.size()) : 0); if (!d.on) return;
+		const auto &d = g.p->fight; const auto &f = g.p->fight_front; static_assert(sizeof d == 4 * 38); u8 *p = (u8 *)give_array<BYTES>(r, d.on ? (s64)(sizeof d + f.size()) : 0); if (!d.on) return;
 		memcpy(p, &d, sizeof d); for (size_t i = 0; i < f.size(); i++) p[sizeof d + i] = f[i] ? 255 : 0;
 	} },
+	{ "duel_ready", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_fight_ready(as_int(a[0]) != 0); } }, // whether the new picture of a sword fight can be shown; until then the original's stays
 	// The sky and sea left out of the newest picture, see Sea in wide.h. Empty when there is none. 32 numbers of 32 bits: width of the picture, kind, hour,
 	// weather, wave, heading, lightning, roll, strips, ends (4), at (2), map (2), eye, horizon, focus, how bright the colours are now, 1/256, and the wind (2); the 80x80
 	// heights; then for each pixel 0 where the new sky or sea has to be.
@@ -191,6 +193,12 @@ const Method METHODS[] = {
 		Ground::Sowing how; const auto given = as_bytes(a[2]); if (given.size() == sizeof how) memcpy(&how, given.data(), sizeof how); const auto v = g.land.plants((int)as_int(a[0]), (int)as_int(a[1]), how); void *p = give_array<BYTES>(r, (s64)v.size() * 4); if (!v.empty()) memcpy(p, v.data(), v.size() * 4);
 	} },
 	{ "land_height", { FLOAT, FLOAT }, FLOAT, [](Game &g, Args a, Ret r) { double v = g.land.height_at((float)as_double(a[0]), (float)as_double(a[1])); give<FLOAT>(r, &v); } },
+	// A painted picture of a fencer, see fencers.h; this may be called by another thread. RGBA pixels, width, height, 0 to look for the blade, 1 when it is known, 2 to leave it;
+	// where it is, as 4 fractions of 32 bits.
+	{ "make_fencer", { BYTES, INT, INT, INT, BYTES }, BYTES, [](Game &, Args a, Ret r) {
+		const auto d = as_bytes(a[0]), b = as_bytes(a[4]); const s64 w = as_int(a[1]), h = as_int(a[2]); float blade[4] = {}; if (b.size() == 16) memcpy(blade, b.data(), 16); std::vector<u8> o; if (w > 0 && h > 0 && (s64)d.size() == w * h * 4) o = Fencer(d.data(), (int)w, (int)h, (int)as_int(a[3]), blade).all();
+		void *p = give_array<BYTES>(r, (s64)o.size()); if (!o.empty()) memcpy(p, o.data(), o.size());
+	} },
 	// Stereo sound made since the last call, at 49716 samples a second.
 	{ "take_sound", {}, VECTORS, [](Game &g, Args, Ret r) { g.p->sound(g.pcm); s64 n = (s64)g.pcm.size() / 2; float *d = (float *)give_array<VECTORS>(r, n); for (s64 i = 0; i < 2 * n; i++) d[i] = g.pcm[i] / 32768.0f; } },
 	{ "take_log", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.p->log()); } }, { "get_error", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.p->error()); } },
