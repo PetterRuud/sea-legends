@@ -63,7 +63,7 @@ const Method METHODS[] = {
 	{ "set_battle_fixes", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_fixes(as_int(a[0]) != 0); } }, // see repairs.h
 	{ "set_trade_fix", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_trade_fix(as_int(a[0]) != 0); } }, // see fixes.h
 	{ "set_light", { INT, INT, INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_light(as_int(a[0]) / 256.f, as_int(a[1]) / 256.f, as_int(a[2]) / 256.f); } }, // on the ships of battles without the original sky, 256 for as they are
-	{ "set_deck_art", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_deck_art((int)as_int(a[0])); } }, // which decks are left out in battles: 1 bow, 2 right, 4 stern, 8 left; 16 sky and sea; 32 ships and 64 smoke, shots and fire, both only together with 16
+	{ "set_deck_art", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_deck_art((int)as_int(a[0])); } }, // which decks are left out in battles: 1 bow, 2 right, 4 stern, 8 left; 16 sky and sea; 32 ships, 64 smoke, shots and fire, 512 pieces on the water, these only together with 16
 	{ "set_deadlines", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_deadlines(as_int(a[0]) != 0); } }, // the days left for the Indian treasure
 	{ "set_battle_width", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_width((int)as_int(a[0])); } }, // see wide.h
 	{ "set_fast", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->fast = as_int(a[0]) != 0; } },
@@ -136,7 +136,7 @@ const Method METHODS[] = {
 			for (auto &b : v.boxes) for (int n : { b.id, b.x, b.y, b.w, b.h }) num(n); for (auto &m : v.marks) for (int n : { m.id, m.state, m.x, m.y, m.w, m.h }) num(n); for (auto &w : v.ways) for (int n : { w.x, w.y, w.w, w.h, w.from, w.to, (int)w.upright }) num(n); }
 		const size_t head = d.size(), n = v.on() ? head + v.front.size() : 0; u8 *p = (u8 *)give_array<BYTES>(r, (s64)n); if (!n) return; memcpy(p, d.data(), head); for (size_t i = 0; i < v.front.size(); i++) p[head + i] = v.front[i] ? 255 : 0;
 	} },
-	// The deck left out of the newest picture: view (0 bow, 1 right, 2 stern, 3 left), damage (0 to 5), guns on this side; then 255 for each of the middle
+	// The deck left out of the newest picture: view (0 bow, 1 right, 2 stern, 3 left), damage (0 to 5), guns on this side (at bow and stern see end_guns() in wide.h); then 255 for each of the middle
 	// 320x200 pixels that lies on top of it. Empty when there is none.
 	{ "picture_deck", {}, BYTES, [](Game &g, Args, Ret r) {
 		const auto &d = g.p->deck; const bool on = d.view >= 0 && g.p->front.size() == 64000; u8 *p = (u8 *)give_array<BYTES>(r, on ? 64003 : 0); if (!on) return;

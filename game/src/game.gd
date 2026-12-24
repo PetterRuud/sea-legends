@@ -432,7 +432,7 @@ func _prepare_deck() -> void:
 	var on: bool = GameData.setting("new_graphics", false)
 	if on == (_deck != null):
 		return
-	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART | NewLand.ART | (NewDuel.ART if _painter else 0) if on else 0)
+	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART | NewLand.ART | (NewDuel.ART if _painter else 0) | NewPieces.ART if on else 0)
 	if on:
 		_deck = NewDeck.new()
 		_rain = [NewRain.new(false), NewRain.new(true)]

@@ -20,6 +20,9 @@ const FORT := 300
 const FORTS: Array[String] = ["fort_stone", "fort_tower", "fort_wood"]
 const POLES: Array[Vector3] = [Vector3(-20, 17.5, -20), Vector3(-17, 17, -17), Vector3(12, 13.5, -12)]  # where their flags stand, on one of the towers
 const CLOTH := Vector2(5.4, 3.4)  # metres
+## So much larger or smaller than the models are, as the original's pictures of them: forts, and the seven houses in the order of the game (two are barns).
+const FORT_SIZE := 0.68
+const HOUSE_SIZES: Array[float] = [1.4, 1.4, 1.4, 1.2, 1.4, 1.4, 1.2]
 
 ## As Ground::Look in native/land.h.
 const GROUND := {rough = 1.0, hills = 1.2, peaks = 1.0, cliffs = 0.0, wood = 0.80, wood_from = 3.2, wood_to = 1e5, beach = 2.0}
@@ -295,7 +298,7 @@ func _begin(numbers: PackedInt32Array) -> void:
 	var spots := PackedFloat32Array()
 	for at in range(1, numbers.size(), NUMBERS):
 		if numbers[at] >= HOUSE:
-			spots.append_array([numbers[at + 1] / 2048.0 + 400, 400 - numbers[at + 2] / 2048.0, 48.0 if numbers[at] >= FORT else 20.0])
+			spots.append_array([numbers[at + 1] / 2048.0 + 400, 400 - numbers[at + 2] / 2048.0, (48.0 if numbers[at] >= FORT else 20.0) * _size_of(numbers[at])])
 	_task = WorkerThreadPool.add_task(_make.bind(map, spots.to_byte_array()))
 
 
@@ -401,6 +404,10 @@ func _many(buffer: PackedFloat32Array, box: AABB) -> Array[GeometryInstance3D]:
 		return node)
 
 
+static func _size_of(kind: int) -> float:
+	return FORT_SIZE if kind >= FORT else HOUSE_SIZES[clampi(kind - HOUSE, 0, 6)]
+
+
 func _place_things() -> void:
 	for node in _standing:
 		node.queue_free()
@@ -421,7 +428,7 @@ func _place_things() -> void:
 				model = FORTS[clampi(kind - FORT, 0, 2)] + ("_damaged" if _things[at + 5] < 100 else "")
 			if not _models.has(model):
 				continue
-			var turned := Transform3D(Basis(Vector3.UP, (0.25 - _things[at + 4] / 1000.0) * TAU), Vector3(x, y, z))
+			var turned := Transform3D(Basis(Vector3.UP, (0.25 - _things[at + 4] / 1000.0) * TAU).scaled(Vector3.ONE * _size_of(kind)), Vector3(x, y, z))
 			for node in _pair([_thing_materials[0], _thing_materials[1]], func() -> Node3D:
 				var made := MeshInstance3D.new()
 				made.mesh = _models[model]
@@ -433,7 +440,7 @@ func _place_things() -> void:
 				flag.mesh = _flag
 				flag.material_override = _flag_materials[clampi(_things[at + 6], 0, 5)]
 				var wind := Vector2(_sky.numbers[21], -_sky.numbers[22])
-				flag.transform = Transform3D(Basis(Vector3.UP, -wind.angle()), turned * POLES[clampi(kind - FORT, 0, 2)])
+				flag.transform = Transform3D(Basis(Vector3.UP, -wind.angle()).scaled(Vector3.ONE * FORT_SIZE), turned * POLES[clampi(kind - FORT, 0, 2)])
 				flag.extra_cull_margin = 10
 				_view.add_child(flag)
 				_standing.append(flag)

@@ -61,7 +61,7 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   of sky (`0x1296e4`), which come into view then; they are as wide as the picture too.
 - The decks are paintings of 320 (`FGROUND.RES`: bow, stern and both sides, each in six states of damage). All ten classes of
   ships have the same ones: the picture is chosen by the view and the damage only (0x2ea58), and at most three guns are drawn, on the sides only.
-  Guns at the bow and the stern fire, but are never shown: most classes have some, see below. What lies beside the paintings is put
+  Guns at the bow and the stern fire, but are never shown there: most classes have some, see below. What lies beside the paintings is put
   together while drawing, from their own parts at the spacing they have: gun ports and posts, balusters, shrouds, planks. The third gun
   is cut off in the original's picture, so the second one, which is whole, is drawn mirrored in its place. Further guns appear beside
   it when the ship has that many left.
@@ -94,8 +94,8 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   - The original decides about day, dawn, dusk, night and storm (0x14e454) when a battle or voyage begins, and changes only the palette.
     Here the light goes on: an hour in five minutes in battles, but not into the next hour of the game; on voyages an hour in 0.7 s, behind
     the clock of the game, which runs through a day in three.
-  - What else is left of the original's world (floating pieces) is shown in the colours of the day (the first palette in the player's own
-    `BATTLE.RES`) times the new light.
+  - What else could be left of the original's world is shown in the colours of the day (the first palette in the player's own
+    `BATTLE.RES`) times the new light. With everything below, nothing is.
 - With "New graphics", the ships are left out too, and their flags (0x8bba1 and 0x1d854, `Ship` in `native/wide.h`). `picture_ships` tells of
   each, from far to near: class, country, damage as the original counts it (0x1d334), hull, place from the eye and where its bow points.
   `new_ships.gd` shows a model there:
@@ -119,9 +119,23 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     four flashes or fires nearby. A second set of pictures says how things move to the next picture, so 36 of them are smooth.
   - The original makes a cloud of black smoke every 15 steps. Here there are five in that time, from where the fire is then.
   - They have the depth of the ship they are at, a little more or less, and are drawn from far to near with the ropes and the foam of the ships.
+- With "New graphics", the pieces that swim after a hit and where a ship sinks are left out too, and told with the smoke, as kind 8: which of ten, how old,
+  and how fast it moves (20 units a step on the water, 0 on land, anything in the air). In the original each step of the game takes one of 200 away, so
+  most are there for about 25 s and some for 2 s. `new_pieces.gd` shows ten models there (`art/pieces.py`, by number; the wood is that of the boats):
+  - They swim for 20 to 30 s, whatever the game does, and sink in the last 8. There are at most 40. The game knows nothing of it, so after loading, in a
+    menu and at the end of a battle only those are left that the game has itself.
+  - Each lies on the waves that are drawn, in the shader (`shaders/pieces.gdshaderinc`), so they need no reading back. What is above the water is solid, what
+    is below is drawn once more, blue and half seen through, and a flat picture on the water has foam and shade around it (`pieces_edge.webp` says how
+    far each place is from the edge).
+  - All of one kind are drawn at once. Their depth is that of the ship they are at, or between two ships.
+- With "New graphics", the guns at bow and stern are to be seen (`end_guns` in `native/wide.h`). `picture_deck` tells 16 times the places the ship has
+  there and a bit for each gun that is left. The game has their smoke itself. Where they stand is in `new_deck.gd`. The balusters before the outer
+  ones are taken out of our paintings by `art/deck_openings.py`, in each state of damage: `openings.webp` has only the 24 pieces that differ, and the deck is
+  drawn around them.
 - With "New graphics", rowing boats are left out too and told with the ships, as class 10, with their age in steps instead of the damage. `new_ships.gd`
   shows an open boat of 9.4 m (`art/boats.py`, Blender) with a crew that rows. It is bent by the shader, one stroke in 8 steps of the game, which is as long as the original's four pictures take. The boat one steers is
-  close to the eye in the original and cut off at the bottom of the picture; here it is at least 18 m away.
+  close to the eye in the original and cut off at the bottom of the picture; here it is at least 18 m away. Where a blade leaves the water a spot of foam
+  stays on the sea and fades (`new_pieces.gd`); the original has none.
 - With "New graphics", the land of battles is left out too (`Thing` in `native/wide.h`): the coast far away (0x4b132, 0x4b49b), the colours and the
   heights of the ground near by (0x11c56, 0x1190d), and the stones, trees, houses and forts. `picture_land` tells which of the maps in `LAND.RES`
   it is and what stands on it, with the turn of each thing, and how whole a fort is and whose. Voyages have no such map, and so no land.
@@ -130,7 +144,8 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     background; then the land comes out of the haze.
   - `new_land.gd` shows it in pieces, small ones near by and larger ones far away, whose edges move into each other without steps. The woods are
     planted in squares around the eye, by number, always the same ones. Stones, houses, forts and the trees that stand alone are where the
-    original has them, and on the forts is the flag of their country. Below 100 a fort is a ruin.
+    original has them, and on the forts is the flag of their country. Below 100 a fort is a ruin. They are as large as the original's pictures of them:
+    the models of forts at 0.68, houses at 1.4, barns at 1.2 (`FORT_SIZE`, `HOUSE_SIZES`).
   - Everything is seen from the same place and with the same horizon as the sea, and it is drawn a second time with only its distance: so
     ships behind land are hidden, and water that is not deep lets one see the ground (`shaders/sea.gdshader`).
   - The houses, forts and rocks (`art/land.py`) and the trees (`art/land_trees.py`) are made in Blender, their surfaces and the ground

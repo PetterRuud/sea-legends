@@ -355,6 +355,7 @@ func _run() -> void:
 			check("goes back to the first battle", game.load_state(FileAccess.get_file_as_bytes(args[3])) == "")
 			await wait_for(func() -> bool: return not scene._land.visible, 5)
 			check("where there is no land", not scene._land.visible and game.picture_land().is_empty())
+		await _pieces_and_end_guns(game)
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
 		await wait_for(func() -> bool: return game.picture_deck().is_empty() and game.picture_sea().is_empty(), 5)
@@ -849,3 +850,58 @@ func click(game: Object, at: Vector2i) -> void:
 
 func sky_light(hour: float, storm: float) -> float:
 	return ((load("res://src/new_sky.gd") as GDScript).colours_at(hour, storm)["deck"] as Color).get_luminance()
+
+
+## In a battle with "New graphics": what swims on the water, the foam of oars, and the guns at the bow and the stern.
+func _pieces_and_end_guns(game: Object) -> void:
+	for file: String in ["pieces/pieces.glb", "pieces/pieces_edge.webp", "deck/openings.webp"]:
+		check("there is " + file, ResourceLoader.exists("res://data/" + file))
+	var sheet := Rect2(Vector2.ZERO, (load("res://data/deck/openings.webp") as Texture2D).get_size())
+	for view: String in NewDeck.OPENINGS:
+		for places: int in NewDeck.OPENINGS[view]:
+			var fits := (NewDeck.END_GUNS[view][places] as Array).size() == places
+			for opening: Array in NewDeck.OPENINGS[view][places]:
+				fits = fits and opening.size() == 1 + NewDeck.STATES[view]
+				for i in range(1, opening.size()):
+					fits = fits and sheet.encloses(Rect2(opening[i], opening[0].size))
+			check("%s: rails are open for %d guns" % [view, places], fits)
+	for view: Array in [["the bow", 0x48, 0], ["the stern", 0x50, 2]]:
+		for down in [true, false]:
+			game.key(0x1d if down else 0x9d)
+			game.key(view[1] if down else view[1] | 0x80)
+			await wait(0.7)
+		var deck: PackedByteArray = game.picture_deck()
+		check("%s has places for two guns" % view[0], deck.size() == 64003 and deck[0] == view[2] and deck[2] >> 4 == 2 and scene._deck._guns == deck[2], deck.slice(0, 3))
+	scene.set_process(false)
+	var swimming: NewPieces = scene._ships._pieces
+	scene._ships.forget()
+	check("nothing swims after loading", not swimming.busy())
+	var told := PackedInt32Array()
+	for i in 50:
+		told.append_array([5000 + i, NewPieces.KIND, 9 + i, i % 10, 200 * (i % 7 - 3), 2000 + 90 * i, -scene._sky.numbers[17], 1500, NewPieces.SWIMS, 0, -40])
+	scene._ships.show_ships(PackedByteArray(), told.to_byte_array(), scene._sky)
+	check("pieces swim, but not too many", swimming.pieces.size() == NewPieces.MOST and swimming._shown.size() == NewPieces.KINDS, swimming.pieces.size())
+	check("the oldest have gone", not swimming.pieces.has(5049) and swimming.pieces.has(5000))
+	var seen := 0
+	for node in swimming._shown:
+		seen += node.multimesh.visible_instance_count
+	check("one sees them, and their foam", seen > 20 and swimming._foam.multimesh.visible_instance_count >= seen, [seen, swimming._foam.multimesh.visible_instance_count])
+	await shot("12_pieces")
+	told = told.slice(0, 5 * NewSmoke.NUMBERS)
+	scene._ships.show_ships(PackedByteArray(), told.to_byte_array(), scene._sky)
+	check("they swim on when the game has taken them away", swimming.pieces.size() == NewPieces.MOST and scene._ships.visible)
+	told[2] = int(NewPieces.LIVES.y / NewPieces.STEP) + 1
+	scene._ships.show_ships(PackedByteArray(), told.to_byte_array(), scene._sky)
+	swimming.move(0.1)
+	check("and sink in the end", swimming.pieces.size() == NewPieces.MOST - 1 and not swimming.pieces.has(5000), swimming.pieces.size())
+	scene._sky.visible = false
+	scene._ships.show_ships(PackedByteArray(), PackedByteArray(), scene._sky)
+	check("they are gone with the battle", not swimming.busy() and not scene._ships.visible)
+	scene._sky.visible = true
+	for age in [2, 3, 4, 5, 6]:
+		var boat := PackedInt32Array([78, NewShips.BOAT, 0, age, 0, 100, 0, 1500, -400]).to_byte_array() + PackedFloat32Array([0.0, 1.0]).to_byte_array()
+		scene._ships.show_ships(boat, PackedByteArray(), scene._sky)
+	check("each of six oars leaves a spot of foam", swimming.spots.size() == 6, swimming.spots.size())
+	scene._ships.forget()
+	check("forts and houses are as large as the original's", scene._land._size_of(300) == 0.68 and scene._land._size_of(200) == 1.4 and scene._land._size_of(203) == 1.2 and scene._land._size_of(206) == 1.2)
+	scene.set_process(true)

@@ -5,15 +5,22 @@
 
 uniform vec3 slot;  // where this ship stands in its world
 uniform vec2 sight = vec2(0.0, -1.0);  // the way from the eye to it, x and z
+#ifdef MANY  // of one kind are drawn at once, and each has its own
+varying flat float across;
+varying flat float away;
+varying flat float water;
+varying flat float ordered;
+#else
 uniform float across = 0.0;  // from the middle of the view, in the units of the picture: 2x2.4 is one pixel of the original
 uniform float away = 100.0;
-uniform float nearest = 70.0;  // what is nearer is seen as if it were this far away, only larger
 uniform float water = 0.0;  // how high the sea is there
+uniform float ordered = 0.0;  // which one it is, from far to near
+#endif
+uniform float nearest = 70.0;  // what is nearer is seen as if it were this far away, only larger
 uniform float eye = 8.0;
 uniform float horizon = 259.0;  // in the same units
 uniform float roll = 0.0;  // of the picture, in units for each unit to the right
 uniform vec2 canvas = vec2(1152.0, 480.0);
-uniform float ordered = 0.0;  // which one it is, from far to near
 uniform float ships = 1.0;
 uniform float damage = 0.0;  // 0 none, 1 the worst
 

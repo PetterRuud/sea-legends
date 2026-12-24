@@ -46,7 +46,7 @@ Changes to the game. Each can be turned off in the settings:
   new frame. Your own graphics card does this when you meet someone, with a small neural network. If it cannot, you see the original's
   people.
   In sea battles the ship and its guns are painted anew, as wide as the screen. It shows damage in six states, and
-  lost guns, as the original's does.
+  lost guns, as the original's does. You also see the guns at the bow and the stern, which the original has but never shows.
   The sky and the sea of battles and voyages are new too, with the hour and the weather of the game: sunrise, day, sunset, a night with
   moon and stars, and storms with lightning and rain. On a voyage the days go by. The waves are the original's, so ships ride on them as before.
   All ten classes of ships are models now, as long and high as the original's, with its masts, sails, colours and flags. They lose sails and
@@ -56,7 +56,8 @@ Changes to the game. Each can be turned off in the settings:
   Sword fights are as wide as the screen, on your own deck, in a town or in the jungle. The two are repainted from the original's pictures, which your
   graphics card does once, in the background, in about five minutes; from then on they move smoothly.
   Guns flash and smoke, shots throw up water or splinters, and ships burn and blow up, all in the light of the hour. What
-  is where, and when, is as in the original; smoke goes with its wind.
+  is where, and when, is as in the original; smoke goes with its wind. Broken pieces swim on the waves until they sink, and oars leave a
+  little foam.
   The cartoons are your own, made sharp by your graphics card. The book of the introduction has new paper, covers, maps and ships, and
   its words and the credits are written in a real script, Felipa. A few spelling mistakes in the German and French words are corrected.
   The treasure maps are drawn anew with pen and ink on old paper. Everything on them is where the original has it, so they lead to the same places.
