@@ -73,8 +73,11 @@ The game's thread must do little, above all while the game only waits, and still
   for them is made in the background, but only once something is there that uses them, and the first picture waits for it. So ships and land stand there for some pictures with a
   camera that sees nothing (`NewShips.AHEAD`), and the land is then drawn unseen, small and large, before it is shown. The engine only knows the number of samples of
   the project, so `msaa_3d` there must be that of the ships and the land.
-- That is kept by the system. Only the first time ever, or after an update, it takes two seconds for the ships. Then they come once at the start, where nobody waits for
-  them (`_shaders_new`).
+- That is kept by the system. Only the first time ever, or after an update, it takes some seconds for the ships. Then they come once at the start, where nobody waits for
+  them (`_shaders_new`), and get more time there, as the first land does (`FIRST_TIME`). To try it, start a copy of the app with another `CFBundleIdentifier`: the system keeps
+  the programs for each of them apart. An empty home is not enough.
+- On a Mac the engine has the system compile all variants of all shaders, 20 seconds the first time. `godot.cpp` sets `GODOT_MTL_SHADER_LOAD_STRATEGY=lazy`, as on an iPhone:
+  only those that are used.
 
 ## Quick saves
 A quick save is a snapshot of the whole machine: memory, processor, screen, sound card and open files. It works in the middle of

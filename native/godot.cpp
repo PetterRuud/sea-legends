@@ -312,6 +312,8 @@ GDExtensionBool sealegends_init(GDExtensionInterfaceGetProcAddress get, GDExtens
 	// Before the engine opens the graphics card. By default its driver for Metal (4.8) takes the memory in blocks of 128 MB and gives one back only when nothing at
 	// all is left in it, so after a battle hundreds of MB stayed for ever. This way every picture has its own. "barriers" is the engine's own way, to compare.
 	setenv("GODOT_MTL_SYNC_MODE", "none", 0);
+	// And by default it has the system compile every variant of every shader at once, also the many that are never used. The first time ever that took 20 seconds and more.
+	setenv("GODOT_MTL_SHADER_LOAD_STRATEGY", "lazy", 0);
 #endif
 	proc = get; library = lib; r->minimum_initialization_level = GDEXTENSION_INITIALIZATION_SCENE; r->userdata = nullptr; r->initialize = initialize; r->deinitialize = deinitialize; return true;
 }

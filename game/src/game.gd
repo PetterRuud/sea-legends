@@ -523,12 +523,17 @@ func _look_after_sea(delta: float) -> void:
 	var mode: int = _game.get_mode()
 	_places.at_sea = mode == 1
 	var near: bool = mode == 1 or _papers and _papers.leads_to_sea() or mode == 2 and _deck
-	# The first time ever, or after an update, the system needs two seconds for the programs of the ships. So they come once at the start, where nobody waits for them.
+	# The first time ever, or after an update, the system needs some seconds for the programs of the ships. So they come once at the start, where nobody waits for them.
 	if _shaders_new:
 		near = true
+		NewShips.first_time = true
+		NewLand.first_time = true
 		if _ships and _ships.is_ready():
 			_shaders_new = false
+			NewShips.first_time = false
 			GameData.save_setting("shaders", _shader_version)
+	if _land and _land.visible:
+		NewLand.first_time = false
 	_sea_left = 0.0 if near else _sea_left + delta
 	if near and _deck == null:
 		_open_sea()
@@ -579,8 +584,11 @@ func _take_picture() -> PackedByteArray:
 			_sea_ready = _sky.has(weather) and _deck.is_ready() and _ships.is_ready()
 			if not _sea_ready:
 				_waiting = pixels
+				_ships.hurry()
 				_update_pause()
 				return PackedByteArray()
+		elif not _ships.is_ready() and _game.picture_deck():
+			return PackedByteArray()  # begun before the sea was wanted, so it has the new deck and the original's sea; the next one is right
 	if _waiting:
 		_waiting = PackedByteArray()
 		_update_pause()

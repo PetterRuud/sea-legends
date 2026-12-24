@@ -25,6 +25,7 @@ const SMALL := Vector2i(64, 64)  # the picture of them while there are none
 ## The first picture with something new in it would be late, because the engine would have to wait until the graphics card's programs for it are ready. So
 ## it stands there for some pictures while the camera sees nothing: then they are made in the background. (The number of samples must be that of the project.)
 const AHEAD := 12
+const FIRST_TIME := 5000  # milliseconds for it, when the system has never made them
 const REST := 3.0  # seconds without any until it is so small
 ## Where the lanterns hang: the middle of each glow in the models. To ask the mesh for it would make everything wait for the graphics card.
 const LAMPS: Dictionary[String, Array] = {
@@ -90,6 +91,8 @@ var _sun := DirectionalLight3D.new()
 var _over := ColorRect.new()
 var _material := ShaderMaterial.new()
 var _shaders: Dictionary[String, Shader] = {}
+static var first_time := false  # the graphics card's programs for them were never made on this computer
+
 var _files := Files.new()
 var _ships: Dictionary[int, Ship] = {}  # by what the game calls them
 var _smoke := NewSmoke.new()  # stands among them
@@ -98,6 +101,7 @@ var _sky: NewSky
 var _on := false
 var _rests := 0.0  # seconds since it was seen
 var _hidden := -1  # pictures until they can be seen, see AHEAD; -1: not everything is read
+var _until := 0  # but not before
 var _first: Array[Ship] = []  # until then
 var _effects := PackedByteArray()  # of the newest step of the game
 var _new_step := false
@@ -167,6 +171,11 @@ func _take(file: String) -> Resource:
 
 func is_ready() -> bool:
 	return _hidden == 0
+
+
+## Somebody waits for them.
+func hurry() -> void:
+	_until = 0
 
 
 ## Those that are there, as places in NAMES.
@@ -440,10 +449,11 @@ func forget() -> void:
 func _process(delta: float) -> void:
 	if _hidden < 0 and _files.is_ready() and _smoke.is_ready():
 		_hidden = AHEAD
+		_until = Time.get_ticks_msec() + (FIRST_TIME if first_time else 0)
 		_first = [_make(0)]
 		_eye.cull_mask = 0
 		_view.render_target_update_mode = SubViewport.UPDATE_ONCE
-	elif _hidden > 0:
+	elif _hidden > 0 and (_hidden != AHEAD - 2 or Time.get_ticks_msec() >= _until):
 		_hidden -= 1
 		if _hidden == AHEAD - 1:
 			_first.append(_make(BOAT))

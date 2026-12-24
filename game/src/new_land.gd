@@ -68,7 +68,10 @@ var _made: Dictionary = {}  # by the task
 var _much := 0.0  # how much of it is seen: it comes out of the haze when it is ready
 var _ready_to_show := false
 var _wanted := false  # whether the game has it in its picture
+static var first_time := false  # see NewShips
+
 var _hidden := -1  # pictures until it can be seen, while the engine gets ready for what stands there (see NewShips.AHEAD); -1: not all of it does yet
+var _until := 0  # but not before
 var _eye_place := Vector3.ZERO
 var _forward := Vector2(0, -1)
 var _behind := 0.0  # how far away the last ship or smoke is, which want to know how far the land is; 0 without any
@@ -427,6 +430,8 @@ func _process(delta: float) -> void:
 ## longer, and so that is not all in one picture.
 func _get_ready() -> void:
 	if _hidden > 0:
+		if _hidden == NewShips.AHEAD - 1 and Time.get_ticks_msec() < _until:
+			return
 		_hidden -= 1
 		if _hidden == UNSEEN:
 			for i in 2:
@@ -435,6 +440,7 @@ func _get_ready() -> void:
 			look()
 	elif _plant():
 		_hidden = NewShips.AHEAD
+		_until = Time.get_ticks_msec() + (NewShips.FIRST_TIME if first_time else 0)
 		for i in 2:
 			_eyes[i].cull_mask = 0
 			(_eyes[i].get_parent() as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
