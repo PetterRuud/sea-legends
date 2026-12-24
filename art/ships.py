@@ -1,7 +1,7 @@
 # The ships of battles and voyages for "New graphics", one model for each class of the game: game/data/ships/*.glb.
 #   blender -b -P art/ships.py -- <folder with the Poly Haven models> [class ...]
 # Length, height, masts, sails and the line of the rail are measured in the side views of the original's ships and given here in metres: x from the tip
-# of the bowsprit to the stern, z from the water. The hulls are the free ship models of Poly Haven (CC0), bent to those lines; masts, yards, sails, ropes,
+# of the bowsprit to the stern, z from the water. The hulls are the free ship models of Poly Haven (CC0), as long and high as those; masts, yards, sails, ropes,
 # flags and lanterns are made here. art/ships_paint.py makes the textures.
 # In the models x is starboard, y the bow, z up. Colours of the corners, for ship.gdshaderinc: red = the damage at which a part is shot away (1 never),
 # green = a number of its own for sails, height up to the rail for hulls, blue = 1 for a red cross on a sail.
@@ -19,6 +19,7 @@ HULLS = {
 	'medium': dict(name='dutch_ship_medium', turn=90, parts={'hull': 1.0}, triangles=20000),
 	'pinnace': dict(name='ship_pinnace', turn=180, parts={'hull': 0.24, 'aft': 0.3, 'details': 0.28, 'deck': 0.12, 'interior': 0.06}, triangles=30000),
 }
+# beak: where that of the hull ends, if not where the rail of the original begins.
 # Masts: x, foot, top, height of the platform, square sails from below (bottom, top, width). Triangles and gaffs: corners in the middle plane.
 SHIPS = {
 	'warship': dict(size=(55.4, 39.0), hull='large_01', rail=[(10.5, 5.2), (20, 6), (26, 5.2), (42, 5.5), (43.5, 6.9), (47, 8), (52, 8.8), (54.5, 11.0)], cross=True,
@@ -41,7 +42,7 @@ SHIPS = {
 		bowsprit=((11, 4), (0, 9.2)), sprits=[(2.3, 4, 7.3, 6.5)],
 		masts=[(15, 3, 29.4, 15.4, [(5.2, 14, 12.5), (14.8, 24.6, 11)]), (29.3, 3, 33.4, 16.4, [(5, 14.6, 15), (15.4, 28, 12.5)]), (40, 4.5, 20.7, 16.4, [])],
 		lateens=[(40, (33, 6.2), (46.2, 21.3), (43.8, 7.6))], jibs=[((1.7, 11.6), (12.5, 25), (7.7, 14.4)), ((2.7, 9.6), (13, 15), (7.8, 9.8))], pennants=[0, 1], lamps=1),
-	'pink': dict(size=(30.1, 19.3), hull='medium', rail=[(5.5, 2.8), (10, 2.3), (20, 2.3), (26, 3.0)],
+	'pink': dict(size=(30.1, 19.3), hull='medium', beak=1.2, rail=[(5.5, 2.8), (10, 2.3), (20, 2.3), (26, 3.0)],
 		bowsprit=((7, 2.1), (0, 2.8)), masts=[(6.8, 1.5, 11.6, 0, []), (15.2, 1.5, 13.6, 0, []), (24.6, 1.8, 12.6, 0, [])],
 		lateens=[(6.8, (4.2, 3.2), (8.2, 15.6), (10.8, 3.2)), (15.2, (11.4, 3.2), (20, 18.9), (22, 4)), (24.6, (22.6, 3.4), (27, 10.2), (29.6, 3.9))],
 		jibs=[((0.4, 3), (4.4, 9.4), (4, 3.3))], pennants=[0, 1], lamps=1),
@@ -130,9 +131,11 @@ def hull_of(kind):
 def build(name, hulls):
 	c = SHIPS[name]; L, H = c['size']; Y = lambda x: L / 2 - x; wood, sail, ropes, flag, pennant, lamp, glow, foam, hull = [Part() for _ in range(9)]
 	kind = c['hull']; hulls.setdefault(kind, None) or hulls.__setitem__(kind, hull_of(kind)); parts, ys, rail, wide = hulls[kind]
-	# --- the hull, bent so that its rail has the line of the original's
-	rx = np.array(c['rail']); bow, stern = Y(rx[0, 0]), Y(rx[-1, 0]); sy = (bow - stern) / (ys[-1] - ys[0]); sx = sy * {'medium': .98, 'pinnace': .92}.get(kind, .86)
-	place = lambda y: stern + (y - ys[0]) * sy; want = np.interp(-place(ys), -np.array([Y(x) for x in rx[:, 0]]), rx[:, 1]); ratio = want / np.maximum(rail, 1.0); k = np.exp(-np.arange(-3, 4) ** 2 / 4.0); k /= k.sum(); ratio = np.convolve(np.pad(ratio, 3, 'edge'), k, 'valid'); below = sy * .9
+	# --- the hull, so high that its rail is as near to the line of the original's as it can be with straight planks
+	rx = np.array(c['rail']); bow, stern = Y(c.get('beak', rx[0, 0])), Y(rx[-1, 0]); sy = (bow - stern) / (ys[-1] - ys[0]); sx = sy * {'medium': .98, 'pinnace': .92}.get(kind, .86)
+	place = lambda y: stern + (y - ys[0]) * sy; want = np.interp(-place(ys), -np.array([Y(x) for x in rx[:, 0]]), rx[:, 1]); mid = slice(int(.04 * len(ys)), int(.84 * len(ys)))
+	# The height changes evenly from stern to bow, nothing else: bent to each step of that line, the planks came out wavy. Each hull keeps the steps of its own rail.
+	ratio = np.polyval(np.polyfit(ys[mid], want[mid] / np.maximum(rail[mid], 1.0), 1, w=rail[mid]), ys); below = sy * .9
 	seen = {}
 	for i, co, tri, uv, no in parts:
 		r = np.interp(co[:, 1], ys, ratio); top = np.interp(co[:, 1], ys, rail); z = np.where(co[:, 2] > 0, co[:, 2] * r, co[:, 2] * below); q = np.stack([co[:, 0] * sx, place(co[:, 1]), z], 1)
@@ -149,7 +152,7 @@ def build(name, hulls):
 			f.append(tuple(face))
 		hull.add(p, n, t, col, f)
 	half = lambda y, k: np.interp(y, place(ys), wide[:, k]) * sx  # half the width at the water (0) and at most (1)
-	rail_at = lambda y: float(np.interp(-y, -np.array([Y(x) for x in rx[:, 0]]), rx[:, 1]))
+	rail_at = lambda y: float(np.interp(y, place(ys), rail * ratio))
 	# --- masts and yards
 	M = c['masts']; n = len(M); main = max(range(n), key=lambda i: M[i][2]); big = L / 50; heads = []
 	limits = lambda i: (.62, .80) if i != main else (.80, .97)  # the damage that takes the upper masts away: the highest part, and all above the platform
@@ -176,18 +179,20 @@ def build(name, hulls):
 			left = len(sails) - 1 - j; lost = NEVER if i == main and j == 0 else [upper - .22, whole - .20, whole + .02, whole + .02][min(left, 3)] if len(sails) > 1 else whole - .1
 			below_w = sails[j - 1][2] * .94 if j else w * 1.0; square(y, z0, z1, below_w, w, min(lost, NEVER), next(seeds), r * .55, cross=c.get('cross', False), mast=NEVER if z1 < split + .5 else upper if z1 > split + (top - split) * .48 else whole)
 		# shrouds with ratlines, on both sides, a little behind the mast
-		w = half(y - 1.5, 1); reach = min(2.2 + H * .06, 5); many = 5 if big > .8 else 4; foot_z = rail_at(y - 1) * .93
+		reach = min(2.2 + H * .06, 5, y - stern - .9); back = max(y - reach - 1.2, stern + .4); many = 5 if big > .8 else 4; foot_z = rail_at(y - 1) * .93
 		for s in (-1, 1):
-			lo = [Vector((s * (w + .15), y - .4 - reach * k / (many - 1), foot_z)) for k in range(many)]; hi = Vector((s * r, y - .1, split - .3)); ends = []
+			lo = [Vector((s * (half(v, 1) + .15), v, rail_at(v) * .93)) for v in [y - .4 - reach * k / (many - 1) for k in range(many)]]; hi = Vector((s * r, y - .1, split - .3)); ends = []
 			for q in lo: rope(ropes, q, hi, NEVER)
 			for k in range(1, int((split - foot_z) / 1.0)): t = k / ((split - foot_z) / 1.0); rope(ropes, lo[0].lerp(hi, t), lo[-1].lerp(hi, t), NEVER)
 			if stand:
 				lo = [Vector((s * r * 3.0, y + .3 - k * .9, stand + .1)) for k in range(3)]; hi = Vector((s * r * .4, y, split + (top - split) * .5))
 				for q in lo: rope(ropes, q, hi, whole)
 				for k in range(1, int((hi.z - stand) / 1.0)): t = k / ((hi.z - stand) / 1.0); rope(ropes, lo[0].lerp(hi, t), lo[-1].lerp(hi, t), whole)
-				rope(ropes, (s * r * .5, y, top - .6), (s * (w + .1), y - reach - 1.2, foot_z), upper)
+				rope(ropes, (s * r * .5, y, top - .6), (s * (half(back, 1) + .1), back, rail_at(back) * .93), upper)
 	# --- the bowsprit and what hangs there
-	(bx, bz), (tx, tz) = c['bowsprit']; a, b = Vector((0, Y(bx), bz)), Vector((0, Y(tx), tz)); tube(wood, [(a, big * .34), (b, big * .15)], NEVER, 8); out = lambda x: a.lerp(b, (x - bx) / (tx - bx))
+	(bx, bz), (tx, tz) = c['bowsprit']; climb = (tz - bz) / (bx - tx)
+	while bz > rail_at(Y(bx)) - .9 or bx < tx + .30 * (Y(tx) - stern): bx += .25; bz -= .25 * climb  # its foot is in the hull, behind the beak
+	a, b = Vector((0, Y(bx), bz)), Vector((0, Y(tx), tz)); tube(wood, [(a, big * .34), (b, big * .15)], NEVER, 8); out = lambda x: a.lerp(b, (x - bx) / (tx - bx))
 	if 'sprit_mast' in c: x, z0, z1 = c['sprit_mast']; tube(wood, [((0, Y(x), z0 - .4), big * .16), ((0, Y(x), z1), big * .07)], .75, 6); rope(ropes, (0, Y(x), z1 - .3), (0, heads[0][0], heads[0][1]), .75)
 	for j, (x, z0, z1, w) in enumerate(c.get('sprits', [])): square(Y(x) - .6, z0, z1, w * .92, w, [.95, .55][j % 2], next(seeds), big * .13, .15, c.get('cross', False))
 	# --- sails along the ship
@@ -198,7 +203,7 @@ def build(name, hulls):
 		def f(u, v): e, g = q.lerp(p, v), q.lerp(r, v); w = e.lerp(g, u); return w + Vector((side * belly * size * math.sin(math.pi * u) ** .8 * math.sin(math.pi * (.08 + .92 * v)) , 0, 0)) * (v ** .5)
 		cloth(sail, f, 10, 12, (lost, seed, 0, 1)); return p, q, r
 	for j, (x, p, q, r) in enumerate(c.get('lateens', [])):
-		at = min(range(n), key=lambda i: abs(M[i][0] - x)); off = .3; lost = NEVER if j == len(c['lateens']) - 1 or at == main else .72; p, q, r = three(p, q, r, lost, next(seeds), math.radians(-13), 1, .07, x); d = (q - p).normalized(); tube(wood, [(p - d * .8, big * .10), (p.lerp(q, .4), big * .20), (q + d * .5, big * .07)], min(lost + .1, 1), 6); rope(ropes, r, (0, r.y - 2.0, rail_at(r.y)), lost)
+		at = min(range(n), key=lambda i: abs(M[i][0] - x)); off = .3; lost = NEVER if j == len(c['lateens']) - 1 or at == main else .72; p, q, r = three(p, q, r, lost, next(seeds), math.radians(-13), 1, .07, x); d = (q - p).normalized(); tube(wood, [(p - d * .8, big * .10), (p.lerp(q, .4), big * .20), (q + d * .5, big * .07)], min(lost + .1, 1), 6); end = max(r.y - 2.0, stern + .3); rope(ropes, r, (0, end, rail_at(end)), lost)
 		top_ = M[at][2]; rope(ropes, p.lerp(q, .75), (0, Y(M[at][0]), top_ - .5), limits(at)[1])
 	for j, (x, p, q, r, s) in enumerate(c.get('gaffs', [])):
 		P = [Matrix.Translation((0, Y(x), 0)) @ Matrix.Rotation(math.radians(-14), 4, 'Z') @ Matrix.Translation((0, -Y(x), 0)) @ Vector((0, Y(v[0]), v[1])) for v in (p, q, r, s)]; size = (P[1] - P[2]).length

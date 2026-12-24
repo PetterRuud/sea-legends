@@ -101,7 +101,7 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     is laid over the sea (`shaders/ships.gdshader`), with what the water mirrors.
   - The hull ends where the waves are, from the same heights as the sea. As in the original, waves nearer than half the way hide it.
   - What still floats from the original: the library compares the picture before each ship with the finished one, so each pixel knows how many ships are behind it.
-  - The models are made by `art/ships.py` in Blender: hulls from free models of Poly Haven (CC0), bent to the lines of the original's ships;
+  - The models are made by `art/ships.py` in Blender: hulls from free models of Poly Haven (CC0), as long and high as the original's ships. Their planks stay straight: only the height of the whole hull changes, evenly from stern to bow;
     masts, sails and ropes by number. The red of a corner's colour is the damage at which that part is gone. `art/ships_paint.py` makes the
     textures. Nothing in them is from the original. Each class has its own file, so any of them can be replaced.
 - With "New graphics", smoke, shots, splashes, hits, fires and explosions are left out too (`Effect` in `native/wide.h`). `picture_effects` tells
