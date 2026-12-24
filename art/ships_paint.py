@@ -34,11 +34,10 @@ W,H=512,320; K=4; w,h=W*K,H*K; new=lambda c:Image.new('RGB',(w,h),c); white,red,
 f=new(blue); d=ImageDraw.Draw(f)
 for s in (1,-1): m=(w/2,h/2); d.line([(m[0]-w*s,m[1]-h),(m[0]+w*s,m[1]+h)],fill=white,width=int(h*.17))
 d.rectangle([w/2-h*.165,0,w/2+h*.165,h],fill=white); d.rectangle([0,h/2-h*.165,w,h/2+h*.165],fill=white); d.rectangle([w/2-h*.10,0,w/2+h*.10,h],fill=red); d.rectangle([0,h/2-h*.10,w,h/2+h*.10],fill=red); F.append(f)
-f=new(white); d=ImageDraw.Draw(f) # the cross of Burgundy: two knotty branches
-for s in (1,-1):
-    a=np.array([w*.5-s*w*.40,h*.08]); b=np.array([w*.5+s*w*.40,h*.92]); t=(b-a)/np.hypot(*(b-a)); nn=np.array([-t[1],t[0]]); L=np.hypot(*(b-a)); d.line([tuple(a),tuple(b)],fill=red,width=int(h*.062))
-    for k in range(9):
-        for e in (1,-1): p=a+t*L*(k+.5+.25*e)/9; q=p+nn*e*h*.066+t*h*.045*(1 if k>4 else -1); d.line([tuple(p),tuple(q)],fill=red,width=int(h*.040)); d.ellipse([q[0]-h*.02,q[1]-h*.02,q[0]+h*.02,q[1]+h*.02],fill=red)
+f=new((222,176,50)); d=ImageDraw.Draw(f); d.rectangle([0,0,w,h*.28],fill=red); d.rectangle([0,h*.72,w,h],fill=red) # as in the original: red and yellow, with arms near the pole
+box=lambda x0,y0,x1,y1,c:d.rectangle([w*.26+h*x0,h*y0,w*.26+h*x1,h*y1],fill=c); box(-.12,.375,.12,.582,red); d.pieslice([w*.26-h*.12,h*.48,w*.26+h*.12,h*.68],0,180,fill=red)
+for x in (-.075,0,.075): box(x-.022,.415 if x else .395,x+.022,.60,(222,176,50))
+box(-.075,.50,.075,.60,(222,176,50)); box(-.018,.545,.018,.60,red); box(-.10,.335,.10,.362,red); [d.ellipse([w*.26+h*(x-.022),h*.30,w*.26+h*(x+.022),h*.344],fill=red) for x in (-.08,-.027,.027,.08)]
 F.append(f); f=new(white); d=ImageDraw.Draw(f); d.rectangle([0,0,w,h/3],fill=(176,30,34)); d.rectangle([0,h*2/3,w,h],fill=(30,58,140)); F.append(f)
 f=new((240,237,228)); d=ImageDraw.Draw(f); gold=(196,146,34)
 def lily(x,y,s):
