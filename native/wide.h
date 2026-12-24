@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <string>
 #include <vector>
 
 template <class M> class Wide {
@@ -14,6 +15,7 @@ template <class M> class Wide {
 	static constexpr u32 S = 0x400000;
 	static constexpr u32 PICTURE = 0x200010, ABOVE = 0x238010, TABLES = 0x240000; // memory between the first megabyte and the program, which nothing uses
 	enum : u32 { WORLD = 0x51339, WORLD_END = 0x5133c, SKY = 0x1634b, SKY_PANEL = 0x1625c, ROLL_DECK = 0x2ea46, DECK = 0x2eac0, GUN1_RIGHT = 0x2ebd0, GUN1_LEFT = 0x2ece3, GUN2_RIGHT = 0x2ec16, GUN2_LEFT = 0x2ed2c, GUN3 = 0x2ed72, DRAW = 0x8b05f, ROLL_MAST = 0x2df10, SHOW = 0x7de60, SHOWN = 0x516dc, DUEL = 0x71290, MENU = 0x5e030, SKY_END = 0x16594, STRIP = 0x4cfb4, THING = 0x8bba1, FLAG = 0x1d854, DRAW_THING = 0x7e360, MESSAGE = 0x2f5a7, FAR_LAND = 0x4b132, FAR_CUT = 0x4b49b, LAND_COLOURS = 0x11c56, LAND_HEIGHTS = 0x1190d };
+	enum : u32 { PANEL_WIND = 0x478b5, PANEL_SHIP = 0x482e5, PANEL_DEPTH = 0x49305, PANEL_WORDS = 0x49ff5 }; // after the five pushes, so that it stays one instruction
 	static constexpr u32 ROWS = 20, OWN_ABOVE = 0x1296e4; // ABOVE: the sky just above the picture, which comes into view when the ship rolls
 	struct Hook { u32 at; std::vector<u8> was; };
 	static std::vector<u8> call_to(u32 at, u32 to) { u32 d = to - at - 5; return { 0xe8, (u8)d, (u8)(d >> 8), (u8)(d >> 16), (u8)(d >> 24) }; }
@@ -22,6 +24,7 @@ template <class M> class Wide {
 		{ SHOW, { 0x53, 0x52 } }, { SHOWN, call_to(SHOWN, 0x85910) }, { DUEL, { 0x53, 0x51 } }, { MENU, { 0x53, 0x51 } },
 		{ SKY_END, { 0x89, 0xec } }, { STRIP, { 0x55, 0x89, 0xe5 } }, { THING, call_to(THING, DRAW_THING) }, { FLAG, call_to(FLAG, DRAW_THING) }, { MESSAGE, { 0x83, 0xec, 0x3c } },
 		{ FAR_LAND, { 0x83, 0xec, 0x3c } }, { FAR_CUT, call_to(FAR_CUT, 0x4af30) }, { LAND_COLOURS, { 0x55, 0x8b, 0xec } }, { LAND_HEIGHTS, { 0x55, 0x8b, 0xec } },
+		{ PANEL_WIND, { 0x89, 0xe5 } }, { PANEL_SHIP, { 0x89, 0xe5 } }, { PANEL_DEPTH, { 0x89, 0xe5 } }, { PANEL_WORDS, { 0x89, 0xe5 } },
 	};
 	struct Change { u32 at, was, now; int size; };
 	M &m; std::vector<Change> changes_; int w_ = 0, next_ = 0; bool hooked_ = false, active_ = false, drawn_ = false, deck_ = false;
@@ -51,7 +54,17 @@ public:
 		int right, ahead, up, scale, step[3]; // from the eye; step: how far a ball flies in one step of the game, east, north and up
 	};
 	struct Thing { int kind, x, y, z, turn, state, country; }; // on the land: kind: 0-8 stones, 100-108 trees, 200-206 houses, 300-302 forts, in the order of their pictures; place in units from the middle of the map, east, north and up; turn: 1/1000 of a turn, 0: its front looks east; state: 0, or how whole a fort is, 100 to 200, below 100 it is destroyed; country: whose fort it is
+	struct Panel { // instruments and messages (PANELS in art()), told instead of drawn. x and y: the left upper corner as the original has it, of 640x400; step: counts the steps of the game; v is empty when there is only the plate
+		int kind, x, y, step; std::vector<int> v; std::vector<std::string> words; // the words in code page 437
+		// kind 0, wind and speed: view (0 bow, 1 right, 2 stern, 3 left), heading of the ship and where the wind comes from (1/1000 of a turn), its force (300 to 1000), speed (-96 to 256), class of the ship,
+		//   then for each gun on this side its state (0 ready, 1 being loaded, 2 nobody is there to use it) and its place on the original's picture from above, in its pixels from the middle.
+		// kind 1, the own ship, and 2, the target: what it is (0 a ship, 1 a fort, 2 a town; the original draws anything else), class, country, all sails, those that are whole, set and wished, how whole the hull is in percent,
+		//   and only for the target the shot (0 to 2, -1: none) and aim (0 to 3) of the own guns and how far it is in units; then 1 if it is one of the player's ships. Words: class, name, "ours", the unit of the distance.
+		// kind 3, depth: water below the keel in units, kind of ground (0 sand, 1 rocks), class of the ship.
+		// kind 4, a message: face (0 to 2, -1: none), steps left. Words: the text.
+	};
 	struct Sea {
+		std::vector<Panel> panels;
 		bool on = false; int width = 320, kind = 0, hour = 12, weather = 1, wave = 0; // kind: 0 day, 1 storm, 2 dawn, 3 night, 4 dusk; wave: how high, 0-1000
 		int heading = 0, lightning = -1, roll = 0, strips = 0; // heading: 1/1000 of a turn from north over east; lightning: the quarter of the horizon it is in; roll: lines at the sides
 		int ends[4] = {}, at[2] = {}, map[2] = {}, eye = 0, horizon = 0, focus = 0, bright = 256, wind[2] = {}; // wind: how far it blows in one step of the game, east and north; bright: less than 256 while the picture fades; ends: of a strip, from the eye, for n = 1; at: the eye in the heights below, both 1/65536 places; map: the place of the first of them in the world
@@ -152,6 +165,37 @@ private:
 		const bool front = both_.size() == 64000 && deck_shown_.view >= 0; const int d = (s.width - 320) / 2;
 		for (int i = 0; i < 64000; i++) { const int at = i / 320 * s.width + d + i % 320; s.rest[at] = front && front_[i] ? 255 : is_key(own[i]) ? 0 : beyond(at, s.width); }
 		sea_px_.assign(own, own + 64000);
+	}
+
+	// The instruments and messages. The functions that draw them are left out whole, with the plate, but for the one thing 0x478b0 does besides. The conditions are theirs. o: the object that is drawn.
+	static constexpr u32 PANELS = 256;
+	std::string words(u32 at) { std::string t; if (at) for (u8 c; t.size() < 400 && (c = m.template rd<u8>(at)); at++) t += (char)c; return t; }
+	bool panel(u32 at, u32 o) { // true if it is left out
+		if (!(art_ & PANELS) || !sea_now_.on) return false; if (m.template rd<u8>(o + 0xc1)) return true; const u8 mode = m.template rd<u8>(S + 0x129024); // 0: from the ship
+		auto num = [&](u32 a) { return (int)m.template rd<u32>(a); }; auto small = [&](u32 a) { return (int)(short)m.template rd<u16>(a); }; auto byte = [&](u32 a) { return (int)m.template rd<u8>(a); };
+		Panel p = { 4, num(o + 0x1f), num(o + 0x23), num(o + 6), {}, {} };
+		if (at == PANEL_WORDS) {
+			const int also = byte(o + 0xe3); if (!num(o + 0xd7) || !(mode == 0 || (mode == 3 && also & 1) || (mode == 1 && also & 2))) return true;
+			p.x = num(o + 0x4f); p.y = num(o + 0x53); p.v = { num(o + 0xdf), num(o + 0xdb) }; p.words = { words(num(o + 0xd7)) }; sea_now_.panels.push_back(std::move(p)); return true;
+		}
+		if (mode) return true; const u32 all = m.invoke(0x86cd0); if (!all) return false; auto find = [&](u32 id) { return m.invoke(m.template rd<u32>(m.template rd<u32>(all + 0x1b) + 4) - S, all, id); };
+		const u32 eye = find(num(all + 0xd5)), own = eye ? num(eye + 0x13) : 0; auto is_ship = [&](u32 s) { return byte(s) == 0x10 || byte(s) == 0xe; };
+		if (at == PANEL_WIND) {
+			p.kind = 0; if (!own) { if (num(o + 0x13)) m.template wr<u8>(o + 5, 2); sea_now_.panels.push_back(std::move(p)); return true; } const int view = byte(eye + 0xd5) & 3; float speed = m.template rd<float>(own + 0x986);
+			p.v = { view, num(own + 0xc7), num(S + 0x1296d0), num(S + 0x1296c8), std::clamp((int)std::clamp(speed, -1000.f, 1000.f), -96, 256), byte(own + 0x135) };
+			for (int k = byte(own + 0x447 + view), n = byte(own + 0x448 + view); k < n; k++) if (const int x = small(own + 0x458 + 18 * k), y = small(own + 0x45a + 18 * k); small(own + 0x16b + 2 * k) > 0 && (x || y))
+				for (int v : { small(own + 0x1ed + 6 * k) >= 1 ? 2 : small(own + 0x1eb + 6 * k) >= 1 ? 1 : 0, x, y }) p.v.push_back(v);
+		} else if (at == PANEL_DEPTH) {
+			p.kind = 3; if (!own) { sea_now_.panels.push_back(std::move(p)); return true; } auto ground = [&](u32 f) { return (int)m.invoke(num(S + f) - S, num(own + 0x4f), num(own + 0x53)); };
+			const int free = -ground(0xc1f6c) - small(own + 0x402); p.v = { free, ground(0xc1f70), byte(own + 0x135) };
+		} else {
+			p.kind = m.template rd<u32>(o + 0x1b) == S + 0x4a870 ? 2 : 1; const u32 s = find(num(o + 0xd7)); if (!s) { sea_now_.panels.push_back(std::move(p)); return true; } const int is = byte(s); if (is != 0x16 && is != 0x12 && !is_ship(s)) return false; const bool far = own && own != s && is_ship(own); // as the original asks
+			int country = byte(s + 0x136); const int mine = country == 6; if (mine) country = variable("hero_flag"); const double east = own ? num(own + 0x4f) - num(s + 0x4f) : 0, north = own ? num(own + 0x53) - num(s + 0x53) : 0;
+			p.v = { is == 0x16 ? 2 : is == 0x12 ? 1 : 0, byte(s + 0x135), country, small(s + 0x412), small(s + 0x13b), small(s + 0x13d), small(s + 0x13f), std::max(small(s + 0x143) - 100, 0), far ? byte(own + 0x150) : -1, far ? byte(own + 0x36b) : 0, far ? (int)std::sqrt(east * east + north * north) : 0, mine && byte(s + 0x98a) };
+			if (is == 0x16) for (int i = 1; i < 8; i++) p.v[i] = 0;
+			const u32 language = num(S + 0x128f98), kind = p.v[1]; p.words = { is == 0x16 ? "" : words(s + 0x382 + 20 * language), words(is == 0x16 ? m.invoke(0x24a50, byte(s + 0x10d)) : s + 0x10d), words(S + (language == 1 && (kind < 2 || kind == 6) ? 0x16db2c : 0x16d938)), words(S + 0x16da00) };
+		}
+		sea_now_.panels.push_back(std::move(p)); return true;
 	}
 
 	void number(u32 a, u32 from, u32 to) { // in the instruction at a
@@ -305,6 +349,7 @@ public:
 		px = shown_; for (int y = 0; y < 200; y++) memcpy(&px[w * y + (w - 320) / 2], own + 320 * y, 320); return true;
 	}
 	void art(u32 views) { art_ = views; }
+	void art(u32 views, bool on) { art_ = on ? art_ | views : art_ & ~views; }
 	// What is left of the sea in the picture as it is shown, for when no new one is painted there. own: the 320x200 pixels of the screen.
 	void blue(const u8 *own, std::vector<u8> &px, int w) const {
 		if (!sea_shown_.on || sea_px_.size() != 64000 || px.size() != (size_t)200 * w) return;
@@ -348,6 +393,9 @@ public:
 			case FAR_LAND: if (art_ & LAND && sea_now_.on) { m.eip = S + 0x4b185; return; } m.r[4] -= 0x3c; return;
 			case FAR_CUT: if (!(art_ & LAND) || !sea_now_.on) call(0x4af30, FAR_CUT + 5); return;
 			case LAND_COLOURS: case LAND_HEIGHTS: if (art_ & LAND) { m.eip = m.template rd<u32>(m.r[4]); m.r[4] += 4; return; } push(m.r[5]); m.r[5] = m.r[4]; return;
+			case PANEL_WIND: case PANEL_SHIP: case PANEL_DEPTH: case PANEL_WORDS: // the object is in eax; five registers and the place it was called from are on the stack
+				if (panel(m.eip - 2 - S, m.r[0])) { m.eip = m.template rd<u32>(m.r[4] + 20); m.r[4] += 24; return; }
+				m.r[5] = m.r[4]; return;
 			case SHOWN: copying_ = false; call(0x85910, SHOWN + 5); return;
 			case DUEL: case MENU: own_colours(); finish(); end(); end_front(); sea_ends(); push(m.r[3]); push(m.r[1]); return;
 		}

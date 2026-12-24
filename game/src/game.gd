@@ -53,6 +53,8 @@ var _land: NewLand
 var _ships: NewShips
 var _rain: Array[NewRain] = []  # the veil and the drops
 var _films: NewFilms  # with "New graphics" or subtitles
+var _panels: NewPanels  # with "New graphics", and so is this
+var _pointers: NewPointers
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -160,6 +162,9 @@ func _process(delta: float) -> void:
 			_ships.show_ships(ships, effects, _sky)
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
+		if _panels:
+			_panels.show_panels(_game.picture_panels(), _sky)
+			_pointers.show_pointer(_game.picture_pointer())
 	elif _repaint and _stale and not (_films and _films.covers()):
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -276,6 +281,7 @@ func _close_menu() -> void:
 	_prepare_icons()
 	_prepare_people()
 	_prepare_deck()
+	_prepare_panels()
 	_prepare_films()
 	_prepare_repaint()
 	_choose_shader()
@@ -425,6 +431,24 @@ func _prepare_deck() -> void:
 		for rain in _rain:
 			rain.queue_free()
 		_rain.clear()
+
+
+## The instruments and messages of a battle, and the mouse pointer.
+func _prepare_panels() -> void:
+	var on: bool = GameData.setting("new_graphics", false)
+	if on == (_panels != null):
+		return
+	if on:
+		_panels = NewPanels.new(_game, _painter)
+		picture.add_child(_panels)
+		picture.move_child(_panels, _people.get_index())
+		_pointers = NewPointers.new(_game)
+		picture.add_child(_pointers)
+	else:
+		_panels.queue_free()
+		_panels = null
+		_pointers.queue_free()
+		_pointers = null
 
 
 func _prepare_films() -> void:

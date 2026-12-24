@@ -151,6 +151,21 @@ const Method METHODS[] = {
 		const auto *s = g.p->sea.get(); const size_t n = s && s->on && s->map_of_land >= 0 ? s->things.size() : 0; static_assert(sizeof(decltype(s->things)::value_type) == 28); const bool on = s && s->on && s->map_of_land >= 0;
 		u8 *p = (u8 *)give_array<BYTES>(r, on ? 4 + (s64)n * 28 : 0); if (!on) return; memcpy(p, &s->map_of_land, 4); if (n) memcpy(p + 4, s->things.data(), n * 28);
 	} },
+	{ "change_deck_art", { INT, BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->change_deck_art((int)as_int(a[0]), as_int(a[1]) != 0); } }, // sets or clears some of the bits of set_deck_art
+	// The instruments and messages left out of the same picture, see Panel in wide.h: for each its kind, x, y (of 640x400), step, how many numbers and how many words, then the numbers, all
+	// of 32 bits, then for each word its length as 32 bits and its letters in code page 437.
+	{ "picture_panels", {}, BYTES, [](Game &g, Args, Ret r) {
+		const auto *s = g.p->sea.get(); std::vector<u8> d; auto num = [&](int v) { for (int k = 0; k < 32; k += 8) d.push_back((u8)(v >> k)); };
+		if (s && s->on) for (auto &p : s->panels) { for (int v : { p.kind, p.x, p.y, p.step, (int)p.v.size(), (int)p.words.size() }) num(v); for (int v : p.v) num(v); for (auto &t : p.words) { num((int)t.size()); d.insert(d.end(), t.begin(), t.end()); } }
+		void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size());
+	} },
+	// New mouse pointers, see pointers.h: the original's, which are then left out of the picture (nothing: they stay), and which one the newest picture had:
+	// its number, x, y, width, height and red, green and blue in 1/256. Empty when there is none.
+	{ "set_pointers", { BYTES }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.p->set_pointers(as_bytes(a[0]))); } },
+	{ "picture_pointer", {}, VECTORS, [](Game &g, Args, Ret r) {
+		const auto &p = g.p->pointer; float *d = (float *)give_array<VECTORS>(r, p.shape >= 0 ? 4 : 0); if (p.shape < 0) return;
+		int i = 0; for (int v : { p.shape, p.x, p.y, p.w, p.h }) d[i++] = (float)v; for (float t : p.tint) d[i++] = t * 256;
+	} },
 	// The film the newest picture is from, as "START0 12" with the number of its picture from 1 (0 before the first), or "credits 533" with the rows they have rolled; or nothing.
 	{ "picture_film", {}, STRING, [](Game &g, Args, Ret r) { const auto &f = g.p->film; give_text(r, f.credits ? "credits " + std::to_string(f.picture) : f.name.empty() ? "" : f.name + " " + std::to_string(f.picture)); } },
 	// Reading films ahead of the game, see films.h. set_letters: the table of the shapes of the letters; returns whether the data was right. open_film: the name of a

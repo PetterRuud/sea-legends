@@ -133,6 +133,17 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     own `LAND.RES`.
 - Rain (`new_rain.gd`) falls when the original has a storm: a veil under the deck and drops over it, but not over instruments and messages.
   The lanterns at the stern (`shaders/deck.gdshader`) burn from about 19:45 to 5:45, as long as they are whole in the painting.
+- With "New graphics", the instruments (keys 1 to 4) and the messages are left out too (`Panel` in `native/wide.h`), bit 256 of `set_deck_art`. Four functions of the game
+  draw them, 0x478b0, 0x482e0, 0x49300 and 0x49ff0. They do nothing else, but that the first asks to be taken away when there is no ship; that is kept. The hook is the
+  second instruction of each, `mov ebp, esp`, so that nothing takes longer with "New graphics" off. `picture_panels` tells what is on them, from the same places in memory
+  that the original reads: heading, wind, speed and the state of each gun; class, name, flag, sails (all, whole, set, wished), hull, shot, aim and distance;
+  the water under the keel and the ground; the face and the words. A target that is no ship, fort or town is still drawn by the original.
+  - `new_panels.gd` draws them at 72 % of the size, in the corners of the wide picture; the original has them at the edges of its middle 320 pixels. The numbers for the
+    look are at its beginning. Lines, letters and numbers are drawn by the engine, everything else is in `game/data/panels`, made by `art/panels.py` and
+    `art/panel_ships.py` in Blender. Each class of ship has its hull and masts, and each sail set and rolled up; so those that are lost are missing, in the original's order.
+    The part of the hull that is lost is only a shade, from the bow to the mark on the scale below it.
+  - The pictures are read in the background when there is a sea, and dropped 6 s after it is gone. Only when all are there is bit 256 set, so there is never a mixture.
+  - The three faces are the original's own, from the player's `BATTLE.RES`, painted anew by `painter.gd` at the start.
 - A duel begins while the world is still being drawn (0x71290), so everything that is changed for a picture has to be put back there too.
 - Snapshots are taken between two worlds and without the changes, so they fit any width.
 
@@ -194,7 +205,7 @@ The dialogue `to_026` sets `Date9`, the day the governor of Tortuga told you of 
 
 ## New graphics
 
-So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, the people of towns and rooms, and in battles and on voyages the ships and boats, their guns' smoke, shots and fires, the land, the sky and the sea (see above). The game itself is not changed:
+So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, the people of towns and rooms, and in battles and on voyages the ships and boats, their guns' smoke, shots and fires, the land, the sky, the sea, the instruments and the messages (see above), and the mouse pointers everywhere. The game itself is not changed:
 
 - `native/icons.h` looks for the original's icons in the finished picture, as colour numbers, where they are always exactly the same. It
   puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.
@@ -209,6 +220,9 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
 - Both work on the picture without the pointer: the game keeps the pointer's shape (0x16f324), its place (0x16f31c) and what it covers
   (0x16fb28), so `Machine::lift` can take it off and put it on top again. Nothing is hidden, and moving it needs no new search.
 - Text is only read again around the pixels that changed: up to 13 ms for a new screen, usually about 1 ms.
+- The mouse pointer is taken out of the picture for good (`native/pointers.h`). The kept shape is compared with the 31 `.cur` files of the player's `BATTLE.RES`, so the
+  library knows its number, and how dark its colours are in a fade. `game/src/new_pointers.gd` draws the new one (`art/pointers.py`) at the same pixels, over everything else.
+  A shape that is not known stays as it is. The places that count for a click are the game's own and have not changed.
 - Everything needed is prepared in the background, on the start screen already if the setting is on. With the setting off none of this runs.
 - The words of the book at the start (New Game, Load Game, Quit, also in German and French) are pictures. They are found at their fixed
   places and drawn in Quintessential (`game/src/new_words.gd`), below everything else, so that a dialog covers them.

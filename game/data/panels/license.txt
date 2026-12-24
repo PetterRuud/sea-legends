@@ -1,0 +1,9 @@
+Made for this project; released into the public domain (CC0 1.0).
+
+plate, depth, message, ring, card, gauge, ruler_*, slide, arrow, tag_*, shot_*, rocks, water, waves, deep, sand: art/panels.py.
+The wood is "Oak Veneer 01" of Poly Haven, the rocks are those of ../land (also from Poly Haven), both CC0 1.0.
+The words on the tags are set in Josefin Slab, see ../josefin_slab_license.txt.
+
+ship_*, fort_*, top, stern, ships.json: art/panel_ships.py, pictures of the models in ../ships and ../land, see license.txt there.
+
+pointers: art/pointers.py. Own drawings; only the sizes are those of the original's pointers.

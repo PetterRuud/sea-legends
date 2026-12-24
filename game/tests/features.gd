@@ -442,7 +442,7 @@ func _run() -> void:
 		await shot("10_icons_menu")
 		scene.move_pointer(Vector2(25, 200) - scene._pointer)
 		await wait(0.3)
-		check("one of them under the pointer", scene._icons._places.size() == 21 and scene._icons._covered, scene._icons._places.size())
+		check("one of them under the pointer", scene._icons._places.size() == 21 and scene._pointers.shape() >= 0, scene._icons._places.size())
 		await shot("10_icons_pointer")
 		if RenderingServer.get_rendering_device():
 			data.save_setting("look", 3)
@@ -458,7 +458,7 @@ func _run() -> void:
 		check("text in a real font", "Captain: Richard Gray" in texts and "Cannon 16 lb" in texts and "0.3" in texts and "20" in texts, texts)
 		scene.move_pointer(Vector2(110, 162) - scene._pointer)
 		await wait(0.3)
-		check("text under the pointer", "Captain: Richard Gray" in scene._icons.text.texts() and scene._icons._covered, scene._icons.text.texts())
+		check("text under the pointer", "Captain: Richard Gray" in scene._icons.text.texts() and scene._pointers.shape() >= 0, scene._icons.text.texts())
 		await shot("10_text_pointer")
 		if args.size() > 6:
 			check("loads a room", game.load_state(FileAccess.get_file_as_bytes(args[6])) == "")
@@ -474,7 +474,7 @@ func _run() -> void:
 				check("and the original's are out of the picture", scene._people._pictures.values().all(func(p: RefCounted) -> bool: return p.told))
 			scene.move_pointer(Vector2(570, 400) - scene._pointer)
 			await wait(0.3)
-			check("the pointer is in front of a portrait", scene._people._covered and people().size() == 3, people())
+			check("the pointer is in front of a portrait", scene._pointers.shape() >= 0 and scene._pointers.get_index() > scene._people.get_index() and people().size() == 3, people())
 			await shot("10_text_talk")
 			await click(game, Vector2i(300, 440))
 			await wait(2)
@@ -581,6 +581,8 @@ func _run() -> void:
 			check("no days when it is off", "Indian treasure." in scene._icons.text.texts(), scene._icons.text.texts())
 			data.save_setting("deadlines", true)
 		await _films_and_credits(game, data, args[4])
+		if args.size() > 10:
+			await _panels_and_pointers(game, data, args[10])
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
 		await wait(0.3)
@@ -724,6 +726,35 @@ func _films_and_credits(game: Object, data: Node, menu: String) -> void:
 	check("wrong words are corrected", spelling.correct("nehmem") == "nehmen" and spelling.correct_line("duvon", [1, 2, 3, 4, 5]) == ["du von", [1, 1, 2, 3, 4, 5]], spelling.correct_line("duvon", [1, 2, 3, 4, 5]))
 	data.save_setting("subtitles", false)
 	data.save_setting("skip_intro", true)
+
+
+## The instruments and messages of a battle, and the mouse pointer.
+func _panels_and_pointers(game: Object, data: Node, battle: String) -> void:
+	check("loads a battle for its instruments", game.load_state(FileAccess.get_file_as_bytes(battle)) == "")
+	var asked := Time.get_ticks_msec()
+	await wait_for(func() -> bool: return scene._panels._told)
+	check("new instruments are ready", scene._panels._told, "%d ms" % (Time.get_ticks_msec() - asked))
+	for code in [2, 3, 4, 5]:
+		game.key(code)
+	var kinds := func() -> Array: return scene._panels._panels.map(func(one: RefCounted) -> int: return one.kind)
+	await wait_for(func() -> bool: return kinds.call().size() >= 4)
+	check("all four of them", range(4).all(func(one: int) -> bool: return one in kinds.call()), kinds.call())
+	var texts: Array = scene._panels.texts()
+	check("with their words and numbers", "Pink" in texts and "“Sea Snake”" in texts, texts)
+	await shot("14_panels")
+	data.save_setting("new_graphics", false)
+	scene._close_menu()
+	await wait(0.5)
+	check("the original's when it is off", scene._panels == null and game.picture_panels().is_empty() and game.picture_pointer().is_empty())
+	await shot("14_panels_off")
+	data.save_setting("new_graphics", true)
+	scene._close_menu()
+	await wait_for(func() -> bool: return scene._panels._told and scene._panels.visible)
+	check("and back during a battle", not game.picture_panels().is_empty())
+	for code in [2, 3, 4, 5]:
+		game.key(code | 0x80)
+	await wait_for(func() -> bool: return not scene._panels.visible)
+	check("gone when the keys are let go", not scene._panels.visible, kinds.call())
 
 
 func key(game: Object, code: int) -> void:
