@@ -584,6 +584,7 @@ func _run() -> void:
 			check("no days when it is off", "Indian treasure." in scene._icons.text.texts(), scene._icons.text.texts())
 			data.save_setting("deadlines", true)
 		await _new_pages(game, data, args[4])
+		await _new_duel(game, data, args[2])
 		await _films_and_credits(game, data, args[4])
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
@@ -739,6 +740,38 @@ func _new_pages(game: Object, data: Node, menu: String) -> void:
 	scene._close_menu()
 	await wait_for(func() -> bool: return scene._pages.visible, 20)
 	check("and with them again", scene._pages.visible and scene._pages._page == 1)
+
+
+## A sword fight with "New graphics", which are on.
+func _new_duel(game: Object, data: Node, fence: String) -> void:
+	check("loads the duel again", game.load_state(FileAccess.get_file_as_bytes(fence)) == "")
+	var duel: Control = scene._duel
+	if duel == null:
+		check("a slow computer keeps the original's fights", scene._painter == null)
+		return
+	await wait_for(func() -> bool: return duel.visible, 20)
+	var told: PackedInt32Array = game.picture_duel().slice(0, 152).to_int32_array()
+	check("the new duel is shown", duel.visible and told[0] == 1 and told[1] == 1, told)
+	check("its place is there", duel._places().size() > 0 and duel._places().all(func(path: String) -> bool: return duel._files.has(path)), duel._files.keys())
+	var steps: int = told[2]
+	game.key(0x4b)
+	await wait(0.5)
+	game.key(0xcb)
+	told = game.picture_duel().slice(0, 152).to_int32_array()
+	check("its steps go on", told[2] >= steps + 3 and told[2] <= steps + 8, [steps, told[2]])
+	await wait_for(func() -> bool: return duel.men.get_picture(4, 0).colour != null, 20)
+	check("the hero is painted", duel.men.get_picture(4, 0).colour != null, duel.men._left)
+	check("all pictures have their joints", duel.men.COUNT.keys().all(func(who: int) -> bool: return duel.men.numbers["joints"][str(who)].size() == duel.men.COUNT[who]))
+	await shot("15_duel")
+	data.save_setting("new_graphics", false)
+	scene._close_menu()
+	await wait(0.6)
+	check("the original's duel is back", scene._duel == null and game.picture_duel().is_empty())
+	await shot("15_duel_old")
+	data.save_setting("new_graphics", true)
+	scene._close_menu()
+	await wait_for(func() -> bool: return scene._duel.visible, 20)
+	check("and the new one again", scene._duel.visible)
 
 
 ## The introduction and the credits, from the main menu.

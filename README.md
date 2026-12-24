@@ -27,7 +27,7 @@ The port adds these. The game itself plays as in the original, except for the ch
 
 The settings also have the volume, subtitles for the cartoons (the words the original shows on a computer without digital sound), the
 picture (sharp, smooth, enhanced or repainted), a fill for the sides of a wide screen, skipping the introduction, and other keys. The
-picture keeps its shape, 4:3, and is as large as the screen allows; only sea battles use the whole width of a wide screen. Moving a letter
+picture keeps its shape, 4:3, and is as large as the screen allows; only sea battles, and sword fights with "New graphics", use the whole width of a wide screen. Moving a letter
 key also affects typing the name of a saved game.
 
 "Repainted" redraws every picture at four times its size with a small neural network, on your own graphics card. It needs Metal, Vulkan
@@ -53,13 +53,15 @@ Changes to the game. Each can be turned off in the settings:
   masts as they are damaged, and sink. At night the lanterns burn, on other ships and at your own stern.
   Coasts have beaches, shallow water, palms, woods and mountains, with the houses and forts where the original has them, and
   rowing boats have a crew that rows.
+  Sword fights are as wide as the screen, on your own deck, in a town or in the jungle. The two are repainted from the original's pictures, which your
+  graphics card does once, in the background, in about five minutes; from then on they move smoothly.
   Guns flash and smoke, shots throw up water or splinters, and ships burn and blow up, all in the light of the hour. What
   is where, and when, is as in the original; smoke goes with its wind.
   The cartoons are your own, made sharp by your graphics card. The book of the introduction has new paper, covers, maps and ships, and
   its words and the credits are written in a real script, Felipa. A few spelling mistakes in the German and French words are corrected.
   The treasure maps are drawn anew with pen and ink on old paper. Everything on them is where the original has it, so they lead to the same places.
 - **Wide sea battles.** On a wide screen or window you see more sky, sea, land and ships to the left and right. The middle is as in the
-  original, with the instruments where they were. Towns, menus, maps and fencing stay 4:3.
+  original, with the instruments where they were. Towns, menus and maps stay 4:3, and so do sword fights without "New graphics".
 - **Price notebook.** The game remembers the prices you have seen in each town and when. The list of towns for one kind of goods (the eye on
   the goods in a shop, then click) shows them, best place to sell first. "Trade Info" has a new line, "All prices": where each kind of goods
   was cheapest and where it sold best. The notes are part of the saved game.

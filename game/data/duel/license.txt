@@ -1,0 +1,5 @@
+panel.webp and bars.webp are made by art/duel_panel.py. Their wood is the texture "Rosewood Veneer 02" by Poly Haven (https://polyhaven.com).
+town.webp, jungle.webp and wall_1.webp to wall_3.webp are made by art/duel_places.py. Their surfaces are the textures "Sandy Gravel", "Yellow Plaster",
+"Plastered Stone Wall", "Medieval Wood", "Dark Wood" and "Rough Wood", and some of the plants are the models "Fern 02" and "Anthurium Botany 01", also by
+Poly Haven. All of these are in the public domain (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/).
+men.json has only numbers: which picture follows which, and where the joints and the blades are in the player's own pictures.

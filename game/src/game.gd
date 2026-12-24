@@ -54,6 +54,7 @@ var _land: NewLand
 var _ships: NewShips
 var _rain: Array[NewRain] = []  # the veil and the drops
 var _pages: NewPages  # the menus, also with "New graphics"
+var _duel: NewDuel
 var _films: NewFilms  # with "New graphics" or subtitles
 var _buttons := 0
 var _held := {}  # keys the game believes are down
@@ -165,6 +166,8 @@ func _process(delta: float) -> void:
 			_ships.show_ships(ships, effects, _sky)
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
+		if _duel:
+			_duel.show_duel(_game.picture_duel(), _texture, _sky.visible or _films.covers())
 	elif _repaint and _stale and not (_films and _films.covers()):
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -283,6 +286,7 @@ func _close_menu() -> void:
 	_prepare_icon_people()
 	_prepare_deck()
 	_prepare_pages()
+	_prepare_duel()
 	_prepare_films()
 	_prepare_repaint()
 	_choose_shader()
@@ -428,7 +432,7 @@ func _prepare_deck() -> void:
 	var on: bool = GameData.setting("new_graphics", false)
 	if on == (_deck != null):
 		return
-	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART | NewLand.ART if on else 0)
+	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART | NewLand.ART | (NewDuel.ART if _painter else 0) if on else 0)
 	if on:
 		_deck = NewDeck.new()
 		_rain = [NewRain.new(false), NewRain.new(true)]
@@ -460,6 +464,20 @@ func _prepare_deck() -> void:
 		for rain in _rain:
 			rain.queue_free()
 		_rain.clear()
+
+
+## Under everything else; without the network the fights stay as they are.
+func _prepare_duel() -> void:
+	var on: bool = GameData.setting("new_graphics", false) and _painter != null
+	if on == (_duel != null):
+		return
+	if on:
+		_duel = NewDuel.new(_game, _painter)
+		picture.add_child(_duel)
+		picture.move_child(_duel, 0)
+	else:
+		_duel.queue_free()
+		_duel = null
 
 
 func _prepare_films() -> void:

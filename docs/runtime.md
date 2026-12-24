@@ -16,6 +16,8 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `land.h` | the ground of the new land |
 | `icons.h`, `texts.h`, `people.h` | take the menu icons, the text and the people out of the picture for "New graphics" |
 | `pages.h` | finds the wooden pages and boxes of the menus in it |
+| `duel.h` | the numbers of a sword fight instead of its picture, for "New graphics" |
+| `fencers.h` | takes the blade out of a painted fighter and works out the round forms |
 | `films.h` | reads the cartoons ahead, for new pictures and subtitles |
 | `notes.h` | the price notebook |
 | `crew.h` | the page "Crew and Pay" |
@@ -197,7 +199,7 @@ The dialogue `to_026` sets `Date9`, the day the governor of Tortuga told you of 
 
 ## New graphics
 
-So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, the pages of the menus, the people of towns and rooms, and in battles and on voyages the ships and boats, their guns' smoke, shots and fires, the land, the sky and the sea (see above). The game itself is not changed:
+So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, the pages of the menus, the people of towns and rooms, the sword fights, and in battles and on voyages the ships and boats, their guns' smoke, shots and fires, the land, the sky and the sea (see above). The game itself is not changed:
 
 - `native/icons.h` looks for the original's icons in the finished picture, as colour numbers, where they are always exactly the same. It
   puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.
@@ -216,7 +218,7 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
 - Everything needed is prepared in the background, on the start screen already if the setting is on. With the setting off none of this runs.
 - The words of the book at the start (New Game, Load Game, Quit, also in German and French) are pictures. They are found at their fixed
   places and drawn in Quintessential (`game/src/new_words.gd`), below everything else, so that a dialog covers them.
-- Not replaced: words that are part of other pictures and pictures of other sizes (fencing).
+- Not replaced: words that are part of other pictures.
 
 ### Cartoons, the book of the introduction, credits
 
@@ -266,6 +268,27 @@ if the game did not draw them, they would be missing in snapshots, which others 
   half of each. The first is that one trained further on paintings (`art/people_network.py`). It works a little in each frame, at most
   a quarter of its time. On an M1 Pro a portrait takes the card 70 ms and is there after 0.2 s; four figures and five portraits take 1.6 s, the figures first.
 - Where the card cannot do it, the original's people stay.
+
+### The sword fight
+
+The original draws the whole picture of a fight in one function (0x6fff0), once in each step of 1/10 s. With "New graphics" `native/duel.h` leaves that
+out, but only once Godot has said that all of the new picture is there (`duel_ready`, again for every fight), and tells the numbers instead (`picture_duel`): the place, the hour and the
+weather, the camera, the picture, step, strength and stamina of both, and the men of both sides. The fight itself, its clock and its keys are not touched.
+
+- What the original draws over it later, a dialog or the pointer, is found as what has changed in the left out picture, and shown in front (`duel_front.gdshader`).
+- Before a snapshot or when the setting is turned off, the original's picture is drawn after all, so both are always whole.
+- `game/src/new_duel.gd` shows it, as wide as the window with "Wide sea battles". Sky and sea are those of the battles, the deck is our own ship's. Town, jungle and
+  the three walls in front of them are made by `art/duel_places.py`, the panel by `art/duel_panel.py`. All are laid out as the original's.
+- The camera and the two glide from one step to the next. The next step is known if nothing happens (98 of 100 times), so what is seen is half a step behind the game,
+  50 ms, and never more. The game itself hears the keys as fast as before.
+- `game/src/duel_men.gd` has the 85 pictures of the hero and the 297 of the four opponents painted from the player's own `HERO.RES` and `ENEMY.RES`, as the people of the towns,
+  in the background, those of the running fight first. `native/fencers.h` then takes out the blade, also where it is in front of the man, and works out the round forms. They stay in the player's folder,
+  `fencers/<version>`; raise `VERSION` when anything about them changes. A move is shown with the new pictures as soon as all of its own are there, until then with the
+  original's, sharp.
+- `game/src/duel_man.gd` shows one of the two in the light of the hour, with a new blade. Between two pictures the nearer one is bent along 15 joints
+  (`duel_man.gdshader`). The joints are numbers in `game/data/duel/men.json`, set by `art/duel_joints.py`; "hard" there names the steps where bending would
+  show, which change at once as in the original, and "blades" the blades that the library does not find by itself.
+- Where the card cannot paint, the whole fight stays the original's.
 
 ### The treasure maps
 
