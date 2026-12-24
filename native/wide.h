@@ -50,7 +50,7 @@ public:
 		u32 id; int kind, age, frame; // kind: 0 smoke of a gun, 1 a little smoke, 2 ball, 3 splash, 4 hit, 5 fire on a ship, 6 its smoke, 7 explosion; age: in steps of the game, about 1/8 second; frame: 0 for a ball, 1 grapeshot, 2 bomb; the picture of a fire, which begins with 0 to 28, burns with 29 to 76 and goes out until 105
 		int right, ahead, up, scale, step[3]; // from the eye; step: how far a ball flies in one step of the game, east, north and up
 	};
-	struct Thing { int kind, x, y, z, turn, state, country; }; // on the land: kind: 0-8 stones, 100-108 trees, 200-206 houses, 300-302 forts, in the order of their pictures; place in units from the middle of the map, east, north and up; turn: 1/1000 of a turn; state: 0, or how whole a fort is, 100 to 200, below 100 it is destroyed; country: whose fort it is
+	struct Thing { int kind, x, y, z, turn, state, country; }; // on the land: kind: 0-8 stones, 100-108 trees, 200-206 houses, 300-302 forts, in the order of their pictures; place in units from the middle of the map, east, north and up; turn: 1/1000 of a turn, 0: its front looks east; state: 0, or how whole a fort is, 100 to 200, below 100 it is destroyed; country: whose fort it is
 	struct Sea {
 		bool on = false; int width = 320, kind = 0, hour = 12, weather = 1, wave = 0; // kind: 0 day, 1 storm, 2 dawn, 3 night, 4 dusk; wave: how high, 0-1000
 		int heading = 0, lightning = -1, roll = 0, strips = 0; // heading: 1/1000 of a turn from north over east; lightning: the quarter of the horizon it is in; roll: lines at the sides

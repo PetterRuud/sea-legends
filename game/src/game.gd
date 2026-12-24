@@ -36,6 +36,7 @@ const EXTENDED := {  # these send E0 first
 var _game: Object
 var _texture: ImageTexture
 var _sides: ImageTexture
+var _fill_sides := false
 var _look := 0
 var _materials := {}
 var _repaint: Repaint  # while that look is chosen and possible
@@ -144,6 +145,7 @@ func _process(delta: float) -> void:
 			var deck: PackedByteArray = _game.picture_deck()
 			_deck.show_deck(deck)
 			_sky.show_sea(_game.picture_sea(), not deck.is_empty())
+			sides.visible = _fill_sides and not _sky.visible  # the new sea is not in the picture of the library
 			var ships: PackedByteArray = _game.picture_ships()
 			var effects: PackedByteArray = _game.picture_effects()
 			_land.show_land(_game.picture_land(), _sky, not (ships.is_empty() and effects.is_empty()))
@@ -266,7 +268,8 @@ func _close_menu() -> void:
 	_prepare_deck()
 	_prepare_repaint()
 	_choose_shader()
-	sides.visible = GameData.setting("sides", false)
+	_fill_sides = GameData.setting("sides", false)
+	sides.visible = _fill_sides and not (_sky and _sky.visible)
 	_update_pause()
 
 
@@ -298,7 +301,7 @@ func show_picture(pixels: PackedByteArray, width: int, height: int, changes := P
 	if _repaint:
 		_pixels = pixels
 		_repaint_changes(changes)
-	if sides.visible:
+	if _fill_sides:
 		# A few blurred pixels of the picture, stretched over the window behind it.
 		image.resize(16, 12, Image.INTERPOLATE_TRILINEAR)
 		if _sides:

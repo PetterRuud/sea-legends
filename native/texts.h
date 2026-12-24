@@ -103,6 +103,7 @@ private:
 			auto touches = [&](const Known &n) { return n.r.x < o.r.x + o.r.w && o.r.x < n.r.x + n.r.w && n.r.y < o.r.y + o.r.h && o.r.y < n.r.y + n.r.h; };
 			int parts = 0, letters = 0; bool other = false; for (auto &n : good) if (touches(n)) { if (within(n)) parts++, letters += (int)n.letters.size(); else other = true; }
 			if (other || !small(o)) continue;
+			if (parts == 1 && letters == (int)o.letters.size()) continue; // nothing is in front: what is behind it may be new
 			if (!parts && !visible(o)) continue;
 			good.erase(std::remove_if(good.begin(), good.end(), [&](const Known &n) { return touches(n); }), good.end()); cover(o); now.push_back(std::move(o)); o.letters.clear();
 		}
@@ -117,7 +118,7 @@ private:
 		for (int side : { -1, 1 }) for (bool more = true; more;) {
 			more = false; const Letter &e = side < 0 ? k.letters.front() : k.letters.back(); int edge = side < 0 ? e.x : e.x + font.glyphs[e.glyph].w;
 			for (int gap = 0; gap <= font.space + 4 && !more; gap++) for (int g = 0; g < (int)font.glyphs.size() && !more; g++) {
-				int l = side < 0 ? edge - gap - font.glyphs[g].w : edge + gap; if (gap > 3 && gap < font.space + 2) break; // neither the next letter nor a space: the pointer hides something
+				int l = side < 0 ? edge - gap - font.glyphs[g].w : edge + gap;
 				if (!same(font.glyphs[g], l)) continue;
 				// Empty columns belong to the letter: the one that has them is taken first.
 				k.letters.insert(side < 0 ? k.letters.begin() : k.letters.end(), Letter{ g, l }); more = true;
@@ -126,7 +127,7 @@ private:
 		Run &r = k.r; r.font = f; r.colour = c; r.x = k.letters.front().x; r.y = y; r.h = font.h; r.w = k.letters.back().x + font.glyphs[k.letters.back().glyph].w - r.x;
 		int end = r.x; for (auto &l : k.letters) { int gap = l.x - end; if (&l != &k.letters[0] && gap >= 4) r.text.push_back(' '); r.text.push_back((u8)font.glyphs[l.glyph].code); end = l.x + font.glyphs[l.glyph].w; }
 		for (size_t j = 0; j < r.text.size(); j++) if (r.text[j] == '0' || r.text[j] == 'O') { // the same picture
-			auto digit = [&](size_t q) { return q < r.text.size() && ((r.text[q] >= '1' && r.text[q] <= '9') || r.text[q] == '%'); }; auto mark = [&](size_t q) { return q < r.text.size() && (r.text[q] == '.' || r.text[q] == ',' || r.text[q] == '0'); };
+			auto digit = [&](size_t q) { return q < r.text.size() && ((r.text[q] >= '1' && r.text[q] <= '9') || r.text[q] == '%' || (q < j && r.text[q] == '0')); }; auto mark = [&](size_t q) { return q < r.text.size() && (r.text[q] == '.' || r.text[q] == ',' || r.text[q] == ':' || r.text[q] == '0'); };
 			bool number = digit(j - 1) || digit(j + 1) || (mark(j + 1) && digit(j + 2)) || (mark(j - 1) && digit(j - 2)) || ((j + 1 == r.text.size() || r.text[j + 1] == ' ') && (!j || r.text[j - 1] == ' ' || r.text[j - 1] == '0')); r.text[j] = number ? '0' : 'O';
 		}
 		int w = r.w + 2 * M, h = r.h + 2 * M; k.ink.assign(w * h, 0); for (auto &l : k.letters) { auto &g = font.glyphs[l.glyph]; for (int a = 0; a < g.w; a++) for (int b = 0; b < font.h; b++) if (g.columns[a] >> b & 1) k.ink[(b + M) * w + l.x - r.x + a + M] = 1; }
@@ -145,6 +146,9 @@ private:
 		for (int i = 0; i < (int)k.ink.size(); i++) if (k.ink[i] == 1 && at(k.r.x - M + i % w, k.r.y - M + i / w) != k.r.colour) x0 = std::min(x0, i % w), x1 = std::max(x1, i % w), y0 = std::min(y0, i / w), y1 = std::max(y1, i / w);
 		if (x1 < 0) return true;
 		if (x1 - x0 >= POINTER_W || y1 - y0 >= POINTER_H) return false;
+		// With another page around the letters that are still there, they are only the same by chance.
+		int other = 0, near = 0; for (int i = 0; i < (int)k.ink.size(); i++) if (!k.ink[i] && (i % w < x0 - 6 || i % w > x1 + 6)) near++, other += at(k.r.x - M + i % w, k.r.y - M + i / w) != k.behind[i];
+		if (near >= 40 && other * 2 > near) return false;
 		// Letters that were erased leave only the background.
 		int n = 0, all = 0; for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (!k.ink[y * w + x]) all++, n += at(k.r.x - M + x, k.r.y - M + y) != k.behind[y * w + x];
 		return n * 5 >= all;

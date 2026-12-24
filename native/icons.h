@@ -124,7 +124,9 @@ private:
 		if (!best || most * 3 < all) return false; // an unknown menu: the icon stays as it is
 		auto behind = [&](int x, int y) { return best->px[(hit.y + y - best->y) * best->w + hit.x + x - best->x]; };
 		std::vector<u8> front(p.w * p.h);
-		for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) { u8 c = p.px[y * p.w + x]; front[y * p.w + x] = px[(hit.y + y) * w + hit.x + x] != (c ? c : behind(x, y)); }
+		// A button that is not possible now is a net, and through its holes one may see the wood of another page than the one around it.
+		auto wood = [&](int x, int y, u8 c) { return std::any_of(grounds_.begin(), grounds_.end(), [&](const Ground &g) { const int a = hit.x + x - g.x, b = hit.y + y - g.y; return a >= 0 && b >= 0 && a < g.w && b < g.h && g.px[b * g.w + a] == c; }); };
+		for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) { const u8 c = p.px[y * p.w + x], now = px[(hit.y + y) * w + hit.x + x]; front[y * p.w + x] = now != (c ? c : behind(x, y)) && (c || p.state != 2 || !wood(x, y, now)); }
 		hit.front = front; // a pixel of the pointer may happen to have the colour of what is behind it
 		for (int y = 1; y < p.h - 1; y++) for (int x = 1; x < p.w - 1; x++) { const u8 *f = &front[y * p.w + x]; if (!*f && f[-1] + f[1] + f[-p.w] + f[p.w] >= 3) hit.front[y * p.w + x] = 1; }
 		for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) if (!hit.front[y * p.w + x]) px[(hit.y + y) * w + hit.x + x] = behind(x, y);
@@ -133,6 +135,8 @@ private:
 
 	// The words painted on a page are always at the same place. A dialog may be in front of most of them.
 	void take_words(std::vector<u8> &px, int w, const u8 *palette, std::vector<Hit> &out) const {
+		// Whether the book is there at all: boxes never hide its upper edge.
+		if (words_.empty()) return; int seen = 0; for (int i = 0; i < 24 * w; i++) seen += px[i] == page_[i]; if (seen < 12 * w) return;
 		struct Found { const Word *o; int fit; }; std::vector<Found> found;
 		for (auto &o : words_) {
 			int word = 0, page = 0, all = 0;

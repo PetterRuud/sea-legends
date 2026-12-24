@@ -59,7 +59,7 @@ func read(data: PackedByteArray, front: Image) -> bool:
 		var colours := data.slice(at + 16, at + 22)
 		var text := ""
 		for c in data.slice(at + 22, at + 22 + n[5]):
-			text += _letter(c)
+			text += _letter(c, n[0])
 		at += 22 + n[5]
 		_runs.append({
 			"font": n[0], "at": Vector2(n[1], n[2]), "width": n[3], "text": text, "shaded": n[6] == 1,
@@ -107,6 +107,10 @@ static func _capital_of(font: Font) -> float:
 	return -server.font_get_glyph_offset(rid, Vector2i(256, 0), glyph).y / 256.0
 
 
-## Code page 437, which the original writes in.
-static func _letter(code: int) -> String:
+## Code page 437, which the original writes in. Two of its fonts have other signs in some places.
+static func _letter(code: int, font: int) -> String:
+	if code == 35 and font != 1:
+		return "…"
+	if code == 36 and font == 0:
+		return "„"
 	return char(code) if code < 128 else "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»"[code - 128] if code < 176 else "ß" if code == 225 else "°" if code == 248 else "·"

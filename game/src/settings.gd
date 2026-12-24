@@ -93,7 +93,7 @@ func _ready() -> void:
 	look.select(GameData.setting("look", Look.SHARP))
 	look.item_selected.connect(func(index: int) -> void: _change("look", index))
 	_row(rows, "Picture", look)
-	_toggle(rows, "New graphics (menu icons, text, and ships, sky and sea in battles and voyages so far)", "new_graphics", false)
+	_toggle(rows, "New graphics (menu icons, text, and nearly everything in sea battles so far)", "new_graphics", false)
 	_toggle(rows, "Wide sea battles on a wide screen", "wide_battles", true)
 	_toggle(rows, "Fill the sides of a wide screen", "sides", false)
 

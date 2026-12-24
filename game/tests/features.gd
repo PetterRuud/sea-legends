@@ -318,6 +318,13 @@ func _run() -> void:
 		scene._ships.forget()
 		scene._ships.show_ships(PackedByteArray(), PackedByteArray(), scene._sky)
 		check("then there is nothing", not scene._ships.visible and smoke.things.is_empty())
+		scene._ships.show_ships(PackedByteArray(), fire.to_byte_array(), scene._sky)
+		scene._ships.show_ships(PackedByteArray(), PackedByteArray(), scene._sky)
+		check("smoke needs a moment to go", scene._ships.visible)
+		scene._sky.visible = false
+		scene._ships.show_ships(PackedByteArray(), PackedByteArray(), scene._sky)
+		check("but not in a menu", not scene._ships.visible and not smoke.busy())
+		scene._sky.visible = true
 		scene.set_process(true)
 		check("no rain in fair weather", not scene._rain[0].visible and not scene._rain[1].visible)
 		for file: String in ["ground.webp", "ground_way.webp", "trees_color.webp", "trees_normal.webp", "buildings.glb", "rocks.glb"]:
@@ -535,6 +542,7 @@ func _run() -> void:
 			data.save_setting("notes", true)
 			data.save_setting("crew_page", true)
 		if args.size() > 9:
+			check("two fonts have other signs", NewText._letter(35, 0) + NewText._letter(35, 1) + NewText._letter(36, 0) + NewText._letter(36, 2) == "…#„$")
 			check("loads a game with the Indian treasure", game.load_state(FileAccess.get_file_as_bytes(args[9])) == "")
 			game.mouse(44, 108, 0)
 			await wait(1.5)

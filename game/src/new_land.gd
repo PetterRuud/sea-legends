@@ -421,7 +421,7 @@ func _place_things() -> void:
 				model = FORTS[clampi(kind - FORT, 0, 2)] + ("_damaged" if _things[at + 5] < 100 else "")
 			if not _models.has(model):
 				continue
-			var turned := Transform3D(Basis(Vector3.UP, -_things[at + 4] / 1000.0 * TAU), Vector3(x, y, z))
+			var turned := Transform3D(Basis(Vector3.UP, (0.25 - _things[at + 4] / 1000.0) * TAU), Vector3(x, y, z))
 			for node in _pair([_thing_materials[0], _thing_materials[1]], func() -> Node3D:
 				var made := MeshInstance3D.new()
 				made.mesh = _models[model]

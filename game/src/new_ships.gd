@@ -222,7 +222,8 @@ func _make(kind: int) -> Ship:
 ## What `picture_ships` and `picture_effects` of the library returned with the newest picture, after `sky` has got the sea of the same one.
 func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) -> void:
 	var count := mini(data.size() / (4 * NUMBERS), MOST)
-	if sky.numbers.size() < 32 or count == 0 and effects.is_empty() and not _smoke.busy():
+	# In a menu or on a map there is no sea, and no steps of the game in which the last smoke would go away.
+	if not sky.visible or sky.numbers.size() < 32 or count == 0 and effects.is_empty() and not _smoke.busy():
 		if _on:
 			_on = false
 			hide()
