@@ -872,6 +872,8 @@ func _towns_and_rooms(game: Object, data: Node, room: String, menu: String) -> v
 		await wait_for(func() -> bool: return places._now.ready == 1, 60)
 		check("it is painted too", places._now.ready == 1 and places._now.painted.get_image().get_pixel(1100, 200).a == 0)
 	await shot("13_street")
+	var there := new_sky_at(places)
+	check("the new sky is wherever the original has its own", there.x == there.y and there.y > 100, there)
 	check("goes back to the room", game.load_state(FileAccess.get_file_as_bytes(room)) == "")
 	await wait_for(seen.bind(13), 5)
 	check("which is there at once", places._now.painted != null and places._now.ready == 1 or scene._painter == null)
@@ -1143,6 +1145,30 @@ func click(game: Object, at: Vector2i) -> void:
 	game.mouse(at.x, at.y, 1)
 	await wait(0.1)
 	game.mouse(at.x, at.y, 0)
+
+
+## At how many points the new sky of a place is seen, and at how many it should be: the picture with a white sky is compared with that with a black one.
+func new_sky_at(places: Control) -> Vector2i:
+	var sky: ShaderMaterial = places._sky.material
+	var bright: float = sky.get_shader_parameter("bright")
+	var pictures: Array[Image] = []
+	for light: float in [1000.0, 0.0]:
+		sky.set_shader_parameter("bright", light)
+		RenderingServer.force_draw(false)
+		pictures.append(root.get_texture().get_image())
+	sky.set_shader_parameter("bright", bright)
+	var to_screen: Transform2D = root.get_final_transform() * places.get_global_transform_with_canvas()
+	var found := Vector2i.ZERO
+	for y in range(8, 480, 12):
+		for x in range(8, 640, 12):
+			var open := true
+			for off: Vector2i in [Vector2i.ZERO, Vector2i(-4, -4), Vector2i(4, -4), Vector2i(-4, 4), Vector2i(4, 4)]:  # not at an edge
+				var at := Vector2i(x, y) + off
+				open = open and places._now.source.get_pixelv(at).a == 0 and places._front_image.get_pixelv(at).r == 0
+			if open:
+				var spot := Vector2i(to_screen * Vector2(x + 0.5, y + 0.5))
+				found += Vector2i(int(pictures[0].get_pixelv(spot).g - pictures[1].get_pixelv(spot).g > 0.9), 1)
+	return found
 
 
 func sky_light(hour: float, storm: float) -> float:

@@ -86,7 +86,7 @@ var _front_image := Image.create_empty(SIZE.x, SIZE.y, false, Image.FORMAT_L8)
 var _front := ImageTexture.create_from_image(_front_image)
 var _covered := true
 var _last := PackedByteArray()
-var _sky := ColorRect.new()
+var _sky := MeshInstance2D.new()  # the shader puts the corners in their place, and works out much of the sky only there
 var _painting := ColorRect.new()
 var _flames := Control.new()
 var _top := TextureRect.new()
@@ -106,14 +106,17 @@ func _init(game: Object, painter: Painter) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	clip_contents = true
+	_sky.mesh = NewSky._grid(32, 64, 0, 64)
 	for part: Array in [[_sky, "sky"], [_painting, "place"], [_flames, "flame"], [_top, "place_front"]]:
-		var node: Control = part[0]
+		var node: CanvasItem = part[0]
 		var made := ShaderMaterial.new()
 		made.shader = load("res://shaders/%s.gdshader" % part[1])
 		node.material = made
-		node.mouse_filter = MOUSE_FILTER_IGNORE
-		node.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		if node is Control:
+			node.mouse_filter = MOUSE_FILTER_IGNORE
+			node.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		add_child(node)
+	_give(_sky, "goes_on", 0.0)
 	_flames.draw.connect(_draw_flames)
 	_top.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_top.texture_filter = TEXTURE_FILTER_LINEAR
@@ -215,8 +218,10 @@ func _enter(place: Place) -> void:
 	# The sky's own measures are for 160 pixels a side of 45 degrees.
 	var focal: float = about.get("focal", 560)
 	var horizon: float = about.get("horizon", 262)
-	_give(_sky, "picture", Vector2(SIZE.x * 160.0, SIZE.y * 133.33) / focal)
-	_give(_sky, "horizon", horizon * 133.33 / focal)
+	var measures := Vector2(160.0, 133.33) / focal
+	_give(_sky, "picture", Vector2(SIZE) * measures)
+	_give(_sky, "pixel_size", Vector2.ONE / measures)
+	_give(_sky, "horizon", horizon * measures.y)
 	_give(_sky, "heading", about.get("to", 270) / 360.0)
 	_sky.visible = has_sky(about)
 	_flames.queue_redraw()

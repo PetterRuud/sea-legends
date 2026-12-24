@@ -7,6 +7,8 @@ uniform float heading = 0.0;  // turns from north over east
 uniform float horizon = 108.0;  // line of the picture, in the middle
 uniform float roll = 0.0;  // lines at the sides
 uniform float sea_to = 0.0;  // lines below the horizon to which the sea hides everything
+uniform float goes_on = 10.0;  // lines below the horizon to which the colours still change, where the sea hides that; 0 without a sea
+uniform vec2 pixel_size = vec2(2.0, 2.4);  // of the picture, on the canvas
 uniform float stars = 0.0;
 uniform vec3 disc = vec3(0.0);  // the sun or the moon itself
 uniform float moon = 0.0;
@@ -75,9 +77,9 @@ vec3 painted(vec3 way, vec2 off, float apart, float way_changes, float apart_cha
 
 void vertex() {
 	vec2 pixel = UV * picture;
-	VERTEX = pixel * vec2(2.0, 2.4);
+	VERTEX = pixel * pixel_size;
 	float side = (pixel.x - picture.x * 0.5) / 160.0;
-	float high = max(horizon - pixel.y - roll * side, -10.0) / 133.33;
+	float high = max(horizon - pixel.y - roll * side, -goes_on) / 133.33;
 	looks = vec2(heading + atan(side) / TURN, atan(high / sqrt(1.0 + side * side)));
 	float angle = heading * TURN;
 	clear = clear_sky(vec3(sin(angle) + cos(angle) * side, high, cos(angle) - sin(angle) * side), looks.y);

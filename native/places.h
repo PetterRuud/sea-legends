@@ -4,6 +4,7 @@
 #pragma once
 #include "people.h"
 #include <deque>
+#include <numeric>
 
 class Places {
 public:
@@ -37,8 +38,10 @@ public:
 		if (!best) return; std::vector<u8> own = best->px; const bool text = ink.size() == px.size(), people = stays.size() == px.size();
 		int whole = 0; for (size_t i = 0; i < best->things.size(); i++) { const Thing &t = best->things[i]; int fits = 0, not_ = 0; t.each([&](int at, u8 c) { if (!(text && ink[at])) (px[at] == c ? fits : not_)++; }); if (fits > not_ && fits > whole) whole = fits, v.thing = (int)i; }
 		if (v.thing >= 0) best->things[v.thing].each([&](int at, u8 c) { own[at] = c; });
-		int n[256] = {}, all = 0; for (int i = 0; i < W * H; i++) if (!own[i]) n[px[i]]++, all++;
-		const int flat = (int)(std::max_element(n, n + 256) - n); const bool one = n[flat] * 2 > all; // the sky of some windows is one colour
+		// The sky of some windows is one colour. The most common one of what lies in front (a sign that hangs before the window too) is not it.
+		int n[256] = {}, beside[256] = {}; for (int i = 0; i < W * H; i++) if (people && stays[i]) continue; else if (!own[i]) n[px[i]]++; else if (px[i] != own[i]) beside[px[i]]++;
+		const int face = (int)(std::max_element(beside, beside + 256) - beside); if (beside[face] > n[face]) n[face] = 0;
+		const int flat = (int)(std::max_element(n, n + 256) - n); const bool one = n[flat] * 2 > std::accumulate(n, n + 256, 0);
 		enum : u8 { FITS, FOREIGN, OPEN }; std::vector<u8> &is = v.front; is.resize(W * H); std::vector<int> open;
 		for (int i = 0; i < W * H; i++) {
 			const u8 c = px[i]; const bool fits = own[i] ? c == own[i] : c >= SKY || !c || (one && c == flat);

@@ -212,6 +212,7 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     over the sky (`shaders/sea_over.gdshader`). One looks along the water, so what is as high as a line is many pixels wide. Only the farthest rows (`SEA_ROWS`), where the edge
     of the waves against the sky is seen, are drawn with every pixel.
   - The sky works out the slow parts, its direction and colour without clouds, at the corners of a grid. The clouds, stars and noise are for each pixel.
+    The shader puts the corners in their place itself, so whoever uses it needs the grid and `pixel_size`: in towns and rooms a pixel of its picture is larger than in battles.
   - What the deck hides: `game/data/deck/covers.png` says for each painting where it is solid (made from the paintings by `art/deck_covers.py`; run it again after a new painting). `NewDeck.below` are the shaders that
     ask it, by `hidden()` in `shaders/sky.gdshaderinc`. In the picture of the land the deck comes first and nearest (`shaders/land_deck.gdshader`), so all behind it is left out by the depth.
     Sky and sea are left out behind solid land as well, once it has come out of the haze.
@@ -475,6 +476,7 @@ people, and drawn under them with the sky of the port, the light of the hour, a 
   is where it is going; the old place stays in the picture for about a second after that. So the library compares the picture with those of the last eight places
   (`add_place`), in squares of 16x16 pixels, and needs 20 squares that fit. A page of a shop over it, a menu or the sea are no place.
 - Every pixel that is not as the place has it lies in front: signs with names, the pointer, people without a new picture. It stays as it is. Text and people with new pictures are taken out before. Behind letters is what is around them.
+  The original's sky is a picture with the colours from 224, black, or in some rooms one colour for the hour, which is the one found most in the windows. A sign that covers such a window is not taken for it, because its colour is beside the window too.
 - The scripts lay two things there (`describe_ST_thing`, pictures in `THINGS.RES`): the flag on the deck (scene 50), one of five, and the bottle at the shipyard (scene 22).
   The library gets them with the place and says which one it sees. They are painted with a little of the place around them and stand in its light.
 - `picture_place` tells of the place the game goes to and the one that is seen, its hour and weather (the scripts' `time_day` and `weather`), how far the picture has
