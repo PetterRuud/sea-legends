@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bbq1dbn5qxcwg"
+path="res://.godot/imported/board.webp-06dfb3becbe8303e2157779909f20743.image"
+
+[deps]
+
+source_file="res://data/menu/board.webp"
+dest_files=["res://.godot/imported/board.webp-06dfb3becbe8303e2157779909f20743.image"]
+
+[params]
+

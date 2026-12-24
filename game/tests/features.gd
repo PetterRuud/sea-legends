@@ -580,6 +580,7 @@ func _run() -> void:
 			await wait(1.5)
 			check("no days when it is off", "Indian treasure." in scene._icons.text.texts(), scene._icons.text.texts())
 			data.save_setting("deadlines", true)
+		await _new_pages(game, data, args[4])
 		await _films_and_credits(game, data, args[4])
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
@@ -665,6 +666,43 @@ func people() -> Array:
 
 func all_painted() -> bool:
 	return Array(scene._people._cast).all(func(one: String) -> bool: return one in scene._people._pictures and scene._people._pictures[one].texture != null)
+
+
+## The wooden pages and boxes of the menus.
+func _new_pages(game: Object, data: Node, menu: String) -> void:
+	check("loads the main menu", game.load_state(FileAccess.get_file_as_bytes(menu)) == "")
+	await wait_for(func() -> bool: return scene._pages._ready_to_show and scene._pages.visible, 20)
+	var pages: Control = scene._pages
+	check("the new page of the menu", pages.visible and pages._page == 0 and pages._boxes.is_empty() and game.picture_page().size() >= 24 + 640 * 480, pages._page)
+	await click(game, Vector2i(345, 140))
+	await wait(1)
+	await click(game, Vector2i(345, 140))
+	await wait_for(func() -> bool: return pages._boxes.size() == 1)
+	var shown: Array = pages._marks.map(func(mark: Dictionary) -> int: return mark.id).filter(func(id: int) -> bool: return id != pages.Mark.STAR)
+	shown.sort()
+	check("the box for the sound with its bars and buttons", pages._boxes.size() == 1 and pages._boxes[0].id == 1 and shown == [0, 5, 5, 6, 6] and pages._ways.size() == 2, [pages._boxes, shown, pages._ways])
+	check("no words under those of the buttons", not "Ok" in scene._icons.text.texts() and "Music:" in scene._icons.text.texts(), scene._icons.text.texts())
+	await shot("13_box")
+	check("back to the menu", game.load_state(FileAccess.get_file_as_bytes(menu)) == "")
+	await click(game, Vector2i(25, 280))
+	await wait(1)
+	await click(game, Vector2i(25, 140))
+	await wait_for(func() -> bool: return pages._page == 1)
+	var town: Array = pages._marks.filter(func(mark: Dictionary) -> bool: return mark.id == pages.Mark.TOWN)
+	check("the page of a town with its picture", pages._page == 1 and town.size() == 1, pages._marks)
+	var frames: GDScript = load("res://src/new_frames.gd")
+	var name := "city%02d" % (town[0].state if town else 0)
+	await wait_for(func() -> bool: return frames.want(name) and frames._pictures[name].task == -1 and frames._pictures[name].job == null, 40)
+	check("which is painted anew", frames.want(name) and frames._pictures[name].task == -1 and frames._pictures[name].job == null)
+	await shot("13_town")
+	data.save_setting("new_graphics", false)
+	scene._close_menu()
+	await wait(0.3)
+	check("without new graphics no pages", scene._pages == null and game.picture_page().is_empty() and frames._pictures.is_empty())
+	data.save_setting("new_graphics", true)
+	scene._close_menu()
+	await wait_for(func() -> bool: return scene._pages.visible, 20)
+	check("and with them again", scene._pages.visible and scene._pages._page == 1)
 
 
 ## The introduction and the credits, from the main menu.

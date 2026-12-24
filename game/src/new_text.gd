@@ -50,7 +50,7 @@ func description(archive: ResArchive) -> PackedByteArray:
 ## Takes what picture_texts() of the library returns. Marks in `front` what the pointer covers; returns whether there is any.
 func read(data: PackedByteArray, front: Image) -> bool:
 	_runs.clear()
-	var covered := false
+	var masks: Array[Array] = []
 	var at := 0
 	while at + 22 <= data.size():
 		var n: Array[int] = []
@@ -66,13 +66,15 @@ func read(data: PackedByteArray, front: Image) -> bool:
 			"colour": Color8(colours[0], colours[1], colours[2]), "shade": Color8(colours[3], colours[4], colours[5]),
 		})
 		if n[7]:
-			covered = true
 			var size := Vector2i(n[3], n[4]) + Vector2i.ONE * 2 * MARGIN
 			var mask := Image.create_from_data(size.x, size.y, false, Image.FORMAT_L8, data.slice(at, at + size.x * size.y))
 			at += size.x * size.y
-			# Without the margin above and below, which may belong to the next line.
-			front.blit_rect(mask, Rect2i(0, MARGIN, size.x, n[4]), Vector2i(n[1] - MARGIN, n[2]))
-	return covered
+			masks.append([mask, Vector2i(n[1], n[2]) - Vector2i.ONE * MARGIN])
+	# The margin above and below may belong to the next line, which knows better what is there.
+	for margin in [0, MARGIN]:
+		for one in masks:
+			front.blit_rect(one[0], Rect2i(0, margin, one[0].get_width(), one[0].get_height() - 2 * margin), one[1] + Vector2i(0, margin))
+	return not masks.is_empty()
 
 
 func texts() -> Array:

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cv4erlkbd765m"
+path="res://.godot/imported/town.webp-ef576a24d0a23d6b268d2dd6fdfabfdf.image"
+
+[deps]
+
+source_file="res://data/menu/town.webp"
+dest_files=["res://.godot/imported/town.webp-ef576a24d0a23d6b268d2dd6fdfabfdf.image"]
+
+[params]
+

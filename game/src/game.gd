@@ -52,6 +52,7 @@ var _sky: NewSky
 var _land: NewLand
 var _ships: NewShips
 var _rain: Array[NewRain] = []  # the veil and the drops
+var _pages: NewPages  # the menus, also with "New graphics"
 var _films: NewFilms  # with "New graphics" or subtitles
 var _buttons := 0
 var _held := {}  # keys the game believes are down
@@ -145,6 +146,8 @@ func _process(delta: float) -> void:
 		if _films:
 			_films.show_film(_game.picture_film())
 		show_picture(pixels, _game.picture_width(), _game.picture_height(), _game.picture_changes() if _repaint else PackedVector2Array())
+		if _pages:
+			_pages.show_page(_game.picture_page(), pixels)
 		if _people:
 			_people.show_people(_game.picture_people())
 		if _icons:
@@ -276,6 +279,7 @@ func _close_menu() -> void:
 	_prepare_icons()
 	_prepare_people()
 	_prepare_deck()
+	_prepare_pages()
 	_prepare_films()
 	_prepare_repaint()
 	_choose_shader()
@@ -387,6 +391,21 @@ func _prepare_people() -> void:
 		if _painter:
 			_painter.queue_free()
 			_painter = null
+
+
+## Under everything else that lies over the picture. Until its pictures are read, the original's pages stay.
+func _prepare_pages() -> void:
+	var on: bool = GameData.setting("new_graphics", false)
+	if on == (_pages != null):
+		return
+	if on:
+		_pages = NewPages.new(_game, _painter)
+		picture.add_child(_pages)
+		picture.move_child(_pages, 0)
+	else:
+		_game.set_pages(PackedByteArray())
+		_pages.queue_free()
+		_pages = null
 
 
 func _prepare_deck() -> void:

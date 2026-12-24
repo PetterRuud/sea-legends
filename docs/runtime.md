@@ -15,6 +15,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `wide.h` | wide sea battles, and what "New graphics" leaves out of the world |
 | `land.h` | the ground of the new land |
 | `icons.h`, `texts.h`, `people.h` | take the menu icons, the text and the people out of the picture for "New graphics" |
+| `pages.h` | finds the wooden pages and boxes of the menus in it |
 | `films.h` | reads the cartoons ahead, for new pictures and subtitles |
 | `notes.h` | the price notebook |
 | `crew.h` | the page "Crew and Pay" |
@@ -196,7 +197,7 @@ The dialogue `to_026` sets `Date9`, the day the governor of Tortuga told you of 
 
 ## New graphics
 
-So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, the people of towns and rooms, and in battles and on voyages the ships and boats, their guns' smoke, shots and fires, the land, the sky and the sea (see above). The game itself is not changed:
+So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, the pages of the menus, the people of towns and rooms, and in battles and on voyages the ships and boats, their guns' smoke, shots and fires, the land, the sky and the sea (see above). The game itself is not changed:
 
 - `native/icons.h` looks for the original's icons in the finished picture, as colour numbers, where they are always exactly the same. It
   puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.
@@ -275,6 +276,33 @@ files, because the original's are the same picture as 1.
 - `art/papers_pen.py` is the pen: strokes along a few points, with a pressure that changes. `art/papers_sheets.py` makes the five papers and the wood
   below them. The board is made 3840 wide and cut, so that it can go on at both sides of a wide screen.
 - What could not be recognised for certain in the original is drawn in the same shape and not explained into something else.
+
+### The pages of the menus
+
+The wooden page with its chain, the boxes ("Are you sure?", sound, saving, lists), their buttons and scroll bars, the page of a town and the waiting
+page before a battle.
+
+- `native/pages.h` lays a page together from the original's own parts, as the game does it: board, rim of the chosen half, borders, bars, the picture of
+  each half, and boxes at any place. What is not equal to that lies in front of it. It then looks for the parts that are drawn anew: buttons with words,
+  arrows, small flags, the table of relations and its scale, the pictures of the twenty towns, sunk fields and scroll bars, and the star that runs over
+  the chain. `picture_page` tells all of it, how dark the page is while it fades, and which pixels still have to be the original's (the icons with
+  people, the pointer).
+- `set_pages` gives the library these parts, from the player's own `GBKG.RES`, `BOXES.RES` and `BATTLE.RES`. Without them nothing is looked for. A page
+  with something unknown behind it, or in other colours, is not found and stays the original's as a whole.
+- The search takes 2 to 3 ms for a new picture of a page, 4 to 8 ms with a box on it, 0.3 ms for one without a page, and nothing while the picture stays
+  the same. It runs in the thread of the game, not in that of the window.
+- Icons and text that a box covers partly are known from the picture before it was opened. The letters in the boxes of light wood touch each other;
+  `Texts::tight` reads them.
+- `game/src/new_pages.gd` draws the page. The board is one picture of 3840x2160 (half of that for windows up to 1200 pixels high), with 480 pixels of wood left and
+  right of the page; in wider windows it goes on mirrored. Rim, pale pictures and shadow are put on by `menu_page.gdshader`, boxes and
+  buttons are shaped and lit by `menu_wood.gdshader`, from the wood of the board. `menu_rest.gdshader` shows what is left of the original.
+- The words of the buttons are text in the game's language. In the original they are pictures and English in all three; here they are translated.
+- The pale pictures behind the lists: ships, shop, shipyard and armourer are our own. The people and the wave are still the original's, taken out of
+  the wood and painted by `painter.gd`.
+- `game/src/new_frames.gd` draws the framed pictures of ships and towns: `NewFrames.draw(self, place, "galleon")` or `"city03"`, inside of `_draw()`. The
+  pictures of the towns are the painted places of the player's own `SCENE.RES`, painted anew and made small, under our own sky.
+- The pictures are made by `art/menu_wood.py` from renders of `menu_page.py`, `menu_pale.py` and `ship_pictures.py`. Colours and sizes of the look are at the head
+  of `menu_wood.py`, `menu_page.gdshader` and `new_pages.gd`.
 
 ## Building
 

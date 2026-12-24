@@ -39,6 +39,8 @@ Changes to the game. Each can be turned off in the settings:
 - **New graphics** (off unless you turn it on). So far 57 of the menu icons, the arrows and the button to the sea, made
   anew. The icons with people are still the original's.
   The text in menus, lists and conversations is written in a real font, Josefin Slab.
+  The pages of the menus are a new board of polished wood with a gold chain, in sharp detail up to 4K, and so are the boxes, their buttons and scroll bars. The
+  small pictures of ships and towns have a new frame.
   The people of the towns, rooms and the deck, and their portraits, are repainted from the original's pictures, and the portraits have a
   new frame. Your own graphics card does this when you meet someone, with a small neural network. If it cannot, you see the original's
   people.
