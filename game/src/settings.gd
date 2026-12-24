@@ -30,6 +30,7 @@ var _group := "keys"  # and the setting it is in
 
 static func apply() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(GameData.setting("volume", 1.0)))
+	Engine.max_fps = GameData.setting("frame_rate", 0)  # pictures a second; 0: one each time the screen shows one
 	var full: bool = GameData.setting("fullscreen", false)
 	if full != (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
@@ -87,6 +88,12 @@ func _ready() -> void:
 	_toggle(rows, "Speech and effects without hiss (off: as in the original)", "smooth_sound", false)
 	_toggle(rows, "Subtitles in the cartoons (Untertitel, sous-titres)", "subtitles", false)
 	_toggle(rows, "Full screen (Alt+Enter)", "fullscreen", false)
+	var rate := OptionButton.new()
+	for text in ["Screen", "60"]:
+		rate.add_item(text)
+	rate.select(1 if GameData.setting("frame_rate", 0) else 0)
+	rate.item_selected.connect(func(index: int) -> void: _change("frame_rate", 60 * index))
+	_row(rows, "Frame rate (60: less heat, the battery lasts longer)", rate)
 	var look := OptionButton.new()
 	for text in ["Sharp", "Smooth", "Enhanced", "Repainted"]:  # in the order of Look
 		look.add_item(text)

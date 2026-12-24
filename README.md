@@ -26,7 +26,8 @@ The port adds these. The game itself plays as in the original, except for the ch
 | Alt+Enter | | full screen |
 
 The settings also have the volume, subtitles for the cartoons (the words the original shows on a computer without digital sound), the
-picture (sharp, smooth, enhanced or repainted), a fill for the sides of a wide screen, skipping the introduction, and other keys. The
+picture (sharp, smooth, enhanced or repainted), a fill for the sides of a wide screen, skipping the introduction, and other keys. The game
+draws a new picture each time your screen shows one; with the frame rate at "60" it draws no more than 60 a second, which saves heat and battery on a faster screen. The
 picture keeps its shape, 4:3, and is as large as the screen allows; only sea battles, and sword fights with "New graphics", use the whole width of a wide screen. Moving a letter
 key also affects typing the name of a saved game.
 
