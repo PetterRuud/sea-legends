@@ -70,7 +70,9 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
 - With "New graphics", the decks are left out: after the world the game draws on an empty picture (colour 0), and at the end what it drew there
   (instruments, messages) is put over the world. `picture_deck` tells the view, the damage, the guns left and which pixels lie on top;
   `new_deck.gd` paints the new deck over the picture, with holes at those pixels. This works at any width, also 4:3. The pictures in
-  `game/data/deck` are made by `art/deck.py` from pictures made with Tripo for this port; nothing in them is from the original. Of
+  `game/data/deck` are made by `art/deck.py` from pictures made with Tripo for this port; nothing in them is from the original. The guns
+  stand square to the ship's side, as in the original: there only those beside the middle one lean, because they are seen from there.
+  `art/gun_side.py` makes that one, by as much as the original's, from a gun that was painted turned. Of
   the six states of damage only one of each deck is on the graphics card; the next is read in the background and shown about 0.1 s later.
 - With "New graphics", the sky and the sea are left out too, in battles and on voyages (`Sea` in `native/wide.h`). Where the sky is
   finished (0x16594) the picture is filled with one colour, 171, and while the world is drawn the 80x80 colours are that one colour too

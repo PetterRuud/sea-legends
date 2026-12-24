@@ -12,8 +12,8 @@ const PIXEL := 2.0 / 6.944  # from the paintings, 4000 for 576 pixels of the ori
 ## The guns in the order in which the game counts them: where the muzzle is in the painting, and whether the gun points to the left.
 const GUNS: Array[Vector2i] = [Vector2i(2140, 0), Vector2i(1362, 0), Vector2i(2928, 1), Vector2i(562, 0), Vector2i(3728, 1)]
 const FOOT := 1658  # where their wheels stand
-const AHEAD := Vector2(205, 408)  # muzzle and foot in the picture of the one that points away from you
-const ASLANT := Vector2(441, 424)  # and of the others, which point to the right
+const AHEAD := Vector2(205, 408)  # muzzle and foot in the picture of the one in front of you
+const ASLANT := Vector2(410, 403)  # and of the others: they stand as straight, but you see them from the side, here from their right
 
 const STERN := 2
 ## The lanterns there: the middle of the glass, half its width and height; and up to which damage each still burns.

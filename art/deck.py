@@ -83,18 +83,14 @@ for n,f in enumerate(states('side')):
     store(f'side_{n}',cv2.remap(blur_rows(k),x,y,cv2.INTER_LINEAR))
 for kind,files in (('bow',states('bow')),('stern',states('stern'))):   # these fit as they are; the lowest rows are spare
     for n,f in enumerate(files): k=key(upscale(f,4)); store(f'{kind}_{n}',cv2.resize(k,(W,round(k.shape[0]*W/k.shape[1])),interpolation=cv2.INTER_AREA)[:H])
-g=key(upscale('deck/guns.jpg')); halves=[]
-for h in (g[:,:1810],g[:,1810:]):
-    m=h[...,3]>40; ys=np.where(m.any(1))[0]; xs=np.where(m.any(0))[0]; halves.append(h[ys[0]:ys[-1]+1,xs[0]:xs[-1]+1])
-# where the wheels stand, in the cut-out at its first size: middle, foot, half width
-WHEELS=[[(88,948,48),(687,948,48),(142,695,34),(632,695,34)],[(530,951,62),(92,806,55),(788,736,48),(400,660,36)]]
-PAD=40
-for n,(h,wheels,height) in enumerate(zip(halves,WHEELS,(408,424))):
-    f=height/h.shape[0]; i=cv2.resize(h,None,fx=f,fy=f,interpolation=cv2.INTER_AREA); q=2*f; hh,ww=i.shape[0]+PAD,i.shape[1]+3*PAD; c=np.zeros((hh,ww,4),np.float32); c[:i.shape[0],PAD:PAD+i.shape[1]]=i
-    s=np.zeros((hh*2,ww+200),np.float32); P=[(int(x*q)+PAD,int(yy*q)) for x,yy,_ in wheels]
-    under=s.copy(); hull=cv2.convexHull(np.array([(a+12,b-4) for a,b in P],np.int32)); cv2.fillConvexPoly(under,hull,1.); under=cv2.GaussianBlur(under,(0,0),13)*.62
-    touch=s.copy()
-    for (a,b),(_,_,r) in zip(P,wheels): cv2.ellipse(touch,(a+int(r*q*.35),b-3),(int(r*q*1.25),max(4,int(r*q*.26))),0,0,360,1.,-1)
-    touch=cv2.GaussianBlur(touch,(0,0),3.2)*.85; sh=1-(1-under)*(1-touch); sh=sh[:hh,:ww]
-    ga=c[...,3:]/255; out=np.dstack([c[...,:3],(ga[...,0]+sh*(1-ga[...,0]))*255]); store(('gun_ahead','gun_aslant')[n],out)
-    m=c[:int(40*q+30),:,3]; mx=np.average(np.where(m[10:30]>128)[1]); print(n,out.shape,'muzzle x',mx,'foot',i.shape[0])
+# the gun in the middle; gun_side.py makes those at the sides
+h=key(upscale('deck/guns.jpg'))[:,:1810]; m=h[...,3]>40; ys=np.where(m.any(1))[0]; xs=np.where(m.any(0))[0]; h=h[ys[0]:ys[-1]+1,xs[0]:xs[-1]+1]
+WHEELS=[(88,948,48),(687,948,48),(142,695,34),(632,695,34)]; PAD=40; HEIGHT=408   # where the wheels stand, in the cut-out at its first size: middle, foot, half width
+f=HEIGHT/h.shape[0]; i=cv2.resize(h,None,fx=f,fy=f,interpolation=cv2.INTER_AREA); q=2*f; hh,ww=i.shape[0]+PAD,i.shape[1]+3*PAD; c=np.zeros((hh,ww,4),np.float32); c[:i.shape[0],PAD:PAD+i.shape[1]]=i
+s=np.zeros((hh*2,ww+200),np.float32); P=[(int(x*q)+PAD,int(yy*q)) for x,yy,_ in WHEELS]
+under=s.copy(); hull=cv2.convexHull(np.array([(a+12,b-4) for a,b in P],np.int32)); cv2.fillConvexPoly(under,hull,1.); under=cv2.GaussianBlur(under,(0,0),13)*.62
+touch=s.copy()
+for (a,b),(_,_,r) in zip(P,WHEELS): cv2.ellipse(touch,(a+int(r*q*.35),b-3),(int(r*q*1.25),max(4,int(r*q*.26))),0,0,360,1.,-1)
+touch=cv2.GaussianBlur(touch,(0,0),3.2)*.85; sh=1-(1-under)*(1-touch); sh=sh[:hh,:ww]
+ga=c[...,3:]/255; out=np.dstack([c[...,:3],(ga[...,0]+sh*(1-ga[...,0]))*255]); store('gun_ahead',out)
+m=c[:int(40*q+30),:,3]; mx=np.average(np.where(m[10:30]>128)[1]); print(out.shape,'muzzle x',mx,'foot',i.shape[0])
