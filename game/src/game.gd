@@ -50,6 +50,7 @@ var _painter: Painter  # makes them; null if this computer cannot
 var _deck: NewDeck  # and these
 var _sky: NewSky
 var _land: NewLand
+var _battle_map: NewBattleMap  # the one of F8
 var _ships: NewShips
 var _rain: Array[NewRain] = []  # the veil and the drops
 var _films: NewFilms  # with "New graphics" or subtitles
@@ -160,6 +161,8 @@ func _process(delta: float) -> void:
 			_ships.show_ships(ships, effects, _sky)
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
+		if _battle_map:
+			_battle_map.show_map(_game.picture_battle_map(), _game.get_mode() == 1, _icons, _land)
 	elif _repaint and _stale and not (_films and _films.covers()):
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -276,6 +279,7 @@ func _close_menu() -> void:
 	_prepare_icons()
 	_prepare_people()
 	_prepare_deck()
+	_prepare_battle_map()
 	_prepare_films()
 	_prepare_repaint()
 	_choose_shader()
@@ -298,6 +302,8 @@ func _set_battle_width() -> void:
 	if GameData.setting("wide_battles", true) and size.y > 0:
 		width = ceili(240 * size.x / size.y / 4 - 0.01) * 4  # a little too wide rather than a gap
 	_game.set_battle_width(width)
+	if _battle_map:
+		_battle_map.set_width(width * 2)
 
 
 func show_picture(pixels: PackedByteArray, width: int, height: int, changes := PackedVector2Array()) -> void:
@@ -427,6 +433,26 @@ func _prepare_deck() -> void:
 		_rain.clear()
 
 
+## Over all the others.
+func _prepare_battle_map() -> void:
+	var on: bool = GameData.setting("new_graphics", false)
+	if on == (_battle_map != null):
+		return
+	if on:
+		_battle_map = NewBattleMap.new(_game)
+		picture.add_child(_battle_map)
+		_set_battle_width()
+	else:
+		_battle_map.queue_free()
+		_battle_map = null
+
+
+## Where the original's mouse can be. The map of a battle has more room at the sides.
+func _keep_pointer() -> void:
+	var more := _battle_map.more if _battle_map and _battle_map.visible else 0
+	_pointer = _pointer.clamp(Vector2(-more, 0), Vector2(639 + more, 479))
+
+
 func _prepare_films() -> void:
 	var on: bool = GameData.setting("new_graphics", false)
 	var titles: bool = GameData.setting("subtitles", false)
@@ -528,8 +554,9 @@ func _input(event: InputEvent) -> void:
 			_buttons = _buttons | bit if event.pressed else _buttons & ~bit
 		# From the middle, because the picture may be wider than what the original knows.
 		var at := picture.get_global_transform().affine_inverse() * (event as InputEventMouse).position - picture.size / 2
-		_pointer = (at + Vector2(320, 240)).clamp(Vector2.ZERO, Vector2(639, 479))
-		_game.mouse(int(_pointer.x), int(_pointer.y), _buttons)
+		_pointer = at + Vector2(320, 240)
+		_keep_pointer()
+		_game.mouse(floori(_pointer.x), int(_pointer.y), _buttons)
 	elif event is InputEventJoypadButton:
 		if event.pressed and event.button_index == JOY_BUTTON_START:
 			get_viewport().set_input_as_handled()  # it would press a button of the menu
@@ -573,13 +600,14 @@ func _meaning(code: Key) -> Key:
 
 ## Moves the original's pointer, by a distance in its own pixels.
 func move_pointer(by: Vector2) -> void:
-	_pointer = (_pointer + by).clamp(Vector2.ZERO, Vector2(639, 479))
-	_game.mouse(int(_pointer.x), int(_pointer.y), _buttons)
+	_pointer += by
+	_keep_pointer()
+	_game.mouse(floori(_pointer.x), int(_pointer.y), _buttons)
 
 
 func click(down: bool) -> void:
 	_buttons = _buttons | 1 if down else _buttons & ~1
-	_game.mouse(int(_pointer.x), int(_pointer.y), _buttons)
+	_game.mouse(floori(_pointer.x), int(_pointer.y), _buttons)
 
 
 func _release_keys() -> void:

@@ -19,11 +19,12 @@ public:
 	struct Look { float rough = 1, hills = 1, peaks = 1, cliffs = 0, wood = 0.5f, wood_from = 5, wood_to = 1e5f, beach = 2; };
 	struct Spot { float x, z, radius; }; // a building, in places from the north-western corner; level ground around it, in metres
 	std::vector<float> height; // N x N, metres above the sea, below 0 in it
+	std::vector<u8> map; // PLACES x PLACES, the original's own heights; the land begins at 40
 	std::vector<u8> slope; // N x N x 2: x and z of the normal, 128 is 0
 	std::vector<u8> cover; // COVER x COVER x 3: wood, everything that grows, how far away buildings are
 
 	bool make(const u8 *d, size_t size, const Look &look, const std::vector<Spot> &spots) {
-		std::vector<float> h; if (!read(d, size, h)) return false;
+		std::vector<float> h; if (!read(d, size, h)) return false; map.assign(h.begin(), h.end());
 		// Steps of the heights are smoothed away, more where one step is a high one.
 		std::vector<float> soft = blurred(h, 1.2f), softer = blurred(h, 3.0f); for (size_t i = 0; i < soft.size(); i++) soft[i] += (softer[i] - soft[i]) * clip((soft[i] - 135) / 30);
 		std::vector<float> first((size_t)N * N); height.assign((size_t)N * N, 0);

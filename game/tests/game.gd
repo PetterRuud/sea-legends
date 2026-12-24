@@ -21,6 +21,6 @@ func _run() -> void:
 		quit(1)
 		return
 	print("game time %d ms after %.0f s, load %.0f%%, running %d" % [game.get_time(), seconds, game.get_load() * 100, game.is_running()])
-	await RenderingServer.frame_post_draw
+	await process_frame; RenderingServer.force_draw(false)
 	root.get_texture().get_image().save_png(args[1])
 	quit()

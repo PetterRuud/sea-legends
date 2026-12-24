@@ -151,6 +151,14 @@ const Method METHODS[] = {
 		const auto *s = g.p->sea.get(); const size_t n = s && s->on && s->map_of_land >= 0 ? s->things.size() : 0; static_assert(sizeof(decltype(s->things)::value_type) == 28); const bool on = s && s->on && s->map_of_land >= 0;
 		u8 *p = (u8 *)give_array<BYTES>(r, on ? 4 + (s64)n * 28 : 0); if (!on) return; memcpy(p, &s->map_of_land, 4); if (n) memcpy(p + 4, s->things.data(), n * 28);
 	} },
+	// The map of a battle, see battle_map.h: how many pixels of the original wider the new one is at each side, or -1 when there is none.
+	{ "set_battle_map", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_map((int)as_int(a[0])); } },
+	// What it shows in the newest picture; empty while it is closed. 43 numbers of 32 bits: those of View in their order and how many things; 9 for each thing; then the
+	// picture of the pointer, RGBA.
+	{ "picture_battle_map", {}, BYTES, [](Game &g, Args, Ret r) {
+		const auto &v = g.p->map; const size_t n = v.things.size(); static_assert(sizeof v.things[0] == 36); u8 *p = (u8 *)give_array<BYTES>(r, v.on ? (s64)(172 + n * 36 + v.pointer.size()) : 0); if (!v.on) return; const int all = (int)n;
+		memcpy(p, &v.on, 168); memcpy(p + 168, &all, 4); if (n) memcpy(p + 172, v.things.data(), n * 36); if (!v.pointer.empty()) memcpy(p + 172 + n * 36, v.pointer.data(), v.pointer.size());
+	} },
 	// The film the newest picture is from, as "START0 12" with the number of its picture from 1 (0 before the first), or "credits 533" with the rows they have rolled; or nothing.
 	{ "picture_film", {}, STRING, [](Game &g, Args, Ret r) { const auto &f = g.p->film; give_text(r, f.credits ? "credits " + std::to_string(f.picture) : f.name.empty() ? "" : f.name + " " + std::to_string(f.picture)); } },
 	// Reading films ahead of the game, see films.h. set_letters: the table of the shapes of the letters; returns whether the data was right. open_film: the name of a
@@ -172,14 +180,14 @@ const Method METHODS[] = {
 		give_text(r, s + "]");
 	} },
 	// The new ground, see land.h; these may be called by another thread than the rest. make_land: an entry of LAND.RES, a Ground::Look and any number of Ground::Spot
-	// as 32-bit numbers; land_part: 0 the heights as 16-bit numbers, 1 the slopes, 2 the cover; land_plants: column, row and a Ground::Sowing.
+	// as 32-bit numbers; land_part: 0 the heights as 16-bit numbers, 1 the slopes, 2 the cover, 3 the original's heights; land_plants: column, row and a Ground::Sowing.
 	{ "make_land", { BYTES, BYTES, BYTES }, INT, [](Game &g, Args a, Ret r) {
 		const auto map = as_bytes(a[0]), look = as_bytes(a[1]), spots = as_bytes(a[2]); Ground::Look l; std::vector<Ground::Spot> s(spots.size() / sizeof(Ground::Spot)); if (look.size() == sizeof l) memcpy(&l, look.data(), sizeof l); if (!s.empty()) memcpy(s.data(), spots.data(), s.size() * sizeof(Ground::Spot));
 		give_int(r, look.size() == sizeof l && g.land.make(map.data(), map.size(), l, s));
 	} },
 	{ "land_part", { INT }, BYTES, [](Game &g, Args a, Ret r) {
 		if (as_int(a[0]) == 0) { const auto &h = g.land.height; auto *p = (u16 *)give_array<BYTES>(r, (s64)h.size() * 2); for (size_t i = 0; i < h.size(); i++) p[i] = Ground::half(h[i]); return; }
-		const auto &v = as_int(a[0]) == 1 ? g.land.slope : g.land.cover; void *p = give_array<BYTES>(r, (s64)v.size()); if (!v.empty()) memcpy(p, v.data(), v.size());
+		const auto &v = as_int(a[0]) == 1 ? g.land.slope : as_int(a[0]) == 3 ? g.land.map : g.land.cover; void *p = give_array<BYTES>(r, (s64)v.size()); if (!v.empty()) memcpy(p, v.data(), v.size());
 	} },
 	{ "land_plants", { INT, INT, BYTES }, BYTES, [](Game &g, Args a, Ret r) {
 		Ground::Sowing how; const auto given = as_bytes(a[2]); if (given.size() == sizeof how) memcpy(&how, given.data(), sizeof how); const auto v = g.land.plants((int)as_int(a[0]), (int)as_int(a[1]), how); void *p = give_array<BYTES>(r, (s64)v.size() * 4); if (!v.empty()) memcpy(p, v.data(), v.size() * 4);
