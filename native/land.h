@@ -67,6 +67,13 @@ public:
 		if (height.empty()) return 0; const float u = std::clamp(x / STEP - 0.5f, 0.0f, N - 1.001f), v = std::clamp(z / STEP - 0.5f, 0.0f, N - 1.001f); const int i = (int)u, j = (int)v; const float a = u - i, b = v - j;
 		return (at(height, i, j) * (1 - a) + at(height, i + 1, j) * a) * (1 - b) + (at(height, i, j + 1) * (1 - a) + at(height, i + 1, j + 1) * a) * b;
 	}
+	// The highest point of each square of SQUARE x SQUARE points and the squares around it, so that ground deep below the sea need not be drawn.
+	std::vector<float> highest() const {
+		constexpr int S = N / SQUARE; std::vector<float> own((size_t)S * S, -1e9f), out(own); if (height.empty()) return {};
+		rows(S, [&](int y) { for (int x = 0; x < S; x++) for (int j = 0; j < SQUARE; j++) { const float *p = &height[(size_t)(y * SQUARE + j) * N + x * SQUARE]; own[(size_t)y * S + x] = std::max(own[(size_t)y * S + x], *std::max_element(p, p + SQUARE)); } });
+		for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) for (int j = std::max(y - 1, 0); j < std::min(y + 2, S); j++) for (int i = std::max(x - 1, 0); i < std::min(x + 2, S); i++) out[(size_t)y * S + x] = std::max(out[(size_t)y * S + x], own[(size_t)j * S + i]);
+		return out;
+	}
 	static u16 half(float v) { // for the picture of the heights
 		u32 b; memcpy(&b, &v, 4); const u32 sign = b >> 16 & 0x8000; const int e = (int)(b >> 23 & 255) - 112; if (e <= 0) return (u16)sign; if (e > 30) return (u16)(sign | 0x7bff); return (u16)((sign | (u32)e << 10 | (b >> 13 & 1023)) + (b >> 12 & 1));
 	}

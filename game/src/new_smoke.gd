@@ -217,6 +217,21 @@ func busy() -> bool:
 	return not things.is_empty()
 
 
+func farthest() -> float:
+	var far := 0.0
+	for id in things:
+		far = maxf(far, things[id].here.y)
+	return far
+
+
+func in_sight() -> bool:
+	for id in things:
+		for part in things[id].parts:
+			if part.node.visible:
+				return true
+	return false
+
+
 ## The colours of the light, as the ships have them.
 func set_light(values: Dictionary, sun: Vector3, dark: float) -> void:
 	_light = values

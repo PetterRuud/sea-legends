@@ -12,6 +12,7 @@ const POINTS := 3200  # of the ground, along each side
 const STEP := ACROSS / POINTS
 const PARTS := 64  # of a piece of the ground, along each side
 const MOST_PIECES := 400
+const DEEPEST := -0.9  # metres; one does not see the ground below that, as in land_ground.gdshader
 const SQUARE := 64 * STEP  # of the plants
 const ROCK := 0
 const TREE := 100
@@ -41,7 +42,8 @@ var _eyes: Array[Camera3D] = []
 var _over := ColorRect.new()
 var _over_material := ShaderMaterial.new()
 var _materials: Array[ShaderMaterial] = []
-var _pieces := MultiMesh.new()
+var _pieces: Array[MultiMesh] = [MultiMesh.new(), MultiMesh.new()]  # as it looks, and how far away it is
+var _deck := _material("land_deck")  # what the deck hides, see NewDeck
 var _plants: Dictionary[Vector2i, Array] = {}  # the two nodes of each square
 var _plant_materials: Array[ShaderMaterial] = []
 var _thing_materials: Array[ShaderMaterial] = []
@@ -86,6 +88,13 @@ func _init(game: Object) -> void:
 		view.add_child(eye)
 		_eyes.append(eye)
 	_view.msaa_3d = Viewport.MSAA_4X
+	var deck := MeshInstance3D.new()
+	deck.mesh = _quad
+	deck.material_override = _deck
+	deck.extra_cull_margin = 1e5
+	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_deck.render_priority = -128  # before everything that it hides
+	_view.add_child(deck)
 	_over.set_anchors_preset(PRESET_FULL_RECT)
 	_over.mouse_filter = MOUSE_FILTER_IGNORE
 	_over_material.shader = load("res://shaders/land.gdshader")
@@ -113,6 +122,11 @@ func _exit_tree() -> void:
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
+
+
+## What the deck may hide, see NewDeck.
+func materials() -> Array[ShaderMaterial]:
+	return [_deck]
 
 
 func _material(shader: String) -> ShaderMaterial:
@@ -152,17 +166,17 @@ func _build() -> void:
 	square.center_offset = Vector3(0.5, 0, 0.5)
 	square.subdivide_width = PARTS - 1
 	square.subdivide_depth = PARTS - 1
-	_pieces.transform_format = MultiMesh.TRANSFORM_3D
-	_pieces.use_custom_data = true
-	_pieces.mesh = square
-	_pieces.instance_count = MOST_PIECES
-	_pieces.custom_aabb = AABB(Vector3(0, -100, 0), Vector3(ACROSS, 4000, ACROSS))
-	for i in MOST_PIECES:
-		_pieces.set_instance_transform(i, Transform3D.IDENTITY)
-	_pair([ground, ground_far], func() -> Node3D:
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = _pieces
-		return node)
+	for pieces in _pieces:
+		pieces.transform_format = MultiMesh.TRANSFORM_3D
+		pieces.use_custom_data = true
+		pieces.mesh = square
+		pieces.instance_count = MOST_PIECES
+		pieces.custom_aabb = AABB(Vector3(0, -100, 0), Vector3(ACROSS, 4000, ACROSS))
+		for i in MOST_PIECES:
+			pieces.set_instance_transform(i, Transform3D.IDENTITY)
+	var both := _pair([ground, ground_far], func() -> Node3D: return MultiMeshInstance3D.new())
+	for i in 2:
+		(both[i] as MultiMeshInstance3D).multimesh = _pieces[i]
 
 	var facts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/land/trees.json"))
 	var atlas := Vector2(facts["atlas"][0], facts["atlas"][1])
@@ -228,9 +242,9 @@ static func _make_flag() -> ArrayMesh:
 	return tool.commit()
 
 
-## What `picture_land` of the library returned with the newest picture, after `sky` has got the sea of the same one. behind: whether there is anything the
-## land could hide.
-func show_land(data: PackedByteArray, sky: NewSky, behind: bool) -> void:
+## What `picture_land` of the library returned with the newest picture, after `sky` has got the sea of the same one. behind: how far away the last thing is
+## that the land could hide, in metres; 0 if there is none.
+func show_land(data: PackedByteArray, sky: NewSky, behind: float) -> void:
 	_sky = sky
 	if data.is_empty() or sky.numbers.size() < 32:
 		if visible:
@@ -271,7 +285,7 @@ func ground_of(map: int, things: PackedInt32Array) -> Dictionary:
 	return _made if _ready_to_show and map == _map else {}
 
 
-func _look_from(canvas: Vector2, horizon: float, roll: float, behind: bool) -> void:
+func _look_from(canvas: Vector2, horizon: float, roll: float, behind: float) -> void:
 	var values := {eye_place = _eye_place, forward = _forward, horizon = horizon, roll = roll, canvas = canvas, sun = Vector3(_sky.sun.x, maxf(_sky.sun.y, 0.02), -_sky.sun.z)}
 	values.merge(NewShips.light_of(_sky))
 	values["haze_colour"] = NewShips._linear((_sky.look["far_colour"] as Color).lerp(_sky.look["low"], 0.35))
@@ -280,19 +294,21 @@ func _look_from(canvas: Vector2, horizon: float, roll: float, behind: bool) -> v
 			m.set_shader_parameter(k, values[k])
 	for eye in _eyes:
 		eye.look_at_from_position(_eye_place, _eye_place + Vector3(_forward.x, 0, _forward.y))
-	_lay_pieces(atan(canvas.x / 2 / NewShips.FOCUS) + 0.1)
+	_eyes[1].far = maxf(behind, 1)
+	_lay_pieces(atan(canvas.x / 2 / NewShips.FOCUS) + 0.1, behind)
 	_plant()
 	_over_material.set_shader_parameter("rest", _sky.rest)
 	_over_material.set_shader_parameter("bright", _sky.bright)
 	var land := {land_on = true, ground_heights = _made["heights"], land_eye = Vector2(_eye_place.x, _eye_place.z) / PLACE, land_far = _far.get_texture()}
-	_sky.set_land(land, _game.land_height)
+	_sky.set_land(land, _game.land_height, _view.get_texture() if _much >= 1 else null)
+	_deck.set_shader_parameter("picture", canvas / Vector2(2, 2.4))
 	var real := (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale() * size
 	var wanted := Vector2i((real * minf(1.0, 1600 / maxf(real.y, 1))).round())
 	if wanted.x > 0 and wanted.y > 0 and wanted != _view.size:
 		_view.size = wanted
 		_far.size = wanted / 2
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
-	if behind:
+	if behind > 0:
 		_far.render_target_update_mode = SubViewport.UPDATE_ONCE
 	show()
 
@@ -327,7 +343,36 @@ func _make(map: PackedByteArray, spots: PackedByteArray) -> void:
 		for picture: Image in pictures:
 			picture.generate_mipmaps()
 		made["pictures"] = pictures
+		made["highest"] = _all_highest(_game.land_part(4).to_float32_array())
 	_made = made
+
+
+## From the squares of the plants to pieces twice, four times ... as large.
+static func _all_highest(squares: PackedFloat32Array) -> Array[PackedFloat32Array]:
+	var all: Array[PackedFloat32Array] = [squares]
+	var n := POINTS / PARTS
+	while n > 1:
+		var half := (n + 1) / 2
+		var next := PackedFloat32Array()
+		next.resize(half * half)
+		next.fill(-1e9)
+		for y in n:
+			for x in n:
+				var i := (y >> 1) * half + (x >> 1)
+				next[i] = maxf(next[i], all[-1][y * n + x])
+		all.append(next)
+		n = half
+	return all
+
+
+## Whether all of a piece of the ground lies deep in the sea.
+func _is_deep(p: Vector3) -> bool:
+	var level := roundi(log(p.z / (PARTS * STEP)) / log(2))
+	var all: Array[PackedFloat32Array] = _made["highest"]
+	if level >= all.size():
+		return false
+	var n := roundi(sqrt(all[level].size()))
+	return all[level][roundi(p.y / p.z) * n + roundi(p.x / p.z)] < DEEPEST
 
 
 func _process(delta: float) -> void:
@@ -360,14 +405,14 @@ func _process(delta: float) -> void:
 
 
 ## The pieces of the ground: small near the eye, large far away, the nearest first.
-func _lay_pieces(half: float) -> void:
+func _lay_pieces(half: float, behind: float) -> void:
 	var found: Array[Vector4] = []
 	var here := Vector2(_eye_place.x, _eye_place.z)
 	var stack: Array[Vector3] = [Vector3(0, 0, 64 * PARTS * STEP)]
 	while stack:
 		var p: Vector3 = stack.pop_back()
 		var wide := p.z
-		if p.x >= ACROSS or p.y >= ACROSS:
+		if p.x >= ACROSS or p.y >= ACROSS or _is_deep(p):
 			continue
 		var middle := Vector2(p.x + wide / 2, p.y + wide / 2) - here
 		var round_it := wide * 0.7072
@@ -379,9 +424,15 @@ func _lay_pieces(half: float) -> void:
 		else:
 			found.append(Vector4(p.x, p.y, wide, 4 * wide))
 	found.sort_custom(func(a: Vector4, b: Vector4) -> bool: return Vector2(a.x + a.z / 2, a.y + a.z / 2).distance_squared_to(here) < Vector2(b.x + b.z / 2, b.y + b.z / 2).distance_squared_to(here))
-	_pieces.visible_instance_count = mini(found.size(), MOST_PIECES)
-	for i in _pieces.visible_instance_count:
-		_pieces.set_instance_custom_data(i, Color(found[i].x, found[i].y, found[i].z, found[i].w))
+	_pieces[0].visible_instance_count = mini(found.size(), MOST_PIECES)
+	var near := 0
+	for i in _pieces[0].visible_instance_count:
+		var piece := Color(found[i].x, found[i].y, found[i].z, found[i].w)
+		_pieces[0].set_instance_custom_data(i, piece)
+		if here.distance_to(here.clamp(Vector2(piece.r, piece.g), Vector2(piece.r + piece.b, piece.g + piece.b))) < behind:
+			_pieces[1].set_instance_custom_data(near, piece)
+			near += 1
+	_pieces[1].visible_instance_count = near
 
 
 ## The plants around the eye, in squares; a few new ones at a time, but all of them before the land is seen.

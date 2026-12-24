@@ -30,6 +30,8 @@ uniform vec2 forward;
 
 uniform sampler2D rest : repeat_disable, filter_nearest;  // see NewSky
 uniform vec2 picture = vec2(576.0, 200.0);
+uniform bool all_free = false;  // nothing of the original is in it
+uniform float highest = 255.0;  // of the heights of the sea
 uniform sampler2D land_far : repeat_disable, filter_nearest;  // how far away the new land is, in hundreds of metres, 0 where there is none
 
 // Light, as numbers and not as the screen shows them.
@@ -97,6 +99,9 @@ bool covered(vec2 c) {
 			return true;
 		}
 	}
+	if (all_free) {
+		return false;
+	}
 	vec2 p = vec2(c.x + 0.5 * canvas.x, c.y) / vec2(2.0, 2.4) - 0.5;
 	vec2 o = floor(p);
 	vec2 f = p - o;
@@ -127,7 +132,10 @@ float above_water(vec2 c, vec3 p, bool on_it) {
 		if (nearer < 3.0) {
 			break;
 		}
-		free = min(free, eye - nearer * line / FOCUS - sea_at(eye_at + nearer * (side * rightward + forward)) * RISE);
+		float ray = eye - nearer * line / FOCUS;
+		if (ray - highest * RISE < free) {  // or no wave comes near it
+			free = min(free, ray - sea_at(eye_at + nearer * (side * rightward + forward)) * RISE);
+		}
 	}
 	return free;
 }

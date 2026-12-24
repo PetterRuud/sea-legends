@@ -57,6 +57,9 @@ const LAMPS: Array[Vector4] = [Vector4(2003, 872, 104, 116), Vector4(1168, 990, 
 const LAST_BURNING: Array[int] = [4, 4, 1]
 
 const WIDTH := 4000
+## What each painting hides, see art/deck_covers.py.
+const COVER := Vector2i(500, 209)
+const COVERS := {"bow": 0, "side": 1, "stern": 2}
 
 var _decks: Dictionary[String, Texture2D] = {}
 var _paths: Dictionary[String, String] = {}  # where they are from
@@ -65,6 +68,10 @@ var _ahead: Texture2D = load("res://data/deck/gun_ahead.webp")
 var _aslant: Texture2D = load("res://data/deck/gun_aslant.webp")
 var _openings: Texture2D  # read in the background too
 var front: ImageTexture  # what the game has drawn on top of its deck
+var below: Array[ShaderMaterial] = []  # of the sky, the sea and the land: they leave out what the deck hides, see hidden() in sky.gdshaderinc
+var _covers: Image = load("res://data/deck/covers.png")
+var _cover: ImageTexture
+var _covered := ""  # the painting it is of
 var _view := -1
 var _guns := 0
 var _damage := 0
@@ -102,6 +109,7 @@ func show_deck(data: PackedByteArray) -> void:
 	else:
 		front = ImageTexture.create_from_image(image)
 		(material as ShaderMaterial).set_shader_parameter("front", front)
+		queue_redraw()
 
 
 ## The light of the hour, and how bright the lanterns burn.
@@ -132,7 +140,29 @@ func _take_decks(now: String, damage: int) -> void:
 			queue_redraw()
 
 
+## Where the painting hides everything.
+func _tell_below() -> void:
+	var at := Vector4.ZERO
+	if _view >= 0:
+		var kind := KINDS[_view]
+		if _covered != _paths[kind]:
+			_covered = _paths[kind]
+			var part := _covers.get_region(Rect2i(Vector2i(COVERS[kind], _covered.get_basename().right(1).to_int()) * COVER, COVER))
+			if _cover:
+				_cover.update(part)
+			else:
+				_cover = ImageTexture.create_from_image(part)
+		at = Vector4(0.5 - size.x / 2 / PIXEL / WIDTH, 0, 2 / PIXEL / WIDTH, 2.4 / PIXEL / (8 * COVER.y))
+		if _view == LEFT:
+			at = Vector4(1 - at.x, 0, -at.z, at.w)
+	for m in below:
+		m.set_shader_parameter("deck_solid", _cover)
+		m.set_shader_parameter("deck_front", front)
+		m.set_shader_parameter("deck_at", at)
+
+
 func _draw() -> void:
+	_tell_below()
 	if _view < 0:
 		return
 	(material as ShaderMaterial).set_shader_parameter("middle", size / 2)

@@ -174,7 +174,7 @@ func _process(delta: float) -> void:
 			sides.visible = _fill_sides and not _sky.visible  # the new sea is not in the picture of the library
 			var ships: PackedByteArray = _game.picture_ships()
 			var effects: PackedByteArray = _game.picture_effects()
-			_land.show_land(_game.picture_land(), _sky, not (ships.is_empty() and effects.is_empty()))
+			_land.show_land(_game.picture_land(), _sky, _ships.farthest(ships, effects))
 			_ships.show_ships(ships, effects, _sky, moved.slice(SHIPS_AT))
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
@@ -496,16 +496,17 @@ func _prepare_deck() -> void:
 		picture.move_child(_deck, 0)
 		picture.add_child(_rain[0])
 		picture.move_child(_rain[0], 0)
+		_land = NewLand.new(_game)  # before the ships, which ask its picture how far away it is
+		picture.add_child(_land)
 		_ships = NewShips.new()
 		picture.add_child(_ships)
 		picture.move_child(_ships, 0)
-		_land = NewLand.new(_game)
-		picture.add_child(_land)
 		picture.move_child(_land, 0)
 		_sky = NewSky.new()
 		_sky.light_changed.connect(_light_ships)
 		picture.add_child(_sky)
 		picture.move_child(_sky, 0)
+		_deck.below = _sky.materials() + _land.materials()
 	else:
 		_deck.queue_free()
 		_deck = null

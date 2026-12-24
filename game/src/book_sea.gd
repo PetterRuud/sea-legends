@@ -229,7 +229,6 @@ func _show(shot: Dictionary, now: float, most := 99) -> void:
 	_sky.show_sea(data, true)
 	_sky.hour = shot.hour
 	_sky._update()
-	_land.show_land(PackedInt32Array([LAND]).to_byte_array() if place else PackedByteArray(), _sky, true)
 
 	var c := cos(deg_to_rad(turned))
 	var s := sin(deg_to_rad(turned))
@@ -256,4 +255,5 @@ func _show(shot: Dictionary, now: float, most := 99) -> void:
 		var id := 5000 + 100 * BATTLES.find(shot) + i
 		began[id] = v[1]
 		effects.append_array(PackedInt32Array([id, v[0], int((now - v[1]) / NewSmoke.STEP) + 1, v[2], at.x, at.y, int(v[5] / (1.8 * M)) - eye, 6000, 0, 0, 0]).to_byte_array())
+	_land.show_land(PackedInt32Array([LAND]).to_byte_array() if place else PackedByteArray(), _sky, _ships.farthest(ships, effects))
 	_ships.show_own(ships, effects, _sky, began, now)

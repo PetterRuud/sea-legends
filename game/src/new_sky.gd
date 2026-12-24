@@ -15,6 +15,8 @@ const MOON_AT := Vector2(145, 24)
 const VOYAGE_HOUR := 0.7
 ## In a battle the clock of the original stands still. Here the light moves on a little: an hour in so many seconds, but never into another part of the day.
 const BATTLE_HOUR := 300.0
+const SEA_ACROSS := 1 / 700.0  # pixels of the screen in one of the sea, for each line it has; from line to line the sea is as fine as the screen
+const SEA_ROWS := Vector2i(200, 12)  # of its grid; and those far away, which are drawn as fine as the screen
 const LAND_PLACE := 32.4  # metres in a place of the original's map of the land, as in native/land.h
 
 const COLOURS: Array[String] = ["top", "low", "cloud_sun", "cloud_sky", "glow", "disc", "deep", "mid", "shallow", "glint", "far_colour", "foam_colour", "deck"]
@@ -62,15 +64,21 @@ var flash := 0.0
 var width := 320
 var step := PackedInt32Array()  # the numbers of the sea in the newest step of the game, see picture_sea in native/godot.cpp
 var numbers := PackedFloat32Array()  # the same as it is shown now, between two steps
+var highest := 255  # the highest of the heights in all steps between which something can be shown
+var _highest := PackedInt32Array()  # in the last steps
 var rest: ImageTexture
+var all_free := false  # nothing of the original is left in the picture
 var land := {land_on = false}  # what the sea and everything on it have to know of the new land
 var heights: ImageTexture
 var height_scale := 255.0  # as in waves.gdshaderinc
 var _heights: Array[ImageTexture] = [null, null]  # of a step, and between two
 var _heights_now: Variant = PackedByteArray()  # or of floats
 var _ground := Callable()  # how high it is at a place, in metres
-var _sky := ColorRect.new()
+var _sky := MeshInstance2D.new()
 var _sea := MeshInstance2D.new()
+var _sea_far := MeshInstance2D.new()
+var _sea_view := SubViewport.new()
+var _sea_over := ColorRect.new()
 var _materials: Array[ShaderMaterial] = []
 var _textures: Dictionary[String, Texture2D] = {}  # of the weather shown
 var _weather := ""
@@ -91,31 +99,60 @@ func _init() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	clip_contents = true
-	for shader: String in ["sky", "sea"]:
+	for shader: String in ["sky", "sea", "sea_over"]:
 		var made := ShaderMaterial.new()
 		made.shader = load("res://shaders/%s.gdshader" % shader)
 		_materials.append(made)
-	_sky.set_anchors_preset(PRESET_FULL_RECT)
-	_sky.mouse_filter = MOUSE_FILTER_IGNORE
+	_sky.mesh = _grid(128, 64, 0, 64)
 	_sky.material = _materials[0]
 	add_child(_sky)
-	_sea.mesh = _grid(144, 200)
+	_sea.mesh = _grid(144, SEA_ROWS.x, SEA_ROWS.y, SEA_ROWS.x)
 	_sea.material = _materials[1]
-	add_child(_sea)
+	_sea_far.mesh = _grid(144, SEA_ROWS.x, 0, SEA_ROWS.y + 2)  # on beneath the other
+	_sea_far.material = _materials[1]
+	add_child(_sea_far)
+	_sea_view.transparent_bg = true
+	_sea_view.use_hdr_2d = true  # finer steps than the screen has
+	_sea_view.disable_3d = true
+	_sea_view.size_2d_override_stretch = true
+	_sea_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_sea_view.add_child(_sea)
+	add_child(_sea_view)
+	_sea_over.set_anchors_preset(PRESET_FULL_RECT)
+	_sea_over.mouse_filter = MOUSE_FILTER_IGNORE
+	_sea_over.material = _materials[2]
+	add_child(_sea_over)
+	visibility_changed.connect(_fit_sea)
 	hide()
 
 
+func _ready() -> void:
+	_materials[2].set_shader_parameter("view", _sea_view.get_texture())
+
+
+func _fit_sea() -> void:
+	_sea_view.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE if is_visible_in_tree() else SubViewport.UPDATE_DISABLED
+	if not is_visible_in_tree():
+		return
+	var real := ((get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale() * size).round()
+	var wanted := Vector2i(ceili(real.x / maxi(roundi(real.y * SEA_ACROSS), 1)), roundi(real.y))
+	if wanted.x > 0 and wanted.y > 0 and (wanted != _sea_view.size or _sea_view.size_2d_override.x != 2 * width):
+		_sea_view.size = wanted
+		_sea_view.size_2d_override = Vector2i(2 * width, 480)
+		_sea.set_instance_shader_parameter("across", real.x / wanted.x)
+
+
 ## From far to near, so that a wave hides what is behind it.
-static func _grid(columns: int, rows: int) -> ArrayMesh:
+static func _grid(columns: int, rows: int, first: int, last: int) -> ArrayMesh:
 	var points := PackedVector2Array()
 	var at := PackedVector2Array()
 	var triangles := PackedInt32Array()
-	for y in rows + 1:
+	for y in range(first, last + 1):
 		for x in columns + 1:
 			at.append(Vector2(float(x) / columns, float(y) / rows))
 			points.append(Vector2(at[-1].x * 1152, at[-1].y * 480))  # only for its size; the shader puts them in their place
-			if x < columns and y < rows:
-				var i := y * (columns + 1) + x
+			if x < columns and y < last:
+				var i := (y - first) * (columns + 1) + x
 				triangles.append_array([i, i + 1, i + columns + 1, i + 1, i + columns + 2, i + columns + 1])
 	var parts := []
 	parts.resize(Mesh.ARRAY_MAX)
@@ -164,7 +201,10 @@ func show_sea(data: PackedByteArray, deck: bool) -> void:
 		_set_all("flash_at", n[6] / 4.0 + _random.randf_range(-0.08, 0.08))
 		_materials[0].set_shader_parameter("seed", _random.randf_range(0, 90))
 	_was_lightning = n[6]
-	var covered := Image.create_from_data(width, 200, false, Image.FORMAT_L8, data.slice(6528))
+	var there := data.slice(6528)
+	all_free = there.count(0) == there.size()
+	_set_all("all_free", all_free)
+	var covered := Image.create_from_data(width, 200, false, Image.FORMAT_L8, there)
 	if rest and rest.get_width() == width:
 		rest.update(covered)
 	else:
@@ -173,11 +213,17 @@ func show_sea(data: PackedByteArray, deck: bool) -> void:
 		_set_all("picture", Vector2(width, 200))
 	_heights_now = data.slice(128, 6528)
 	_take_heights(0, Image.create_from_data(80, 80, false, Image.FORMAT_L8, _heights_now))
+	var in_order := data.slice(128, 6528)
+	in_order.sort()
+	_highest.append(in_order[-1])
+	_highest = _highest.slice(-6)  # native/motion.h keeps so many
+	highest = Array(_highest).max()
 	_look()
 	if not _on:
 		_on = true
 		_update()
 		show()
+	_fit_sea()
 
 
 ## A moment between two steps of the game: what `picture_motion` of the library returned.
@@ -207,6 +253,8 @@ func _look() -> void:
 	_set_all("roll", n[7])
 	_materials[0].set_shader_parameter("heading", n[5] / 1000.0)
 	var sea := _materials[1]
+	# So far below the horizon the sea hides the sky for sure: its highest wave lifts the end of the grid by so much.
+	_materials[0].set_shader_parameter("sea_to", 2.35 * (200 - n[18] / 65536.0) * (1 - 40.0 * highest / maxf(n[17], 1)))
 	sea.set_shader_parameter("left_end", Vector2(n[9], n[10]) / 65536)
 	sea.set_shader_parameter("right_end", Vector2(n[11], n[12]) / 65536)
 	sea.set_shader_parameter("eye_at", Vector2(n[13], n[14]) / 65536)
@@ -217,10 +265,18 @@ func _look() -> void:
 	sea.set_shader_parameter("foam_from", lerpf(0.8, 0.64, clampf((n[4] - 300) / 600.0, 0, 1)))
 
 
-## From NewLand; nothing if there is none.
-func set_land(values: Dictionary, ground := Callable()) -> void:
+## What the deck may hide, see NewDeck.
+func materials() -> Array[ShaderMaterial]:
+	return _materials
+
+
+## From NewLand; nothing if there is none. view: its picture, once all of it is seen: what it hides need not be drawn.
+func set_land(values: Dictionary, ground := Callable(), view: Texture2D = null) -> void:
 	land = values if values else {land_on = false}
 	_ground = ground
+	_set_all("land_solid", view != null)
+	if view:
+		_set_all("land_view", view)
 	for k: String in land:
 		_materials[1].set_shader_parameter(k, land[k])
 
