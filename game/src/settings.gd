@@ -108,6 +108,7 @@ func _ready() -> void:
 	_toggle(rows, "Correct the trade of other ships, prices differ more (off: as in the original)", "trade_fix", false)
 	_toggle(rows, "Save anywhere (off: only in a church, as in the original)", "save_anywhere", false)
 	_toggle(rows, "Autosave: in towns, at sea and when you quit (off: as in the original)", "autosave", false)
+	_toggle(rows, "Look for a new version when the start screen opens", "look_for_updates", true)
 
 	rows = _page("Keys")
 	for action: Key in ACTIONS:

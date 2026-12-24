@@ -274,10 +274,27 @@ if the game did not draw them, they would be missing in snapshots, which others 
 - Export presets for macOS, Windows and Linux are in `game/export_presets.cfg`. GitHub Actions builds all three.
 - `native/build_headless.sh` makes `work/headless`. The steps are listed at the top of `headless.cpp`.
 
+## Versions and updates
+
+- The version is `config/version` in `game/project.godot`. The start screen shows it in the lower left corner, and the macOS app gets it as its own.
+- When the start screen opens, `game/src/updater.gd` asks GitHub for the latest release, unless the player turned that off ("Look for a new version" in
+  the settings). It sends nothing but the request. Without an answer nothing is said; a private repository gives none.
+- A newer version shows as a sign beside the version. It opens a page (`game/src/update_page.gd`) with the text of the release and "Update and restart",
+  "Skip this version" and "Later". Where the update cannot be put in (a folder that cannot be written to, a release without a file for the
+  system), it offers the download page instead.
+- An update is only put in if its SHA-256 is the one GitHub keeps. The old files wait in `.sealegends-update` beside the program until the new
+  version starts; if a file cannot be moved, all go back.
+- To make a release: set `config/version`, commit, tag that commit `v<version>` with a message that tells players what is new, and push the tag. GitHub Actions
+  builds the three files and makes a draft of the release. Players see it once it is published there. The names of the files must stay as
+  they are in `build.yml`: the updater looks for them.
+- To see the page without a release, start from the source with `-- --fake-update=0.9.0`. To try a whole update, export two versions, serve the newer one
+  and a `latest.json` like GitHub's from your own computer, and start the older with `-- --update-test=<address of latest.json>`.
+
 ## Tests
 
 - `tools/cpu_check.py`: the interpreter against Unicorn, one random instruction at a time (usage at the top of the file).
 - `game/tests/library.gd`: the library loads; needs no original files.
+- `game/tests/updater.gd`: versions, releases and the exchange of the files; needs no original files and no network.
 - `game/tests/features.gd`: everything the port adds.
 - The other files in `game/tests/`: loaders and the script interpreter against the original files, and a run of the game in Godot.
 - `tools/anr.py`, `tools/land.py`, `tools/save.py`: check whole files.

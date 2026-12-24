@@ -12,6 +12,9 @@ push builds them, as artifacts `SeaLegends-macos`, `-windows` and `-linux` of th
 are not signed by a known developer, so a Mac that downloaded the app wants you to allow it once, in System Settings, Privacy & Security.
 To build it yourself, see `docs/runtime.md`.
 
+The start screen shows which version you have. When there is a newer one it says so, and can put it in and start again. For this it asks GitHub
+when the start screen opens; you can turn that off in the settings.
+
 The port adds these. The game itself plays as in the original, except for the changes below.
 
 | Key | Controller | |

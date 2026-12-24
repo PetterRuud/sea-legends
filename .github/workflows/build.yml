@@ -1,8 +1,11 @@
+# Builds the library and the apps for macOS, Windows and Linux. A tag v<version> also makes a release of them, as a draft: nobody sees it until it is
+# published on GitHub. How to: docs/runtime.md, "Versions and updates".
 name: Build
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -36,6 +39,7 @@ jobs:
           mkdir -p game/.godot && echo "res://sealegends.gdextension" > game/.godot/extension_list.cfg
           "godot/${{ matrix.run }}" --headless --path game --import
           "godot/${{ matrix.run }}" --headless --path game -s tests/library.gd
+          "godot/${{ matrix.run }}" --headless --path game -s tests/updater.gd
       - uses: actions/upload-artifact@v7
         with:
           name: library-${{ matrix.system }}
@@ -47,6 +51,15 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
+      - name: Read the version
+        run: |
+          version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' game/project.godot)
+          test -n "$version"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error file=game/project.godot::The tag is $GITHUB_REF_NAME, but config/version says $version"
+            exit 1
+          fi
+          echo "NAME=SeaLegends-v$version" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
         with:
           pattern: library-*
@@ -72,3 +85,40 @@ jobs:
         with: { name: SeaLegends-windows, path: export/windows }
       - uses: actions/upload-artifact@v7
         with: { name: SeaLegends-linux, path: export/linux }
+      # The names and what is in the files are what the update inside the app looks for (game/src/updater.gd).
+      - name: Pack them for a release
+        run: |
+          mkdir release
+          cp export/macos/SeaLegends.zip "release/$NAME-macOS-universal.zip"
+          (cd export/windows && zip -X -q -r "../../release/$NAME-Windows-x64.zip" .)
+          chmod 755 export/linux/SeaLegends.x86_64
+          tar -C export/linux --owner=0 --group=0 -czf "release/$NAME-Linux-x64.tar.gz" $(ls export/linux)
+          unzip -l "release/$NAME-macOS-universal.zip" | grep -q "Sea Legends.app/Contents/MacOS/Sea Legends"
+          unzip -l "release/$NAME-Windows-x64.zip" | grep "sealegends.*dll"
+          tar -tzf "release/$NAME-Linux-x64.tar.gz" | grep "sealegends.*so"
+          ls -l release
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with: { name: release, path: release, if-no-files-found: error }
+
+  release:
+    needs: export
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: release, path: release }
+      # The text is the message of the tag, without its signature. The app shows its first lines.
+      - name: Make a draft of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          read -r kind sha < <(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.type + " " + .object.sha')
+          message=""
+          if [ "$kind" = tag ]; then
+            message=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message | sed '/^-----BEGIN .* SIGNATURE-----/,$d')
+          fi
+          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Sea Legends ${tag#v}" --notes "$message"

@@ -18,11 +18,14 @@ var _items: Array[Dictionary] = []
 var _current := 0
 var _palette_shift := 0
 var _autosave := ""  # what "Continue" loads; the quick save when empty
+var _updater := Updater.new()
+var _corner := HBoxContainer.new()  # the version, and a sign when there is a newer one
 
 
 func _ready() -> void:
 	theme = Style.theme()
 	setup.add_title(31)
+	_show_version()
 	resized.connect(_place)
 	_place.call_deferred()
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
@@ -55,6 +58,52 @@ func _ready() -> void:
 		_ready_to_play()
 	else:
 		%Choose.grab_focus()
+	add_child(_updater)
+	_updater.found.connect(_tell_of_update)
+	if GameData.setting("look_for_updates", true):
+		_updater.check(GameData.setting("skipped_update", ""))
+	get_tree().create_timer(5).timeout.connect(Updater.clean_up)  # by then the program before an update has ended
+
+
+func _show_version() -> void:
+	var version := Label.new()
+	version.text = "Version " + Updater.current_version()
+	version.add_theme_font_size_override("font_size", 13)
+	version.add_theme_color_override("font_color", Color.WHITE)
+	version.add_theme_color_override("font_outline_color", Color(Style.INK, 0.85))
+	version.add_theme_constant_override("outline_size", 5)
+	_corner.add_child(version)
+	_corner.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_corner.add_theme_constant_override("separation", 10)
+	add_child(_corner)
+	_corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 10)
+	_corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
+func _tell_of_update(release: Dictionary) -> void:
+	var sign_ := Button.new()
+	sign_.text = "%s is out" % release.version
+	sign_.add_theme_font_size_override("font_size", 13)
+	sign_.add_theme_stylebox_override("normal", SignBox.new(Style.LIT))
+	_corner.add_child(sign_)
+	sign_.pressed.connect(func() -> void:
+		var page := UpdatePage.new(_updater, release)
+		setup.hide()
+		_corner.hide()
+		add_child(page)
+		page.closed.connect(func(skipped: bool) -> void:
+			page.queue_free()
+			setup.show()
+			_corner.show()
+			if skipped:
+				GameData.save_setting("skipped_update", release.version)
+				sign_.queue_free()
+				play.grab_focus()
+			else:
+				sign_.grab_focus()))
+	if Updater.argument("--update-test"):
+		sign_.pressed.emit()
+		_updater.install(release)
 
 
 ## The comment at the top of a shader, which holds its licence.
@@ -139,6 +188,7 @@ func _on_folder_chosen(path: String) -> void:
 
 func _browse() -> void:
 	setup.hide()
+	_corner.hide()
 	harbour.hide()
 	for archive_name in GameData.archive_names():
 		var archive := GameData.archive(archive_name)
