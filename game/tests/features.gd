@@ -53,7 +53,7 @@ func button(which: JoyButton, down: bool) -> void:
 
 
 func shot(name: String) -> void:
-	await RenderingServer.frame_post_draw
+	await process_frame; RenderingServer.force_draw(false)
 	root.get_texture().get_image().save_png(out.path_join(name + ".png"))
 
 
@@ -360,7 +360,7 @@ func _run() -> void:
 		var middle := InputEventMouseMotion.new()
 		middle.position = root.size / 2
 		Input.parse_input_event(middle)
-		await wait(0.1)
+		await wait_for(func() -> bool: return scene._pointer.distance_to(Vector2(320, 240)) < 2, 3)
 		check("the pointer is where it was", scene._pointer.distance_to(Vector2(320, 240)) < 2, scene._pointer)
 		var saved: PackedByteArray = game.save_state()
 		check("saves and loads in a wide battle", game.load_state(saved) == "")
