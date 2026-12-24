@@ -67,6 +67,8 @@ func _run() -> void:
 	data.save_setting("save_anywhere", false)
 	data.save_setting("keys", {})
 	data.save_setting("fencing_keys", {})
+	if FileAccess.file_exists("user://icons_with_people.bin"):
+		DirAccess.remove_absolute("user://icons_with_people.bin")  # so that they are made
 
 	var settings: GDScript = load("res://src/settings.gd")
 	var bindings := {KEY_ALT: KEY_F, KEY_F: KEY_ALT}
@@ -438,11 +440,12 @@ func _run() -> void:
 		scene._close_menu()
 		check("prepared without a pause", Time.get_ticks_msec() - pressed < 150, Time.get_ticks_msec() - pressed)
 		await wait(1.5)
-		check("new icons in the main menu", scene._icons != null and scene._icons._places.size() == 21, scene._icons._places.size())
+		check("new icons in the main menu", scene._icons != null and scene._icons._places.size() >= 21, scene._icons._places.size())
+		await _icons_with_people(data)
 		await shot("10_icons_menu")
 		scene.move_pointer(Vector2(25, 200) - scene._pointer)
 		await wait(0.3)
-		check("one of them under the pointer", scene._icons._places.size() == 21 and scene._icons._covered, scene._icons._places.size())
+		check("one of them under the pointer", scene._icons._places.size() == 25 and scene._icons._covered, scene._icons._places.size())
 		await shot("10_icons_pointer")
 		if RenderingServer.get_rendering_device():
 			data.save_setting("look", 3)
@@ -452,7 +455,7 @@ func _run() -> void:
 			data.save_setting("look", 0)
 		check("loads a shop", game.load_state(FileAccess.get_file_as_bytes(args[5])) == "")
 		await wait(0.5)
-		check("new icons in the shop", scene._icons._places.size() == 24, scene._icons._places.size())
+		check("new icons in the shop", scene._icons._places.size() == 27, scene._icons._places.size())
 		await shot("10_icons_shop")
 		var texts: Array = scene._icons.text.texts()
 		check("text in a real font", "Captain: Richard Gray" in texts and "Cannon 16 lb" in texts and "0.3" in texts and "20" in texts, texts)
@@ -662,6 +665,39 @@ func people() -> Array:
 		if layer.visible:
 			names.append("glass" if layer.kind == 2 else scene._people._pictures.find_key(layer.picture))
 	return names
+
+
+## They are made while the game runs, as soon as "New graphics" is on for the first time, and kept for the next start. In the main menu.
+func _icons_with_people(data: Node) -> void:
+	var people: GDScript = load("res://src/icon_people.gd")
+	await wait_for(func() -> bool: return scene._icons._places.size() == 25, 60)
+	check("and those with people", scene._icons._places.size() == 25 and people.textures.size() == 20, scene._icons._places.size())
+	check("painted if this computer can", people.painted == (scene._painter != null), people.painted)
+	var read := func() -> Array:
+		people.textures.clear()
+		var clock := Time.get_ticks_usec()
+		people.read(data.archive("PERSON.RES"))
+		return [people.textures.size(), (Time.get_ticks_usec() - clock) / 1000]
+	var again: Array = read.call()
+	check("they are kept", again[0] == 20 and again[1] < 60, again)
+	var good := FileAccess.get_file_as_bytes(people.KEPT)
+	var write := func(what: PackedByteArray) -> void: FileAccess.open(people.KEPT, FileAccess.WRITE).store_buffer(what)
+	write.call(good.slice(0, good.size() / 2))
+	check("half a file is of no use", read.call()[0] == 0)
+	var spoilt := good.duplicate()
+	for i in 200:
+		spoilt[good.size() * 3 / 4 + i] ^= 255
+	write.call(spoilt)
+	check("nor a damaged one", read.call()[0] == 0)
+	var file := FileAccess.open_compressed(people.KEPT, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	var other := PackedByteArray()
+	other.resize(65 + 20 * 144 * 144 * 4)
+	other.fill(65)
+	file.store_buffer(other)
+	file.close()
+	check("nor one of another version", read.call()[0] == 0)
+	write.call(good)
+	check("and the good one is", read.call()[0] == 20)
 
 
 func all_painted() -> bool:

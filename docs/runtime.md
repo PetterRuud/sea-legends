@@ -203,7 +203,8 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
   puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.
 - `game/src/new_icons.gd` draws the new ones there. Whatever covers an icon, such as the pointer, stays in front.
 - The buttons for exit, shop, shipyard and main menu have the same pictures and are replaced too, and so are the arrows and the button
-  to the sea (`art/buttons.py`, `art/sea.py`). The ten icons with people stay.
+  to the sea (`art/buttons.py`, `art/sea.py`).
+- The ten icons with people are made on the player's computer, see below. Until they are there the original's stay.
 - An icon that something large covers, or in front of an unknown background, stays as it is.
 - The search takes about 1 ms for each picture of 640x480 and none for other sizes.
 - `native/texts.h` reads the text in the same way: each letter is an exact copy of one in the fonts of the player's own `BATTLE.RES`, in
@@ -303,6 +304,23 @@ page before a battle.
   pictures of the towns are the painted places of the player's own `SCENE.RES`, painted anew and made small, under our own sky.
 - The pictures are made by `art/menu_wood.py` from renders of `menu_page.py`, `menu_pale.py` and `ship_pictures.py`. Colours and sizes of the look are at the head
   of `menu_wood.py`, `menu_page.gdshader` and `new_pages.gd`.
+
+### The icons with people
+
+Ten icons and three buttons show people: hero, boatswain, captain, sailor, gunner, fighter, person, crew, prisoner and the team of the credits. The people are the
+player's own, from thirteen pictures of `PERSON.RES`; only numbers and our own things are shipped.
+
+- `game/src/icon_people.gd` reads the pictures as `new_people.gd` does and has them painted by `painter.gd`, after everybody who can be seen. Where the card cannot do it, they
+  are only made larger, and the icons are a little rougher.
+- `game/src/icon_kit.gd` puts the icons together in a thread. A recipe says which picture, which outline of it, which areas get which colour (light and shade stay), and where it
+  stands. Then come the shadow and the edge of the other icons. The hero stands before blue, as in the original.
+- Cannon, sword, sail, spyglass, bars and computer are models of `art/icon_things.py`, in `game/data/icons`.
+- The result is kept in the player's folder, `icons_with_people.bin` (0.8 MB), with a checksum. It is made again when the file is damaged, when the player's files are others, when `VERSION` in `icon_people.gd` goes up (do that
+  after every change of recipes, things or painter), or when there was no network and now there is one.
+- If there is a `game/data/people/hero45.webp` or `per50101.webp`, the icon of the hero or the boatswain shows that portrait.
+- As the library has to find them in any case, they are in its list from the beginning, with the number for "stays as it is"; `NewIcons.show_people` puts in their own.
+- On an M1 Pro they are there about 6 s after the game began the first time: up to 0.5 s for reading, 4 to 5 s for painting a little in each frame, 1.2 s for putting them
+  together. From then on it takes 7 ms, on the start screen.
 
 ## Building
 

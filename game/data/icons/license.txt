@@ -1,0 +1,2 @@
+These pictures are made for this port: the models and materials are code (art/icon_things.py), with nothing from others.
+The people in the icons are not here. They come from the player's own copy of the game, see game/src/icon_people.gd.

@@ -146,13 +146,13 @@ def rod(a, b, r, mat, r2=None):
     return o
 
 
-def scene(target, distance, height, turn, size, out, far=1):
+def scene(target, distance, height, turn, size, out, far=1, pixels=512, ground=True):
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     s.cycles.samples, s.cycles.use_denoising = 24 if DRAFT else 128, True
     s.render.film_transparent = True
     s.cycles.film_transparent_glass = True
-    s.render.resolution_x = s.render.resolution_y = 256 if DRAFT else 512
+    s.render.resolution_x = s.render.resolution_y = 256 if DRAFT else pixels
     s.view_settings.view_transform = "AgX"
     s.view_settings.look = "AgX - High Contrast"
     s.view_settings.exposure = 0.05
@@ -179,6 +179,9 @@ def scene(target, distance, height, turn, size, out, far=1):
     # Only its shadow is seen.
     g = mesh("g", [(-20, -20, 0), (20, -20, 0), (20, 20, 0), (-20, 20, 0)], [(0, 1, 2, 3)])
     g.is_shadow_catcher = True
+    g.hide_render = not ground
+    if out.endswith(".webp"):
+        s.render.image_settings.file_format, s.render.image_settings.color_mode, s.render.image_settings.quality = "WEBP", "RGBA", 92
     s.render.filepath = out
     bpy.ops.render.render(write_still=True)
 
@@ -1559,7 +1562,7 @@ def heroflg():
     return flag(lambda u, v: (0.42, 0.42, 0.42))
 
 
-def fit(up, turn, out):
+def fit(up, turn, out, **more):
     """Looks from `up` degrees above the ground, at a distance where everything can be seen."""
     d = Vector((math.sin(turn), -math.cos(turn), math.tan(math.radians(up))))
     q = (-d).to_track_quat("-Z", "Y")
@@ -1575,7 +1578,7 @@ def fit(up, turn, out):
     middle = x * (max(a) + min(a)) / 2 + y * (max(b) + min(b)) / 2 + d.normalized() * (max(z) + min(z)) / 2
     size = max(max(a) - min(a), max(b) - min(b)) * 1.12
     far = 9 / d.length
-    scene(middle, far, far * d.z, turn, size, out, size / 2.5)
+    scene(middle, far, far * d.z, turn, size, out, size / 2.5, **more)
 
 
 OTHERS = """balls hull sails info letter shop verf coldst diofmon diofsun exit exitn jewel load save pistol powder sound
@@ -1583,11 +1586,12 @@ cacao coffee cotton leather linen orug sugar tobacco detail dyes food knife maho
 new wait cloth ani engflg frflg spflg duflg slbook diary trade pirflg heroflg mmenu""".split()
 SIX = ["money", "bag", "cannon", "ship", "map", "wine"]
 
-for name in ARGS[1:] or SIX + OTHERS:
-    clear()
-    view = globals()["cloth_" if name == "cloth" else name]()
-    bpy.context.view_layer.update()
-    if len(view) == 2:
-        fit(*view, f"{ARGS[0]}/{name}.png")
-    else:
-        scene(*view, f"{ARGS[0]}/{name}.png")
+if __name__ == "__main__":
+    for name in ARGS[1:] or SIX + OTHERS:
+        clear()
+        view = globals()["cloth_" if name == "cloth" else name]()
+        bpy.context.view_layer.update()
+        if len(view) == 2:
+            fit(*view, f"{ARGS[0]}/{name}.png")
+        else:
+            scene(*view, f"{ARGS[0]}/{name}.png")

@@ -36,8 +36,9 @@ a fade, you also see "Enhanced".
 
 Changes to the game. Each can be turned off in the settings:
 
-- **New graphics** (off unless you turn it on). So far 57 of the menu icons, the arrows and the button to the sea, made
-  anew. The icons with people are still the original's.
+- **New graphics** (off unless you turn it on). The menu icons, the arrows and the button to the sea are made
+  anew. The ten icons with people show the original's people, repainted and dressed as in the original's icons; your computer makes them
+  once, a few seconds after the first start.
   The text in menus, lists and conversations is written in a real font, Josefin Slab.
   The pages of the menus are a new board of polished wood with a gold chain, in sharp detail up to 4K, and so are the boxes, their buttons and scroll bars. The
   small pictures of ships and towns have a new frame.

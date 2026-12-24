@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dwt260ckqb76s"
+path="res://.godot/imported/sword.webp-9dac2170af15b0ba160be5043790fb62.image"
+
+[deps]
+
+source_file="res://data/icons/sword.webp"
+dest_files=["res://.godot/imported/sword.webp-9dac2170af15b0ba160be5043790fb62.image"]
+
+[params]
+
