@@ -25,7 +25,7 @@ const SMALL := Vector2i(64, 64)  # the picture of them while there are none
 ## The first picture with something new in it would be late, because the engine would have to wait until the graphics card's programs for it are ready. So
 ## it stands there for some pictures while the camera sees nothing: then they are made in the background. (The number of samples must be that of the project.)
 const AHEAD := 12
-const REST := 10.0  # seconds without any until it is so small
+const REST := 3.0  # seconds without any until it is so small
 ## Where the lanterns hang: the middle of each glow in the models. To ask the mesh for it would make everything wait for the graphics card.
 const LAMPS: Dictionary[String, Array] = {
 	warship = [Vector3(-2.393856525, 13.960021973, 26.896337509), Vector3(-0.000036478, 14.79679966, 27.007137299), Vector3(2.393856525, 13.960021973, 26.896337509)],

@@ -370,6 +370,21 @@ func _run() -> void:
 		scene._close_menu()
 		await wait_for(func() -> bool: return game.picture_deck().is_empty() and game.picture_sea().is_empty(), 5)
 		check("and the original's is back", game.picture_deck().is_empty() and game.picture_sea().is_empty() and scene._deck == null and scene._sky == null and scene._ships == null and scene._rain.is_empty() and game.picture_ships().is_empty() and game.picture_effects().is_empty() and scene._land == null and game.picture_land().is_empty())
+		await wait(1)
+		var held := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0
+		check("nothing of it stays on the graphics card", held < 200, held)
+		for ship in NewShips.NAMES:
+			var glow := PackedVector3Array()
+			var model := (load("res://data/ships/%s.glb" % ship) as PackedScene).instantiate()
+			var mesh := (model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+			for i in mesh.get_surface_count():
+				if mesh.surface_get_material(i).resource_name == "glow":
+					var corners: PackedVector3Array = mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+					for k in range(0, corners.size(), 4):
+						glow.append(corners[k])
+			model.free()
+			var lamps := PackedVector3Array(NewShips.LAMPS[ship])
+			check("the lanterns of the %s are where its model has them" % ship, glow.size() == lamps.size() and range(glow.size()).all(func(i: int) -> bool: return glow[i].distance_to(lamps[i]) < 0.001), glow)
 		var middle := InputEventMouseMotion.new()
 		middle.position = root.size / 2
 		Input.parse_input_event(middle)

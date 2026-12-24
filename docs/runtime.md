@@ -50,6 +50,31 @@ The game's thread must do little, above all while the game only waits, and still
 - After a change here: `cpu_test <count>` runs random programs both ways (see Tests). Whole games were compared too, with random keys, settings, saves and loads: 752 saved states, with the whole
   state of the machine, the sound and the pictures the same at every moment.
 
+## The graphics card
+"New graphics" has more pictures than a graphics card should hold, and every picture of the screen must be ready in 8 ms. So:
+
+- With the setting off nothing of it is there. With it, each screen has only its own: what is not needed goes after some seconds (`REST`, `KEEP`, `SEA_STAYS`). All of the
+  sea (`_open_sea` in `game.gd`: sky, land, ships, smoke, decks) is there at sea and where that is near: at the map of the sea and beside the boatswain
+  (`NewPapers.leads_to_sea`). When a saved moment at sea is loaded, the game waits until all is read (`_take_picture`).
+- Large files are read by `Files` (`files.gd`), one after the other, in a thread of its own. The engine (4.8) keeps a buffer for each large picture that is brought to the card at
+  the same time, for ever, so pictures made by other threads go through `Files.upload` and there are only two such buffers. It also keeps for ever what a task of its
+  `WorkerThreadPool` reads with `load()`: tasks must use `Files.read` only for what stays anyway.
+- On macOS the engine takes memory in blocks of 128 MB and gives a block back when nothing is left in it, so after a large screen little came back. `godot.cpp` sets
+  `GODOT_MTL_SYNC_MODE=none` before the engine starts drawing: then each picture has its own memory. The engine cannot measure the time of the graphics card in that mode:
+  set the variable to `barriers` for that.
+- Pictures with import mode 4 (Basis Universal) stay compressed on the card: ASTC on a Mac, BC7 on Windows and Linux. Only those where the difference cannot be seen at 100%: not the sky, whose
+  soft colours would get steps, not the instruments and pages. Both sides must be a multiple of 4, or the engine doubles a row in the middle: `art/deck.py` adds
+  one below.
+- The pictures of the ships and of the land (`SubViewport`) are 64x64 while nobody sees them.
+- Nothing may ask the card for anything (`get_image`, `surface_get_arrays`): everything waits for it. So the places of the lanterns are written down in
+  `new_ships.gd`.
+- Shaders are only compiled when they are first used. `game.gd` does that for all of them after the start, one every four pictures, and keeps them. What the card itself needs
+  for them is made in the background, but only once something is there that uses them, and the first picture waits for it. So ships and land stand there for some pictures with a
+  camera that sees nothing (`NewShips.AHEAD`), and the land is then drawn unseen, small and large, before it is shown. The engine only knows the number of samples of
+  the project, so `msaa_3d` there must be that of the ships and the land.
+- That is kept by the system. Only the first time ever, or after an update, it takes two seconds for the ships. Then they come once at the start, where nobody waits for
+  them (`_shaders_new`).
+
 ## Quick saves
 A quick save is a snapshot of the whole machine: memory, processor, screen, sound card and open files. It works in the middle of
 a battle or a sentence. Continuing from one gives exactly the same picture and sound as never having stopped; tested in the

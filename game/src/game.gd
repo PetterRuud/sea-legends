@@ -9,7 +9,7 @@ const SOUND_RATE := 49716.0  # what the emulated sound card makes
 const SHIPS_AT := 6432  # in what picture_motion of the library returns
 const REPAINT_AT_ONCE := 45.0  # milliseconds
 const SEA := NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART | NewLand.ART | NewPieces.ART  # for set_deck_art
-const SEA_STAYS := 10.0  # seconds
+const SEA_STAYS := 10.0  # seconds in a town; elsewhere longer, because after a battle the voyage goes on
 const SCANCODES := {
 	KEY_ESCAPE: 0x01, KEY_1: 0x02, KEY_2: 0x03, KEY_3: 0x04, KEY_4: 0x05, KEY_5: 0x06, KEY_6: 0x07, KEY_7: 0x08, KEY_8: 0x09,
 	KEY_9: 0x0a, KEY_0: 0x0b, KEY_MINUS: 0x0c, KEY_EQUAL: 0x0d, KEY_BACKSPACE: 0x0e, KEY_TAB: 0x0f, KEY_Q: 0x10, KEY_W: 0x11,
@@ -532,7 +532,7 @@ func _look_after_sea(delta: float) -> void:
 	_sea_left = 0.0 if near else _sea_left + delta
 	if near and _deck == null:
 		_open_sea()
-	elif _deck and _sea_left > SEA_STAYS:
+	elif _deck and _sea_left > (SEA_STAYS if _places.visible else SEA_STAYS * 6):
 		_close_sea()
 	if _sky and mode == 0:
 		_sky.expect(_places.weather())
