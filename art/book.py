@@ -132,8 +132,11 @@ def solid(name, colour, height, metal, rough):
 	gx, gy = (cv2.Sobel(height, cv2.CV_32F, *d, ksize=3) / 8 for d in ((1, 0), (0, 1))); n = np.stack([-gx, gy, np.ones_like(height)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
 	save(f'{name}.webp', colour, 86); save(f'{name}_way.webp', np.dstack([n[..., 0] * .5 + .5, n[..., 1] * .5 + .5, np.clip(metal * .5 + (1 - rough) * .5, 0, 1)]), 90)
 
-def cover(files, name, words, size, y, pitch, brass, gold, turned):
+def cover(files, name, words, size, y, pitch, brass, gold, turned, gap=0):
+	"""gap: so far from the letters the pressed lines stop."""
 	h, w = H * T, W * T; base, b = leather(files, h, w); line, small = pressed(); yy, xx = np.mgrid[0:h, 0:w].astype(np.float32) / T
+	title = written(files, words, size, w, h, W / 2 + (10 if not turned else -10), y, pitch)
+	if gap: near = 1 - soft(cv2.dilate((title > .3).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * gap * T + 1,) * 2)).astype(np.float32), 1.2 * T); line = line * near; small = small * near
 	hm = b * 1.0 * T - soft(line, .5 * T) * 1.5 * T - soft(small, .4 * T) * .6 * T - np.exp(-((xx - 25) / 3.0) ** 2) * 5 * T  # the joint next to the spine
 	for d in (W - xx, yy, H - yy): hm -= np.clip(8 - d, 0, 8) ** 2 * .05 * T
 	o = base * (1 - .45 * soft(line, 1.0 * T))[..., None]; metal = np.zeros((h, w), np.float32)
@@ -141,8 +144,7 @@ def cover(files, name, words, size, y, pitch, brass, gold, turned):
 		X = W - xx; m = soft((X < 62) & (Y < 16) | (X < 16) & (Y < 88) | (np.hypot(X - 20, Y - 20) < 26), 2.6 * T); m = np.clip((m - .5) * 9 + .5, 0, 1); r = np.hypot(X - 20, Y - 20)
 		up = soft(m, 1.6 * T) * 6 * T + np.exp(-((r - 14) / 2.2) ** 2) * 3 * T + np.exp(-(r / 5) ** 2) * 5 * T - np.exp(-((np.minimum(X, Y) - 11) / 1.2) ** 2) * (r > 24) * 2 * T
 		o *= (1 - .5 * np.roll(soft(m, 3 * T), 4 * T, 0))[..., None]; o = o * (1 - m[..., None]) + np.array(brass) * m[..., None]; hm = hm * (1 - m) + up * m * .55; metal = np.maximum(metal, m)
-	m = written(files, words, size, w, h, W / 2 + (10 if not turned else -10), y, pitch)
-	if turned: m = m[:, ::-1]; # this side is seen from the back of the book, with the spine at the right: everything is mirrored, the words are not
+	m = title[:, ::-1] if turned else title; # this side is seen from the back of the book, with the spine at the right: everything is mirrored, the words are not
 	dist = cv2.distanceTransform((m > .5).astype(np.uint8), cv2.DIST_L2, 5) / T; up = soft(np.sqrt(np.minimum(dist, 3.0) * 3.0), .45 * T) * .62 * T + b * .55 * T; o *= (1 - .6 * np.clip(np.roll(soft(m, 1.3 * T), (int(1.6 * T), int(1.1 * T)), (0, 1)) * 1.3, 0, 1))[..., None]
 	o = o * (1 - m[..., None]) + np.array(gold) * m[..., None]; hm = hm * (1 - m) + up * m; metal = np.maximum(metal, m); side = (lambda v: v[:, ::-1]) if turned else (lambda v: v); solid(name, side(o), side(hm), side(metal), side(.62 - .12 * b + .1 * line - .36 * metal))
 
@@ -160,5 +162,5 @@ def ends():
 if __name__ == '__main__':
 	files = sys.argv[1]; which = sys.argv[2:] or ['paper', 'cover', 'ends']; os.makedirs(OUT, exist_ok=True)
 	if 'paper' in which: paper(files)
-	if 'cover' in which: cover(files, 'front', ['Sea', 'Legends'], 88, 352, 70, (.95, .68, .30), (.98, .72, .30), False); cover(files, 'back', ['The End'], 82, 372, 0, (.72, .40, .20), (.80, .45, .22), True); spine(files)
+	if 'cover' in which: cover(files, 'front', ['Sea', 'Legends'], 116, 348, 92, (.95, .68, .30), (.98, .72, .30), False, 9); cover(files, 'back', ['The End'], 82, 372, 0, (.72, .40, .20), (.80, .45, .22), True); spine(files)
 	if 'ends' in which: ends()
