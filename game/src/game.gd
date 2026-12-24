@@ -47,6 +47,7 @@ var _icons: NewIcons  # while "New graphics" is on
 var _icons_wanted := false  # as soon as they are prepared
 var _people: NewPeople  # also with "New graphics"
 var _painter: Painter  # makes them; null if this computer cannot
+var _places: NewPlaces  # the towns and rooms behind them
 var _deck: NewDeck  # and these
 var _sky: NewSky
 var _land: NewLand
@@ -145,6 +146,8 @@ func _process(delta: float) -> void:
 		if _films:
 			_films.show_film(_game.picture_film())
 		show_picture(pixels, _game.picture_width(), _game.picture_height(), _game.picture_changes() if _repaint else PackedVector2Array())
+		if _places:
+			_places.show_place(_game.picture_place(), _texture)
 		if _people:
 			_people.show_people(_game.picture_people())
 		if _icons:
@@ -160,7 +163,7 @@ func _process(delta: float) -> void:
 			_ships.show_ships(ships, effects, _sky)
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
-	elif _repaint and _stale and not (_films and _films.covers()):
+	elif _repaint and _stale and not _is_covered():
 		_repaint_rest()
 	_play(_game.take_sound())
 	_autosave.update(_game)
@@ -275,6 +278,7 @@ func _close_menu() -> void:
 	_look = GameData.setting("look", SettingsPanel.Look.SHARP)
 	_prepare_icons()
 	_prepare_people()
+	_prepare_places()
 	_prepare_deck()
 	_prepare_films()
 	_prepare_repaint()
@@ -313,7 +317,7 @@ func show_picture(pixels: PackedByteArray, width: int, height: int, changes := P
 		_choose_shader()
 	if _repaint:
 		_pixels = pixels
-		if _films and _films.covers():
+		if _is_covered():
 			_stale = true  # nobody sees it
 		else:
 			_repaint_changes(changes)
@@ -325,6 +329,10 @@ func show_picture(pixels: PackedByteArray, width: int, height: int, changes := P
 		else:
 			_sides = ImageTexture.create_from_image(image)
 			sides.texture = _sides
+
+
+func _is_covered() -> bool:
+	return (_films and _films.covers()) or (_places and _places.covers())
 
 
 ## Scenes are painted in 640x480; battle and fencing in 320x200. Animations are 320x400, and their text stays clearer as a painting.
@@ -387,6 +395,21 @@ func _prepare_people() -> void:
 		if _painter:
 			_painter.queue_free()
 			_painter = null
+
+
+## Under the people, who are painted by the same painter and stand in the same light.
+func _prepare_places() -> void:
+	if (_people != null) == (_places != null):
+		return
+	if _people:
+		_places = NewPlaces.new(_game, _painter)
+		_places.light_changed.connect(_people.set_light)
+		picture.add_child(_places)
+		picture.move_child(_places, _people.get_index())
+	else:
+		_game.set_places(false)
+		_places.queue_free()
+		_places = null
 
 
 func _prepare_deck() -> void:

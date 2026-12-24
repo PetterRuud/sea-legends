@@ -57,6 +57,13 @@ class Layer:
 		material = made
 		set_notify_transform(true)
 
+	func set_light(values: Dictionary) -> void:
+		var made := material as ShaderMaterial
+		for name_: String in values:
+			made.set_shader_parameter(name_, values[name_])
+		if values.is_empty():
+			made.set_shader_parameter("in_place", false)
+
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_TRANSFORM_CHANGED or what == NOTIFICATION_ENTER_TREE:
 			NewWords.place(self)
@@ -69,6 +76,7 @@ class Layer:
 			return
 		if picture == null or picture.texture == null:
 			return
+		(material as ShaderMaterial).set_shader_parameter("figure", kind == Kind.FIGURE)
 		modulate.a = picture.shown
 		if kind == Kind.PORTRAIT:
 			draw_rect(part.grow(-WOOD / 2.0), behind)
@@ -95,6 +103,7 @@ var _read: Picture
 var _people: ResArchive  # its own, as a file cannot be used from two threads
 var _scenes: ResArchive
 var _bright: Array[Color] = []  # the colours of the hero's scene
+var _light := {}  # of the place they are in, see new_places.gd
 
 
 ## `painter` may be null; then there are only the pictures of the folder above.
@@ -147,10 +156,18 @@ func show_people(data: PackedByteArray) -> void:
 		_wish()
 
 
+## The light in the new painting of a place falls on the figures too: uniforms of place_light.gdshaderinc. Without any they have that of the original's picture.
+func set_light(values: Dictionary) -> void:
+	_light = values
+	for layer in _layers:
+		layer.set_light(values)
+
+
 func _place(i: int, data: PackedByteArray, at: int) -> void:
 	if i == _layers.size():
 		var made := Layer.new(_frame, _front)
 		(made.material as ShaderMaterial).set_shader_parameter("layer", i)
+		made.set_light(_light)
 		_layers.append(made)
 		add_child(made)
 	var name_ := data.slice(at, at + 12).get_string_from_ascii()

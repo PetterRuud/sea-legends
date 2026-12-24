@@ -1,6 +1,10 @@
 shader_type canvas_item;
 // The new people, portraits and the glass behind the words. Leaves out what something else of the original's picture is in front of.
 
+#include "res://shaders/place_light.gdshaderinc"
+
+uniform bool figure = false;
+uniform bool in_place = false;  // the figures stand in the light of the new painting of the place, and not in the original's
 uniform sampler2D front : filter_nearest, repeat_disable;  // for each of its pixels a bit for each layer: 8 in red and 8 in green
 uniform int layer;
 // Where the picture is, as in new_icons.gdshader.
@@ -20,8 +24,10 @@ float covered(ivec2 p) {
 }
 
 void fragment() {
-	COLOR = texture(TEXTURE, UV, -0.5) * tint;
-	vec2 p = at * vec2(640.0, 480.0) - 0.5;
+	vec2 p = at * vec2(640.0, 480.0);
+	COLOR = texture(TEXTURE, UV, -0.5);
+	COLOR = vec4(figure && in_place ? lit(COLOR.rgb, p) * fade : COLOR.rgb * tint.rgb, COLOR.a * tint.a);
+	p -= 0.5;
 	ivec2 i = ivec2(floor(p));
 	vec2 f = fract(p);
 	float c = mix(mix(covered(i), covered(i + ivec2(1, 0)), f.x), mix(covered(i + ivec2(0, 1)), covered(i + ivec2(1, 1)), f.x), f.y);

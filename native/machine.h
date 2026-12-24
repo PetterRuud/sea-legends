@@ -7,6 +7,7 @@
 #include "icons.h"
 #include "texts.h"
 #include "people.h"
+#include "places.h"
 #include "le.h"
 #include "sound.h"
 #include "moments.h"
@@ -118,22 +119,23 @@ public:
 	u32 scratch(const std::string &text, u32 offset = 0) { memcpy(ptr(SCRATCH + offset, text.size() + 1), text.c_str(), text.size() + 1); return SCRATCH + offset; }
 
 	Moments<Machine> moments{ *this }; Deadline<Machine> deadline{ *this }; Repairs<Machine> repairs{ *this }; Scripts<Machine> scripts_{ *this };
-	Icons icons; std::vector<Icons::Hit> taken; Texts texts; std::vector<Written> written; People people; People::Room room; // what was taken out of the last picture
+	Icons icons; std::vector<Icons::Hit> taken; Texts texts; std::vector<Written> written; People people; People::Room room; Places places; Places::View place; // what was taken out of the last picture
 	// Takes the icons, the text and the people out of a picture. Without the pointer, which the game draws over them, nothing is hidden, and nothing changes while it moves.
 	void replace(std::vector<u8> &px, int w, int h) {
-		taken.clear(); written.clear(); room = {}; if (w != 640 || h != 480 || (!icons.on() && !texts.on() && !people.on)) return;
+		taken.clear(); written.clear(); room = {}; place = {}; if (w != 640 || h != 480 || (!icons.on() && !texts.on() && !people.on && !places.on)) return;
 		std::vector<Covered> pointer = lift(px, w, h);
 		const u64 mark = people.on ? people.mark(mem, SHIFT) : 0;
-		if (px != seen_ || memcmp(seen_pal_, pal_, 768) || icons.changed || texts.changed || people.changed || mark != seen_mark_) {
+		if (px != seen_ || memcmp(seen_pal_, pal_, 768) || icons.changed || texts.changed || people.changed || places.changed || mark != seen_mark_) {
 			seen_ = px; memcpy(seen_pal_, pal_, 768); icons.changed = texts.changed = false; seen_taken_ = icons.take(px, w, h, pal_); seen_written_ = texts.take(px, w, h, icons, pal_);
 			seen_mark_ = mark; people.changed = false; people.take(px, seen_, texts.ink(), mem, SHIFT, pal_, seen_room_); rest_ = px;
+			places.changed = false; places.look(px, texts.ink(), people.staying(seen_room_), seen_place_);
 		}
-		px = rest_; taken = seen_taken_; written = seen_written_; room = seen_room_;
+		px = rest_; taken = seen_taken_; written = seen_written_; room = seen_room_; if (places.on) place = seen_place_, place.wanted = Places::wanted(mem, SHIFT), place.bright = Places::bright(mem, SHIFT, pal_), places.clock(mem, SHIFT, place);
 		auto cover = [&](std::vector<u8> &front, int x, int y, int pw, int ph) { for (auto &c : pointer) if (c.x >= x && c.y >= y && c.x < x + pw && c.y < y + ph) front[(c.y - y) * pw + c.x - x] = 1; };
 		for (auto &t : taken) cover(t.front, t.x, t.y, t.w, t.h);
 		for (auto &t : written) cover(t.front, t.x - Texts::M, t.y - Texts::M, t.w + 2 * Texts::M, t.h + 2 * Texts::M);
 		for (size_t i = 0; i < room.layers.size(); i++) { const auto &l = room.layers[i]; for (auto &c : pointer) if (c.x >= l.x && c.y >= l.y && c.x < l.x + l.w && c.y < l.y + l.h) room.front[c.y * w + c.x] |= 1 << i; }
-		for (auto &c : pointer) px[c.y * w + c.x] = c.colour;
+		for (auto &c : pointer) { px[c.y * w + c.x] = c.colour; if (!place.front.empty()) place.front[c.y * w + c.x] = 1; }
 	}
 	// The picture as RGBA. Returns false while the screen is in text mode.
 	bool picture(std::vector<u8> &rgba, int &w, int &h) {
@@ -231,7 +233,7 @@ private:
 	void enter(Vector v) {
 		push(flags()); push(sel[CS]); push(eip); intf = false; load_seg(CS, v.sel); eip = v.off;
 	}
-	std::vector<u8> seen_, rest_; u8 seen_pal_[768] = {}; std::vector<Icons::Hit> seen_taken_; std::vector<Written> seen_written_; People::Room seen_room_; u64 seen_mark_ = 0; // the last picture without the pointer, and what came of it
+	std::vector<u8> seen_, rest_; u8 seen_pal_[768] = {}; std::vector<Icons::Hit> seen_taken_; std::vector<Written> seen_written_; People::Room seen_room_; Places::View seen_place_; u64 seen_mark_ = 0; // the last picture without the pointer, and what came of it
 	// Puts back what is behind the pointer. The game keeps its place, its picture and the part of the screen it covers. Nothing is done when they do not fit the picture.
 	struct Covered { int x, y; u8 colour; };
 	std::vector<Covered> lift(std::vector<u8> &px, int w, int h) {
