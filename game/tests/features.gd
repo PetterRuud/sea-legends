@@ -185,8 +185,14 @@ func _run() -> void:
 	rates[0].select(0)
 	rates[0].item_selected.emit(0)
 	check("and set free again", data.setting("frame_rate", 60) == 0 and Engine.max_fps == 0, Engine.max_fps)
-	scene.menu._panel._tabs.current_tab = 2
+	scene.menu._panel._tabs.current_tab = 1
 	await wait(0.2)
+	await shot("6_settings_sound")
+	var original := (scene.menu._panel as Node).find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Original keys")
+	check("only the pages of keys can go back to the original's", not original[0].visible)
+	scene.menu._panel._tabs.current_tab = 3
+	await wait(0.2)
+	check("there they can", original[0].visible)
 	await shot("6_settings_keys")
 	# Move "Fire" to F, which nothing else uses.
 	scene.menu._panel._wait_for_key(KEY_ALT)

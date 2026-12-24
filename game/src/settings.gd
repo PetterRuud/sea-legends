@@ -78,15 +78,7 @@ func _ready() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(_tabs)
 
-	var rows := _page("Picture and sound")
-	var volume := HSlider.new()
-	volume.max_value = 1.0
-	volume.step = 0.05
-	volume.value = GameData.setting("volume", 1.0)
-	volume.value_changed.connect(func(v: float) -> void: _change("volume", v))
-	_row(rows, "Volume", volume)
-	_toggle(rows, "Speech and effects without hiss (off: as in the original)", "smooth_sound", false)
-	_toggle(rows, "Subtitles in the cartoons (Untertitel, sous-titres)", "subtitles", false)
+	var rows := _page("Picture")
 	_toggle(rows, "Full screen (Alt+Enter)", "fullscreen", false)
 	var rate := OptionButton.new()
 	for text in ["Screen", "60"]:
@@ -100,10 +92,20 @@ func _ready() -> void:
 	look.set_item_disabled(Look.REPAINTED, RenderingServer.get_rendering_device() == null)  # needs a newer graphics card
 	look.select(GameData.setting("look", Look.SHARP))
 	look.item_selected.connect(func(index: int) -> void: _change("look", index))
-	_row(rows, "Picture", look)
+	_row(rows, "Style of the picture", look)
 	_toggle(rows, "New graphics (off: as in the original)", "new_graphics", false)
 	_toggle(rows, "Wide sea battles on a wide screen", "wide_battles", true)
 	_toggle(rows, "Fill the sides of a wide screen", "sides", false)
+
+	rows = _page("Sound")
+	var volume := HSlider.new()
+	volume.max_value = 1.0
+	volume.step = 0.05
+	volume.value = GameData.setting("volume", 1.0)
+	volume.value_changed.connect(func(v: float) -> void: _change("volume", v))
+	_row(rows, "Volume", volume)
+	_toggle(rows, "Speech and effects without hiss (off: as in the original)", "smooth_sound", false)
+	_toggle(rows, "Subtitles in the cartoons (Untertitel, sous-titres)", "subtitles", false)
 
 	rows = _page("Game")
 	_toggle(rows, "Skip the introduction", "skip_intro", false)
@@ -143,7 +145,7 @@ func _ready() -> void:
 	column.add_child(bottom)
 	# Only where there are keys.
 	reset.hide()
-	_tabs.tab_changed.connect(func(tab: int) -> void: reset.visible = tab >= 2)
+	_tabs.tab_changed.connect(func(tab: int) -> void: reset.visible = _tabs.get_tab_title(tab) in ["Keys", "Fencing"])
 	done.grab_focus.call_deferred()
 
 
