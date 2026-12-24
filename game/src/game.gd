@@ -60,8 +60,11 @@ var _ships: NewShips
 var _rain: Array[NewRain] = []  # the veil and the drops
 var _shaders: Array[Shader] = []  # all of them, with "New graphics": those that are compiled when something is first drawn make that picture late
 var _shader_files: Array = []  # that are not yet there
+var _shader_version := ""
+var _shaders_new := false  # never compiled on this computer
 var _sea_ready := false  # what these need has been read
 var _sea_left := 0.0  # seconds since the sea was near
+var _leaving: Array = []  # what was there for it
 var _waiting: PackedByteArray  # the first picture of the sea, until then
 var _pages: NewPages  # the menus, also with "New graphics"
 var _duel: NewDuel
@@ -161,6 +164,8 @@ func _process(delta: float) -> void:
 	if _shader_files and Engine.get_process_frames() % 4 == 0:
 		_shaders.append(load("res://shaders/" + _shader_files.pop_back()))
 		_shaders[-1].get_rid()  # compiles it
+	if _leaving:
+		_leaving.pop_back().queue_free()  # one at a time: to give all of it back in one picture would make that late
 	if _places:
 		_look_after_sea(delta)
 	var pixels := _take_picture()
@@ -499,7 +504,12 @@ func _prepare_deck() -> void:
 	if _places:
 		_game.change_deck_art(NewDuel.ART, _painter != null)
 		if _shaders.is_empty():
-			_shader_files = Array(ResourceLoader.list_directory("res://shaders")).filter(func(file: String) -> bool: return file.ends_with(".gdshader"))
+			var all := Array(ResourceLoader.list_directory("res://shaders"))
+			_shader_files = all.filter(func(file: String) -> bool: return file.ends_with(".gdshader"))
+			var version := all.map(func(file: String) -> String: return FileAccess.get_md5("res://shaders/" + file))
+			version.append_array([Engine.get_version_info()["hash"], RenderingServer.get_video_adapter_name()])
+			_shader_version = str(version).md5_text()
+			_shaders_new = GameData.setting("shaders", "") != _shader_version
 	else:
 		_shader_files.clear()
 		_shaders.clear()
@@ -513,6 +523,12 @@ func _look_after_sea(delta: float) -> void:
 	var mode: int = _game.get_mode()
 	_places.at_sea = mode == 1
 	var near: bool = mode == 1 or _papers and _papers.leads_to_sea() or mode == 2 and _deck
+	# The first time ever, or after an update, the system needs two seconds for the programs of the ships. So they come once at the start, where nobody waits for them.
+	if _shaders_new and _shader_files.is_empty():
+		near = true
+		if _ships and _ships.is_ready():
+			_shaders_new = false
+			GameData.save_setting("shaders", _shader_version)
 	_sea_left = 0.0 if near else _sea_left + delta
 	if near and _deck == null:
 		_open_sea()
@@ -541,8 +557,7 @@ func _open_sea() -> void:
 
 func _close_sea() -> void:
 	_game.change_deck_art(SEA, false)
-	for node: Control in [_deck, _sky, _ships, _land] + _rain:
-		node.queue_free()
+	_leaving = [_deck, _sky, _ships, _land] + _rain
 	_deck = null
 	_sky = null
 	_ships = null

@@ -18,6 +18,7 @@ const STEP := ACROSS / POINTS
 const PARTS := 64  # of a piece of the ground, along each side
 const MOST_PIECES := 400
 const SQUARE := 64 * STEP  # of the plants
+const UNSEEN := 8  # of the pictures of NewShips.AHEAD
 const ROCK := 0
 const TREE := 100
 const HOUSE := 200
@@ -266,7 +267,7 @@ func look() -> void:
 	var heading := n[5] / 1000.0 * TAU
 	_forward = Vector2(sin(heading), -cos(heading))
 	_eye_place = Vector3((n[13] / 65536.0 + n[15]) * PLACE, 1.8 * n[17] * NewShips.METRES, (n[14] / 65536.0 + n[16]) * PLACE)
-	if not visible and _hidden:
+	if not visible and (_hidden < 0 or _hidden > UNSEEN):
 		return _sky.set_land({})
 	_look_from(Vector2(2.0 * n[0], 480), n[18] / 65536.0 * 2.4, n[7] * 2.4 / 320, _behind)
 
@@ -292,17 +293,20 @@ func _look_from(canvas: Vector2, horizon: float, roll: float, behind: bool) -> v
 	_plant()
 	_over_material.set_shader_parameter("rest", _sky.rest)
 	_over_material.set_shader_parameter("bright", _sky.bright)
-	var land := {land_on = true, ground_heights = _made["heights"], land_eye = Vector2(_eye_place.x, _eye_place.z) / PLACE, land_far = _far.get_texture()}
-	_sky.set_land(land, _game.land_height)
+	if not visible and _hidden:
+		_sky.set_land({})
+	else:
+		var land := {land_on = true, ground_heights = _made["heights"], land_eye = Vector2(_eye_place.x, _eye_place.z) / PLACE, land_far = _far.get_texture()}
+		_sky.set_land(land, _game.land_height)
+		show()
 	var real := (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale() * size
 	var wanted := Vector2i((real * minf(1.0, 1600 / maxf(real.y, 1))).round())
-	if wanted.x > 0 and wanted.y > 0 and wanted != _view.size:
+	if wanted.x > 0 and wanted.y > 0 and wanted != _view.size and _hidden < UNSEEN / 2:
 		_view.size = wanted
 		_far.size = wanted / 2
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
-	if behind:
+	if behind or not visible:
 		_far.render_target_update_mode = SubViewport.UPDATE_ONCE
-	show()
 
 
 ## Another map: its ground is made in the background.
@@ -373,13 +377,15 @@ func _process(delta: float) -> void:
 		_over_material.set_shader_parameter("much", _much)
 
 
-## A step of that for each picture of the screen.
+## A step of that for each picture of the screen. The last ones draw it already: small first, then as it will be. What the graphics card has never used takes it
+## longer, and so that is not all in one picture.
 func _get_ready() -> void:
 	if _hidden > 0:
 		_hidden -= 1
-		if _hidden == 0:
+		if _hidden == UNSEEN:
 			for i in 2:
 				_eyes[i].cull_mask = 1 << i
+		if _hidden in [UNSEEN, UNSEEN / 2 - 1, 0]:
 			look()
 	elif _plant():
 		_hidden = NewShips.AHEAD
