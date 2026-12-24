@@ -703,6 +703,7 @@ func _icons_with_people(data: Node) -> void:
 	check("nor one of another version", read.call()[0] == 0)
 	write.call(good)
 	check("and the good one is", read.call()[0] == 20)
+	scene._icons.queue_redraw()  # what it has drawn is gone
 
 
 func all_painted() -> bool:

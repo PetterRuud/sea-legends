@@ -24,6 +24,7 @@ var _pictures := {}  # name: NewPeople.Picture
 var _jobs := {}  # name: Painter.Job
 var _images := {}  # name: Image, four times as large as the original's
 var _done: Array[Image] = []
+var _new: Array[ImageTexture] = []
 var _own := {}  # name: Image, which take the place of the original's
 
 
@@ -53,7 +54,7 @@ static func read(people: ResArchive) -> void:
 	var images: Array[Image] = []
 	for i in count:
 		images.append(Image.create_from_data(IconKit.CELL, IconKit.CELL, false, Image.FORMAT_RGBA8, data.slice(size * i, size * (i + 1))))
-	_show(images)
+	textures = _textures_of(images)
 
 
 static func _sum_of(data: PackedByteArray) -> String:
@@ -63,12 +64,12 @@ static func _sum_of(data: PackedByteArray) -> String:
 	return sum.finish().hex_encode()
 
 
-static func _show(images: Array[Image]) -> void:
+static func _textures_of(images: Array[Image]) -> Array[ImageTexture]:
 	var out: Array[ImageTexture] = []
 	for image in images:
 		image.generate_mipmaps()
 		out.append(ImageTexture.create_from_image(image))
-	textures = out
+	return out
 
 
 ## Changes with the player's files, with the version, and with the pictures that are used instead.
@@ -191,10 +192,11 @@ func _make() -> void:
 		file.close()
 		if good:
 			DirAccess.rename_absolute(KEPT + ".new", KEPT)
-	_show(_done)
+	_new = _textures_of(_done)
 
 
 func _finish() -> void:
+	textures = _new  # not before, as the old ones may be on the screen; whoever draws them has to do it again now
 	painted = _painter != null
 	_pictures.clear()
 	_images.clear()

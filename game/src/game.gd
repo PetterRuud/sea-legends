@@ -401,6 +401,7 @@ func _prepare_icon_people() -> void:
 		_icon_people = IconPeople.new(_painter)
 		_icon_people.made.connect(func() -> void:
 			NewIcons.show_people()
+			_icons.queue_redraw()
 			_game.set_icons(NewIcons.icons))
 		add_child(_icon_people)
 
