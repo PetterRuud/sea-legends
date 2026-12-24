@@ -58,6 +58,9 @@ Changes to the game. Each can be turned off in the settings:
   Guns flash and smoke, shots throw up water or splinters, and ships burn and blow up, all in the light of the hour. What
   is where, and when, is as in the original; smoke goes with its wind. Broken pieces swim on the waves until they sink, and oars leave a
   little foam.
+  The instruments of a battle and the messages are drawn sharp on wood and brass, a little smaller and in the corners of
+  the wide picture, with the same numbers as before. The faces are the original's, repainted. All mouse pointers are drawn
+  new as well.
   The cartoons are your own, made sharp by your graphics card. The book of the introduction has new paper, covers, maps and ships, and
   its words and the credits are written in a real script, Felipa. A few spelling mistakes in the German and French words are corrected.
   The treasure maps are drawn anew with pen and ink on old paper. Everything on them is where the original has it, so they lead to the same places.

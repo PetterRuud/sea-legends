@@ -56,6 +56,8 @@ var _rain: Array[NewRain] = []  # the veil and the drops
 var _pages: NewPages  # the menus, also with "New graphics"
 var _duel: NewDuel
 var _films: NewFilms  # with "New graphics" or subtitles
+var _panels: NewPanels  # with "New graphics", and so is this
+var _pointers: NewPointers
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -168,6 +170,9 @@ func _process(delta: float) -> void:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
 		if _duel:
 			_duel.show_duel(_game.picture_duel(), _texture, _sky.visible or _films.covers())
+		if _panels:
+			_panels.show_panels(_game.picture_panels(), _sky)
+			_pointers.show_pointer(_game.picture_pointer())
 	elif _repaint and _stale and not (_films and _films.covers()):
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -287,6 +292,7 @@ func _close_menu() -> void:
 	_prepare_deck()
 	_prepare_pages()
 	_prepare_duel()
+	_prepare_panels()
 	_prepare_films()
 	_prepare_repaint()
 	_choose_shader()
@@ -478,6 +484,24 @@ func _prepare_duel() -> void:
 	else:
 		_duel.queue_free()
 		_duel = null
+
+
+## The instruments and messages of a battle, and the mouse pointer.
+func _prepare_panels() -> void:
+	var on: bool = GameData.setting("new_graphics", false)
+	if on == (_panels != null):
+		return
+	if on:
+		_panels = NewPanels.new(_game, _painter)
+		picture.add_child(_panels)
+		picture.move_child(_panels, _people.get_index())
+		_pointers = NewPointers.new(_game)
+		picture.add_child(_pointers)
+	else:
+		_panels.queue_free()
+		_panels = null
+		_pointers.queue_free()
+		_pointers = null
 
 
 func _prepare_films() -> void:

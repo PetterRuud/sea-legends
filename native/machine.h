@@ -8,6 +8,7 @@
 #include "texts.h"
 #include "people.h"
 #include "pages.h"
+#include "pointers.h"
 #include "le.h"
 #include "sound.h"
 #include "moments.h"
@@ -81,6 +82,7 @@ public:
 	bool recruits = false;   // the change of that name in fixes.h. Change it with set_recruits once the game runs.
 	void set_battle_width(int w) { wide_.width(std::clamp(w, 320, 576) & ~3); } // 320, or as wide as the screen: 240 lines high in these units
 	void set_deck_art(u32 views) { wide_.art(views); duel_.art(views); } // which decks are left out, a bit for each view: bow, right, stern, left
+	void change_deck_art(u32 views, bool on) { wide_.art(views, on); } // only these, the others stay as they are
 	struct DeckView { int view = -1, damage = 0, guns = 0; };
 	// The deck that was left out of the picture, and which pixels of the middle 320x200 lie on top of it.
 	DeckView deck(std::vector<u8> &front) { if (mode_ != 0x13 || planar_) return {}; auto d = wide_.deck(vram_.data(), front); return { d.view, d.damage, d.guns }; }
@@ -145,9 +147,14 @@ public:
 		for (size_t i = 0; i < room.layers.size(); i++) { const auto &l = room.layers[i]; for (auto &c : pointer) if (c.x >= l.x && c.y >= l.y && c.x < l.x + l.w && c.y < l.y + l.h) room.front[c.y * w + c.x] |= 1 << i; }
 		for (auto &c : pointer) px[c.y * w + c.x] = c.colour;
 	}
+	Pointers pointers; Pointer pointer; // the new ones, and the one that was taken out of the last picture
+	void point(std::vector<u8> &px, int w, int h) {
+		pointer = {}; Pointer p; const u32 at = SHIFT + 0x16f31c; if (!pointers.on() || !pointers.find(ptr(at + 8, 2052), pal_, p) || lift(px, w, h).empty()) return;
+		p.x = rd<s32>(at); p.y = rd<s32>(at + 4); pointer = p;
+	}
 	// The picture as RGBA. Returns false while the screen is in text mode.
 	bool picture(std::vector<u8> &rgba, int &w, int &h) {
-		std::vector<u8> px; if (!indices(px, w, h)) return false; replace(px, w, h); if (mode_ == 0x13 && !planar_) wide_.blue(vram_.data(), px, w);
+		std::vector<u8> px; if (!indices(px, w, h)) return false; point(px, w, h); replace(px, w, h); if (mode_ == 0x13 && !planar_) wide_.blue(vram_.data(), px, w);
 		rgba.resize((size_t)w * h * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
 		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4);
 		sea = mode_ == 0x13 && !planar_ ? wide_.sea(vram_.data(), px, w) : Sea();

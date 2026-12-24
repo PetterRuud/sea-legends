@@ -27,7 +27,7 @@ public:
 	void key(int code) { std::lock_guard<std::mutex> l(lock_); input_.push_back({ code, 0, 0, 0 }); }
 	void mouse(int x, int y, int b) { std::lock_guard<std::mutex> l(lock_); input_.push_back({ -1, x, y, b }); }
 	// The newest picture, if there is one since the last call.
-	bool picture(std::vector<u8> &out, int &w, int &h) { std::lock_guard<std::mutex> l(lock_); if (!fresh_) return false; fresh_ = false; out.swap(rgba_); taken = icons_; written = texts_; room = room_; page = page_; deck = deck_; front = front_; fight = fight_; fight_front.swap(fight_front_); sea.swap(sea_); film = film_; w = w_; h = h_; return true; }
+	bool picture(std::vector<u8> &out, int &w, int &h) { std::lock_guard<std::mutex> l(lock_); if (!fresh_) return false; fresh_ = false; out.swap(rgba_); taken = icons_; written = texts_; room = room_; page = page_; deck = deck_; front = front_; fight = fight_; fight_front.swap(fight_front_); sea.swap(sea_); film = film_; pointer = pointer_; w = w_; h = h_; return true; }
 	// Which parts of a picture differ from the one before: x, y, width, height of each, in steps of 16 pixels.
 	static std::vector<int> changes(const std::vector<u8> &a, const std::vector<u8> &b, int w, int h) {
 		std::vector<int> out; const int S = 16;
@@ -59,10 +59,12 @@ public:
 	void set_trade_fix(bool on) { std::lock_guard<std::mutex> l(machine_lock_); if (running) machine->set_trade_fix(on); else machine->trade_fix = on; }
 	void set_fight_ready(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_fight_ready(on); }
 	void set_deck_art(int views) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_deck_art((u32)views); }
+	void change_deck_art(int views, bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->change_deck_art((u32)views, on); }
 	void set_deadlines(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_deadlines(on); }
 	void set_battle_width(int w) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_battle_width(w); }
 	bool set_icons(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->icons.set(d); }
 	bool set_fonts(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->texts.set(d); }
+	bool set_pointers(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->pointers.set(d); }
 	void set_people(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->people.set(on); }
 	bool set_pages(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->pages.set(d); }
 	bool add_person(const std::string &name, const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->people.add(name, d); }
@@ -75,6 +77,7 @@ public:
 	std::unique_ptr<Machine::Sea> sea; // and the sky and sea
 	Machine::Fight fight; std::vector<u8> fight_front; // and the sword fight, see duel.h
 	Machine::FilmView film; // and the film it is from
+	Pointer pointer; // and the mouse pointer that was taken out of it, see pointers.h
 	fs::path cd_place; // where the CD is, for others that read it
 	void set_light(float r, float g, float b) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_light(r, g, b); }
 	std::vector<u8> snapshot() { std::lock_guard<std::mutex> l(machine_lock_); return running ? machine->snapshot() : std::vector<u8>(); }
@@ -86,8 +89,8 @@ public:
 
 private:
 	struct Input { int key, x, y, b; };
-	std::mutex lock_, machine_lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; People::Room room_; Pages::View page_; Machine::DeckView deck_, next_deck_; std::vector<u8> front_, next_front_; Machine::Fight fight_; std::vector<u8> fight_front_, next_fight_front_; std::unique_ptr<Machine::Sea> sea_; Machine::FilmView film_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_; std::pair<int, std::string> moment_;
-	void show() { int w, h; next_picture_ = machine->ms() + 14; if (!machine->picture(px_, w, h)) return; next_deck_ = machine->deck(next_front_); const auto fight = machine->fight(next_fight_front_); auto sea = std::make_unique<Machine::Sea>(std::move(machine->sea)); auto film = machine->film(); std::lock_guard<std::mutex> l(lock_); sea_.swap(sea); film_ = std::move(film); rgba_.swap(px_); icons_.swap(machine->taken); texts_.swap(machine->written); std::swap(room_, machine->room); std::swap(page_, machine->page); deck_ = next_deck_; front_.swap(next_front_); fight_ = fight; fight_front_.swap(next_fight_front_); w_ = w; h_ = h; fresh_ = true; }
+	std::mutex lock_, machine_lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; People::Room room_; Pages::View page_; Machine::DeckView deck_, next_deck_; std::vector<u8> front_, next_front_; Machine::Fight fight_; std::vector<u8> fight_front_, next_fight_front_; std::unique_ptr<Machine::Sea> sea_; Machine::FilmView film_; Pointer pointer_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_; std::pair<int, std::string> moment_;
+	void show() { int w, h; next_picture_ = machine->ms() + 14; if (!machine->picture(px_, w, h)) return; next_deck_ = machine->deck(next_front_); const auto fight = machine->fight(next_fight_front_); auto sea = std::make_unique<Machine::Sea>(std::move(machine->sea)); auto film = machine->film(); std::lock_guard<std::mutex> l(lock_); sea_.swap(sea); film_ = std::move(film); pointer_ = machine->pointer; rgba_.swap(px_); icons_.swap(machine->taken); texts_.swap(machine->written); std::swap(room_, machine->room); std::swap(page_, machine->page); deck_ = next_deck_; front_.swap(next_front_); fight_ = fight; fight_front_.swap(next_fight_front_); w_ = w; h_ = h; fresh_ = true; }
 	void loop() {
 		using Clock = std::chrono::steady_clock; auto last = Clock::now(); double owed = 0; const double speed = machine->speed;
 		try {
