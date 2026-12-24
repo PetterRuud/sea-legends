@@ -74,6 +74,7 @@ var _coming: Dictionary[String, bool] = {}  # being read in the background
 var _files: Dictionary[String, Resource] = {}  # that is done
 var _ships: Dictionary[int, Ship] = {}  # by what the game calls them
 var _smoke := NewSmoke.new()  # stands among them
+var _pieces := NewPieces.new()  # swim there
 var _sky: NewSky
 var _on := false
 
@@ -101,6 +102,7 @@ func _init() -> void:
 	_sun.shadow_normal_bias = 1.5
 	_view.add_child(_sun)
 	_view.add_child(_smoke)
+	_view.add_child(_pieces)
 	_over.set_anchors_preset(PRESET_FULL_RECT)
 	_over.mouse_filter = MOUSE_FILTER_IGNORE
 	_material.shader = load("res://shaders/ships.gdshader")
@@ -223,7 +225,7 @@ func _make(kind: int) -> Ship:
 func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) -> void:
 	var count := mini(data.size() / (4 * NUMBERS), MOST)
 	# In a menu or on a map there is no sea, and no steps of the game in which the last smoke would go away.
-	if not sky.visible or sky.numbers.size() < 32 or count == 0 and effects.is_empty() and not _smoke.busy():
+	if not sky.visible or sky.numbers.size() < 32 or count == 0 and effects.is_empty() and not _smoke.busy() and not _pieces.busy():
 		if _on:
 			_on = false
 			hide()
@@ -231,6 +233,7 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 			for id: int in _ships.keys():
 				_drop(id)
 			_smoke.clear()
+			_pieces.clear()
 		return
 	_sky = sky
 	var whole := data.to_int32_array()
@@ -325,6 +328,7 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 		if not _ships[id].seen:
 			_drop(id)
 	_smoke.show_effects(effects, sky, fleet, shared)
+	_pieces.show_pieces(effects, sky, fleet, shared, _take("boat_wood.webp"))
 	_material.set_shader_parameter("canvas", canvas)
 	_material.set_shader_parameter("roll", roll)
 	_material.set_shader_parameter("rest", sky.rest)
@@ -338,10 +342,11 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 	if not _on:
 		_on = true
 		show()
-	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any or _smoke.busy() else SubViewport.UPDATE_ONCE
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any or _smoke.busy() or _pieces.busy() else SubViewport.UPDATE_ONCE
 	_fit()
 	_light(sky)
 	_smoke.move(0)
+	_pieces.move(0)
 
 
 func _drop(id: int) -> void:
@@ -360,6 +365,7 @@ func _fit() -> void:
 ## When another moment of the game is loaded.
 func forget() -> void:
 	_smoke.clear()
+	_pieces.clear()
 
 
 func _process(delta: float) -> void:
@@ -372,6 +378,7 @@ func _process(delta: float) -> void:
 			if _ships[id].rowing:
 				_ships[id].row(delta)
 		_smoke.move(delta)
+		_pieces.move(delta)
 		_light(_sky)
 
 
@@ -435,6 +442,7 @@ func _light(sky: NewSky) -> void:
 			ship.set_all("bursts", _smoke.lights_at(ship.place, ship.water))
 		ship.foam.set_shader_parameter("colour", foam)
 	_smoke.set_light(lights, Vector3(sky.sun.x, maxf(sky.sun.y, 0.02), sky.sun.z), 1 - smoothstep(0.05, 0.6, brightness(sky)))
+	_pieces.set_light(lights, Vector3(sky.sun.x, maxf(sky.sun.y, 0.02), sky.sun.z), foam, _smoke.bursts)
 	_material.set_shader_parameter("bright", sky.bright)
 	var way := Vector3(sky.sun.x, maxf(sky.sun.y, 0.02), -sky.sun.z)
 	_sun.look_at_from_position(way * 100, Vector3.ZERO, Vector3.UP if absf(way.y) < 0.99 else Vector3.RIGHT)

@@ -47,7 +47,7 @@ public:
 		int right, ahead, down; float to_right, to_ahead; // from the eye in the game's units, and where its bow points
 	};
 	struct Effect {
-		u32 id; int kind, age, frame; // kind: 0 smoke of a gun, 1 a little smoke, 2 ball, 3 splash, 4 hit, 5 fire on a ship, 6 its smoke, 7 explosion; age: in steps of the game, about 1/8 second; frame: 0 for a ball, 1 grapeshot, 2 bomb; the picture of a fire, which begins with 0 to 28, burns with 29 to 76 and goes out until 105
+		u32 id; int kind, age, frame; // kind: 0 smoke of a gun, 1 a little smoke, 2 ball, 3 splash, 4 hit, 5 fire on a ship, 6 its smoke, 7 explosion, 8 a piece on the water, see PIECES; age: in steps of the game, about 1/8 second; frame: 0 for a ball, 1 grapeshot, 2 bomb; the picture of a fire, which begins with 0 to 28, burns with 29 to 76 and goes out until 105
 		int right, ahead, up, scale, step[3]; // from the eye; step: how far a ball flies in one step of the game, east, north and up
 	};
 	struct Thing { int kind, x, y, z, turn, state, country; }; // on the land: kind: 0-8 stones, 100-108 trees, 200-206 houses, 300-302 forts, in the order of their pictures; place in units from the middle of the map, east, north and up; turn: 1/1000 of a turn, 0: its front looks east; state: 0, or how whole a fort is, 100 to 200, below 100 it is destroyed; country: whose fort it is
@@ -85,6 +85,17 @@ private:
 			e.frame = std::clamp(e.frame, 0, 105);
 		}
 		sea_now_.effects.push_back(e); return true;
+	}
+	// What floats on the water after a hit and where a ship sinks (PIECES in art()): one more kind of Effect, 8; frame: which of the ten pictures; step: how fast it moves: 20 when it swims, 0 on land, anything in the air, and up.
+	static constexpr u32 PIECES = 512; static constexpr int PIECE_PICTURES = 419;
+	bool piece(u32 o) {
+		if (!(art_ & PIECES) || !sea_now_.on || m.template rd<u32>(o + 0x1b) != S + 0x19b90) return false; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); };
+		sea_now_.effects.push_back({ (u32)num(1), 8, num(6), std::clamp(num(0xa3) - PIECE_PICTURES, 0, 9), num(0x1f), num(0x23), num(0x27), num(0xe5), { num(0xf9), 0, num(0xfd) } }); return true;
+	}
+	// The guns at the bow (view 0) and the stern (2), which the original never shows: 16 times the places it has for them, and a bit for each where one is left.
+	int end_guns(u32 ship, int view) {
+		const int first = m.template rd<u8>(ship + 0x447 + view), end = m.template rd<u8>(ship + 0x448 + view); int r = 0; if (end > 64) return 0;
+		for (int i = first; i < std::min(end, first + 4); i++) if (m.template rd<u16>(ship + 0x45c + 18 * i)) r += 16 + ((m.template rd<u16>(ship + 0x16b + 2 * i) != 0) << (i - first)); return r;
 	}
 	bool land(u32 o) { // the same for stones, trees, houses and forts
 		if (!(art_ & LAND) || !sea_now_.on) return false; static const u32 KINDS[] = { 0x199b0, 0x199f0, 0x19b40, 0x2bbc0 };
@@ -334,7 +345,7 @@ public:
 			case ROLL_MAST: roll(); call(0x11fd0, 0x2df15); return;
 			case DECK:
 				view_ = m.template rd<u8>(m.r[7] + 0xd5);
-				if (art_ >> view_ & 1) { deck_now_ = { view_, (int)m.template rd<u32>(m.r[7] + 0xa3), 0 }; begin_front(); m.eip = S + DECK + 5; return; }
+				if (art_ >> view_ & 1) { deck_now_ = { view_, (int)m.template rd<u32>(m.r[7] + 0xa3), view_ & 1 ? 0 : end_guns(m.r[6], view_) }; begin_front(); m.eip = S + DECK + 5; return; }
 				if (deck_) deck_sides(sprite(m.r[3]), view_); call(DRAW, DECK + 5); return;
 			case GUN1_RIGHT: case GUN1_LEFT: if (leave_out()) { deck_now_.guns = (int)m.r[7]; m.eip += 3; return; } call(DRAW, m.eip - 2 - S + 5); return;
 			case GUN2_RIGHT: case GUN2_LEFT: if (leave_out()) { m.eip += 3; return; } if (deck_) gun_ = sprite(m.r[3]); call(DRAW, m.eip - 2 - S + 5); return;
@@ -342,7 +353,7 @@ public:
 			case SHOW: end(); if (m.template rd<u32>(m.r[4]) == S + SHOWN) { end_front(); copying_ = true; } sea_ends(); show(); push(m.r[3]); push(m.r[2]); return;
 			case SKY_END: if (art_ & SEA) sea_begins(m.template rd<u32>(m.r[5] - 4)); m.r[4] = m.r[5]; return;
 			case STRIP: strip(m.r[0], (int)m.r[2]); push(m.r[5]); m.r[5] = m.r[4]; m.eip++; return;
-			case THING: if (ship(m.r[6]) || boat(m.r[6]) || effect(m.r[6]) || land(m.r[6])) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, THING + 5); return;
+			case THING: if (ship(m.r[6]) || boat(m.r[6]) || effect(m.r[6]) || piece(m.r[6]) || land(m.r[6])) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, THING + 5); return;
 			case FLAG: if ((art_ & SHIPS && !sea_now_.ships.empty()) || (art_ & LAND && sea_now_.on)) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, FLAG + 5); return;
 			case MESSAGE: if (!m.template rd<u8>(m.r[0] + 0xc1)) message(); m.r[4] -= 0x3c; return;
 			case FAR_LAND: if (art_ & LAND && sea_now_.on) { m.eip = S + 0x4b185; return; } m.r[4] -= 0x3c; return;

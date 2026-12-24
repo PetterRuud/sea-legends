@@ -15,6 +15,42 @@ const FOOT := 1658  # where their wheels stand
 const AHEAD := Vector2(205, 408)  # muzzle and foot in the picture of the one that points away from you
 const ASLANT := Vector2(441, 424)  # and of the others, which point to the right
 
+## Those at the bow and the stern, which the original never shows, in its order: muzzle, foot and size of the picture of the one that points away.
+const END_GUNS := {
+	"bow": {
+		2: [Vector3(1613, 1800, 1.30), Vector3(2388, 1800, 1.30)],
+		4: [Vector3(1745, 1800, 1.12), Vector3(2257, 1800, 1.12), Vector3(1348, 1800, 1.12), Vector3(2651, 1800, 1.12)],
+	},
+	"stern": {
+		2: [Vector3(2464, 1745, 1.10), Vector3(1536, 1745, 1.10)],
+		4: [Vector3(2288, 1725, 1.05), Vector3(1713, 1725, 1.05), Vector3(2582, 1765, 1.08), Vector3(1419, 1765, 1.08)],
+	},
+}
+## The rail without the balusters before them, made by art/deck_openings.py: where in the painting, and for each state of damage where in the sheet.
+const OPENINGS := {
+	"bow": {
+		2: [
+			[Rect2(1536, 1175, 155, 463), Vector2(930, 0), Vector2(1085, 0), Vector2(1240, 0), Vector2(1395, 0), Vector2(1550, 0), Vector2(1550, 0)],
+			[Rect2(2311, 1175, 155, 463), Vector2(1705, 0), Vector2(1705, 0), Vector2(1705, 0), Vector2(1705, 0), Vector2(1860, 0), Vector2(0, 463)],
+		],
+		4: [
+			[Rect2(1271, 1175, 155, 463), Vector2(0, 0), Vector2(155, 0), Vector2(310, 0), Vector2(465, 0), Vector2(620, 0), Vector2(775, 0)],
+			[Rect2(2574, 1175, 155, 463), Vector2(155, 463), Vector2(155, 463), Vector2(155, 463), Vector2(155, 463), Vector2(155, 463), Vector2(310, 463)],
+		],
+	},
+	"stern": {
+		2: [
+			[Rect2(1484, 1204, 105, 326), Vector2(465, 463), Vector2(465, 463), Vector2(465, 463), Vector2(465, 463), Vector2(465, 463), Vector2(570, 463)],
+			[Rect2(2388, 1204, 153, 326), Vector2(675, 463), Vector2(675, 463), Vector2(828, 463), Vector2(981, 463), Vector2(1134, 463), Vector2(1287, 463)],
+		],
+		4: [
+			[Rect2(1367, 1226, 105, 322), Vector2(1440, 463), Vector2(1545, 463), Vector2(1545, 463), Vector2(1545, 463), Vector2(1545, 463), Vector2(1650, 463)],
+			[Rect2(2526, 1226, 113, 322), Vector2(1755, 463), Vector2(1755, 463), Vector2(1755, 463), Vector2(1868, 463), Vector2(0, 926), Vector2(0, 926)],
+		],
+	},
+}
+const EDGE := 12.0  # so much around each piece is only there for smooth edges
+
 const STERN := 2
 ## The lanterns there: the middle of the glass, half its width and height; and up to which damage each still burns.
 const LAMPS: Array[Vector4] = [Vector4(2003, 872, 104, 116), Vector4(1168, 990, 46, 92), Vector4(2834, 990, 46, 92)]
@@ -27,6 +63,7 @@ var _paths: Dictionary[String, String] = {}  # where they are from
 var _coming: Dictionary[String, String] = {}  # being read, meanwhile the old ones stay
 var _ahead: Texture2D = load("res://data/deck/gun_ahead.webp")
 var _aslant: Texture2D = load("res://data/deck/gun_aslant.webp")
+var _openings: Texture2D = load("res://data/deck/openings.webp")
 var front: ImageTexture  # what the game has drawn on top of its deck
 var _view := -1
 var _guns := 0
@@ -98,6 +135,9 @@ func _draw() -> void:
 	if _view < 0:
 		return
 	(material as ShaderMaterial).set_shader_parameter("middle", size / 2)
+	if END_GUNS.has(KINDS[_view]):
+		_draw_end(KINDS[_view], _guns >> 4)
+		return
 	_put(_decks[KINDS[_view]], Vector2.ZERO, false)
 	for i in range(mini(_guns, GUNS.size()) - 1, -1, -1):
 		var gun := _aslant if i else _ahead
@@ -106,11 +146,39 @@ func _draw() -> void:
 		_put(gun, Vector2(GUNS[i].x - (gun.get_width() - muzzle.x if turned else muzzle.x), FOOT - muzzle.y), turned)
 
 
+## The bow or the stern with room for so many guns, and those that are left.
+func _draw_end(kind: String, places: int) -> void:
+	var deck := _decks[kind]
+	var state := _paths[kind].get_basename().right(1).to_int()  # of the painting, which may come a little later than the damage
+	var tall := float(deck.get_height())
+	var x := 0.0
+	for opening: Array in OPENINGS[kind].get(places, []):
+		var hole := (opening[0] as Rect2).grow(-EDGE)
+		_put_part(deck, Rect2(x, 0, hole.position.x - x, tall), Vector2(x, 0))
+		_put_part(deck, Rect2(hole.position.x, 0, hole.size.x, hole.position.y), Vector2(hole.position.x, 0))
+		_put_part(deck, Rect2(hole.position.x, hole.end.y, hole.size.x, tall - hole.end.y), Vector2(hole.position.x, hole.end.y))
+		_put_part(_openings, Rect2((opening[state + 1] as Vector2) + Vector2.ONE * EDGE, hole.size), hole.position)
+		x = hole.end.x
+	_put_part(deck, Rect2(x, 0, WIDTH - x, tall), Vector2(x, 0))
+	var guns: Array = END_GUNS[kind].get(places, [])
+	for i in guns.size():
+		if _guns & 1 << i:
+			var gun: Vector3 = guns[i]
+			var turned := gun.x > WIDTH / 2.0
+			var muzzle := _ahead.get_width() - AHEAD.x if turned else AHEAD.x
+			_put(_ahead, Vector2(gun.x - muzzle * gun.z, gun.y - AHEAD.y * gun.z), turned, gun.z)
+
+
+## A part of a picture at its place in the painting.
+func _put_part(what: Texture2D, part: Rect2, at: Vector2) -> void:
+	draw_texture_rect_region(what, Rect2(size.x / 2 + (at.x - WIDTH / 2.0) * PIXEL, at.y * PIXEL, part.size.x * PIXEL, part.size.y * PIXEL), part)
+
+
 ## A picture at its place in the painting.
-func _put(what: Texture2D, at: Vector2, turned: bool) -> void:
-	var width := what.get_width()
+func _put(what: Texture2D, at: Vector2, turned: bool, times := 1.0) -> void:
+	var width := what.get_width() * times
 	if _view == LEFT:
 		at.x = WIDTH - at.x - width
 		turned = not turned
 	var left := size.x / 2 + (at.x - WIDTH / 2.0) * PIXEL
-	draw_texture_rect(what, Rect2(left, at.y * PIXEL, width * PIXEL * (-1 if turned else 1), what.get_height() * PIXEL), false)
+	draw_texture_rect(what, Rect2(left, at.y * PIXEL, width * PIXEL * (-1 if turned else 1), what.get_height() * times * PIXEL), false)

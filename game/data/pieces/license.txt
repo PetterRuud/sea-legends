@@ -1,0 +1,4 @@
+The floating pieces are our own small models, made by art/pieces.py from numbers alone.
+Their wood is the picture of the rowing boats (../ships/boat_wood.webp), made from the texture
+"Weathered Brown Planks" by Poly Haven (https://polyhaven.com), which is in the public domain
+(CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/).

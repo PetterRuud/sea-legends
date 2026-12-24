@@ -148,6 +148,8 @@ func show_effects(data: PackedByteArray, sky: NewSky, ships: Array[NewShips.Ship
 	for at in range(0, v.size(), NUMBERS):
 		var id := v[at]
 		var kind := v[at + 1]
+		if kind > EXPLOSION:  # see new_pieces.gd
+			continue
 		var age := maxi(v[at + 2] - 1, 0) * STEP  # it is one step old when it is first drawn
 		if things.has(id) and (things[id].kind != kind or age < things[id].age - STEP):
 			_drop(id)
