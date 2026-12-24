@@ -1,0 +1,6 @@
+painting.bin is the neural network realesr-animevideov3 (Real-ESRGAN, Copyright (c) 2021, Xintao Wang, BSD 3-Clause licence, see
+../repaint_license.txt), trained further for this port (art/people_network.py) with 182 paintings of the Cleveland Museum of Art, which are in the
+public domain (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/). They are listed in art/people_paintings.txt.
+
+frame.webp is made by art/people_frame.py. Its wood is the texture "Oak Veneer 01" by Poly Haven (https://polyhaven.com), which is in the public
+domain (CC0 1.0).

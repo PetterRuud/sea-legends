@@ -27,7 +27,7 @@ public:
 	void key(int code) { std::lock_guard<std::mutex> l(lock_); input_.push_back({ code, 0, 0, 0 }); }
 	void mouse(int x, int y, int b) { std::lock_guard<std::mutex> l(lock_); input_.push_back({ -1, x, y, b }); }
 	// The newest picture, if there is one since the last call.
-	bool picture(std::vector<u8> &out, int &w, int &h) { std::lock_guard<std::mutex> l(lock_); if (!fresh_) return false; fresh_ = false; out.swap(rgba_); taken = icons_; written = texts_; deck = deck_; front = front_; sea.swap(sea_); w = w_; h = h_; return true; }
+	bool picture(std::vector<u8> &out, int &w, int &h) { std::lock_guard<std::mutex> l(lock_); if (!fresh_) return false; fresh_ = false; out.swap(rgba_); taken = icons_; written = texts_; room = room_; deck = deck_; front = front_; sea.swap(sea_); w = w_; h = h_; return true; }
 	// Which parts of a picture differ from the one before: x, y, width, height of each, in steps of 16 pixels.
 	static std::vector<int> changes(const std::vector<u8> &a, const std::vector<u8> &b, int w, int h) {
 		std::vector<int> out; const int S = 16;
@@ -62,9 +62,13 @@ public:
 	void set_battle_width(int w) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_battle_width(w); }
 	bool set_icons(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->icons.set(d); }
 	bool set_fonts(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->texts.set(d); }
+	void set_people(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->people.set(on); }
+	bool add_person(const std::string &name, const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->people.add(name, d); }
+	void person_ready(const std::string &name, bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->people.ready(name, on); }
+	void forget_person(const std::string &name) { std::lock_guard<std::mutex> l(machine_lock_); machine->people.forget(name); }
 	// What began since the last call, a Moments::Moment, and in which town.
 	std::pair<int, std::string> moment() { std::lock_guard<std::mutex> l(lock_); return std::exchange(moment_, {}); }
-	std::vector<Icons::Hit> taken; std::vector<Written> written; // what the picture taken last had, see icons.h and texts.h
+	std::vector<Icons::Hit> taken; std::vector<Written> written; People::Room room; // what the picture taken last had, see icons.h, texts.h and people.h
 	Machine::DeckView deck; std::vector<u8> front; // the deck it needs, see wide.h
 	std::unique_ptr<Machine::Sea> sea; // and the sky and sea
 	void set_light(float r, float g, float b) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_light(r, g, b); }
@@ -77,8 +81,8 @@ public:
 
 private:
 	struct Input { int key, x, y, b; };
-	std::mutex lock_, machine_lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; Machine::DeckView deck_, next_deck_; std::vector<u8> front_, next_front_; std::unique_ptr<Machine::Sea> sea_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_; std::pair<int, std::string> moment_;
-	void show() { int w, h; next_picture_ = machine->ms() + 14; if (!machine->picture(px_, w, h)) return; next_deck_ = machine->deck(next_front_); auto sea = std::make_unique<Machine::Sea>(std::move(machine->sea)); std::lock_guard<std::mutex> l(lock_); sea_.swap(sea); rgba_.swap(px_); icons_.swap(machine->taken); texts_.swap(machine->written); deck_ = next_deck_; front_.swap(next_front_); w_ = w; h_ = h; fresh_ = true; }
+	std::mutex lock_, machine_lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; People::Room room_; Machine::DeckView deck_, next_deck_; std::vector<u8> front_, next_front_; std::unique_ptr<Machine::Sea> sea_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_; std::pair<int, std::string> moment_;
+	void show() { int w, h; next_picture_ = machine->ms() + 14; if (!machine->picture(px_, w, h)) return; next_deck_ = machine->deck(next_front_); auto sea = std::make_unique<Machine::Sea>(std::move(machine->sea)); std::lock_guard<std::mutex> l(lock_); sea_.swap(sea); rgba_.swap(px_); icons_.swap(machine->taken); texts_.swap(machine->written); std::swap(room_, machine->room); deck_ = next_deck_; front_.swap(next_front_); w_ = w; h_ = h; fresh_ = true; }
 	void loop() {
 		using Clock = std::chrono::steady_clock; auto last = Clock::now(); double owed = 0; const double speed = machine->speed;
 		try {

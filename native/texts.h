@@ -36,10 +36,11 @@ public:
 		return at == d.size();
 	}
 	bool on() const { return !fonts_.empty(); }
+	const std::vector<u8> &ink() const { return ink_; } // 1 for each pixel of the last picture that was a letter, or its shade, and was taken out
 
 	// Replaces the text in the picture by what is behind it, for which the icons know the backgrounds of the menus.
 	std::vector<Run> take(std::vector<u8> &px, int w, int h, const Icons &icons, const u8 *palette) {
-		std::vector<Run> out; if (fonts_.empty() || w != 640 || h != 480) { known_.clear(); last_.clear(); return out; }
+		std::vector<Run> out; if (fonts_.empty() || w != 640 || h != 480) { known_.clear(); last_.clear(); ink_.clear(); return out; }
 		w_ = w; h_ = h; std::vector<Span> changed(h); bool any = false; // from where to where each row differs
 		for (int y = 0; y < h; y++) {
 			if (last_.empty()) { changed[y] = { 0, w }; any = true; continue; }
@@ -52,7 +53,7 @@ public:
 		}
 		for (auto &k : old) for (int y = k.r.y; y < k.r.y + k.r.h; y++) { Span &c = changed[y]; c = c.l < c.r ? Span{ std::min(c.l, k.r.x), std::max(c.r, k.r.x + k.r.w) } : Span{ k.r.x, k.r.x + k.r.w }; }
 		if (any) search(changed, old, now, icons);
-		known_ = std::move(now); for (auto &k : known_) { put(k, px); out.push_back(k.r); out.back().front = k.front; for (int i = 0; i < 9; i++) { int c = i < 3 ? k.r.colour : i < 6 ? k.r.shade : k.r.light; if (c >= 0) out.back().rgb[i] = (u8)(palette[3 * c + i % 3] * 255 / 63); } }
+		ink_.assign(px.size(), 0); known_ = std::move(now); for (auto &k : known_) { put(k, px); out.push_back(k.r); out.back().front = k.front; for (int i = 0; i < 9; i++) { int c = i < 3 ? k.r.colour : i < 6 ? k.r.shade : k.r.light; if (c >= 0) out.back().rgb[i] = (u8)(palette[3 * c + i % 3] * 255 / 63); } }
 		return out;
 	}
 
@@ -60,7 +61,7 @@ private:
 	struct Glyph { int code = 0, w = 0, ink = 0, first = 0, top = 0; std::vector<u32> columns; };
 	struct Font { int h = 0, space = 0; std::vector<Glyph> glyphs; }; struct Start { int font, glyph; u32 column; int h; std::vector<std::pair<int, int>> some; }; // some: a few more pixels to look at first
 	struct Span { int l = 1 << 20, r = -1; }; struct Letter { int glyph, x; }; struct Known { Run r; std::vector<Letter> letters; std::vector<u8> ink, behind, front; }; // ink: 1 the letters, 2 their shade, 3 their light
-	std::vector<Font> fonts_; std::vector<std::vector<Start>> starts_; std::vector<Known> known_; std::vector<u8> last_; int w_ = 0, h_ = 0;
+	std::vector<Font> fonts_; std::vector<std::vector<Start>> starts_; std::vector<Known> known_; std::vector<u8> last_, ink_; int w_ = 0, h_ = 0;
 	static constexpr int POINTER_W = 26, POINTER_H = 34;
 	static bool letter(int c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c >= 128; }
 	static int start(const Glyph &g) { int k = g.columns[g.first] >> g.top & 255; for (int i = 1; i < 4; i++) if (g.first + i < g.w) k |= (g.columns[g.first + i] >> g.top & 1) << (7 + i); return k; }
@@ -174,5 +175,5 @@ private:
 		}
 		for (int i = 0; i < w * h; i++) k.behind[i] = (u8)std::max(0, v[i]);
 	}
-	void put(const Known &k, std::vector<u8> &px) const { int w = k.r.w + 2 * M; for (int i = 0; i < (int)k.ink.size(); i++) if (k.ink[i] && !k.front[i]) { int x = k.r.x - M + i % w, y = k.r.y - M + i / w; if (x >= 0 && y >= 0 && x < w_ && y < h_) px[y * w_ + x] = k.behind[i]; } }
+	void put(const Known &k, std::vector<u8> &px) { int w = k.r.w + 2 * M; for (int i = 0; i < (int)k.ink.size(); i++) if (k.ink[i] && !k.front[i]) { int x = k.r.x - M + i % w, y = k.r.y - M + i / w; if (x >= 0 && y >= 0 && x < w_ && y < h_) px[y * w_ + x] = k.behind[i], ink_[y * w_ + x] = 1; } }
 };

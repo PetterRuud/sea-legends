@@ -35,6 +35,9 @@ Changes to the game. Each can be turned off in the settings:
 - **New graphics** (off unless you turn it on). So far 57 of the menu icons, the arrows and the button to the sea, made
   anew. The icons with people are still the original's.
   The text in menus, lists and conversations is written in a real font, Josefin Slab.
+  The people of the towns, rooms and the deck, and their portraits, are repainted from the original's pictures, and the portraits have a
+  new frame. Your own graphics card does this when you meet someone, with a small neural network. If it cannot, you see the original's
+  people.
   In sea battles the ship and its guns are painted anew, as wide as the screen. It shows damage in six states, and
   lost guns, as the original's does.
   The sky and the sea of battles and voyages are new too, with the hour and the weather of the game: sunrise, day, sunset, a night with

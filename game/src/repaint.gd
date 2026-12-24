@@ -23,12 +23,12 @@ var _features: Array[RID] = []  # what the last layer made and what this one mak
 var _sets: Array[RID] = []  # like the weights
 
 
-## Null when this computer cannot do it. Give a local device to use it for tests.
-static func create(rd: RenderingDevice) -> Repaint:
+## Null when this computer cannot do it. Give a local device to use it for tests. Another file of weights is another network of the same shape.
+static func create(rd: RenderingDevice, weights_file := "res://data/repaint.bin") -> Repaint:
 	if rd == null:
 		return null
 	var file: RDShaderFile = load("res://shaders/repaint.glsl")
-	var weights := FileAccess.get_file_as_bytes("res://data/repaint.bin")
+	var weights := FileAccess.get_file_as_bytes(weights_file)
 	if file == null or weights.is_empty():
 		return null
 	var made := Repaint.new()
@@ -47,7 +47,7 @@ static func create(rd: RenderingDevice) -> Repaint:
 			if place == 16:
 				length = 256
 			if base + length > weights.size():
-				push_error("repaint.bin does not fit")
+				push_error("%s does not fit" % weights_file)
 				return null
 			made._weights.append(rd.uniform_buffer_create(length, weights.slice(base, base + length)))
 			base += length

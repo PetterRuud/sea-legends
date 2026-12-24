@@ -102,6 +102,27 @@ const Method METHODS[] = {
 		std::vector<u8> d; for (auto &i : g.p->taken) { auto num = [&](int v) { d.push_back((u8)v); d.push_back((u8)(v >> 8)); }; for (int v : { i.icon, i.state, i.x, i.y, i.w, i.h }) num(v); for (float t : i.tint) num((int)(t * 256)); for (u8 f : i.front) d.push_back(f ? 255 : 0); }
 		void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size());
 	} },
+	// New people, see people.h: whether they are taken out of the picture at all; the original's picture of a name (width and height as 16-bit numbers, then its
+	// colour numbers); whether there is a new one of it, without which that person stays in the picture; and that a name is not needed any more.
+	{ "set_people", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_people(as_int(a[0]) != 0); } },
+	{ "add_person", { STRING, BYTES }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.p->add_person(as_text(a[0]), as_bytes(a[1]))); } },
+	{ "person_ready", { STRING, BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->person_ready(as_text(a[0]), as_int(a[1]) != 0); } },
+	{ "forget_person", { STRING }, NIL, [](Game &g, Args a, Ret) { g.p->forget_person(as_text(a[0])); } },
+	// The people of the newest picture; empty when nobody is there. 6 numbers of 16 bits: how many layers, how many names of the cast, and position and size of the part that
+	// something else is in front of; the 256 colours as they are now (3 bytes each); the names of the cast, 12 bytes each; for each layer, from the back to the front, its
+	// name (12 bytes) and 10 numbers: kind (0 figure, 1 portrait, 2 glass), x, y, width, height, red, green and blue in 1/256 (of the glass: its colour), whether it was taken out, 0;
+	// then for each pixel of the covered part 16 bits, one for each layer.
+	{ "picture_people", {}, BYTES, [](Game &g, Args, Ret r) {
+		const auto &q = g.p->room; std::vector<u8> d; auto num = [&](int v) { d.push_back((u8)v); d.push_back((u8)(v >> 8)); }; auto name = [&](const std::string &s) { for (size_t i = 0; i < 12; i++) d.push_back(i < s.size() ? (u8)s[i] : 0); };
+		if (!q.layers.empty() || !q.cast.empty()) {
+			int l = 640, t = 480, right = 0, bottom = 0; if (!q.front.empty()) for (int y = 0; y < 480; y++) for (int x = 0; x < 640; x++) if (q.front[y * 640 + x]) l = std::min(l, x), right = std::max(right, x + 1), t = std::min(t, y), bottom = y + 1;
+			if (right <= l) l = t = right = bottom = 0;
+			for (int v : { (int)q.layers.size(), (int)q.cast.size(), l, t, right - l, bottom - t }) num(v); for (u8 c : q.palette) d.push_back((u8)(c * 255 / 63)); for (auto &c : q.cast) name(c);
+			for (auto &i : q.layers) { name(i.name); for (int v : { i.kind, i.x, i.y, i.w, i.h }) num(v); for (int k = 0; k < 3; k++) num(i.kind == People::GLASS ? i.colour[k] : (int)(i.tint[k] * 256)); num(i.taken); num(0); }
+			for (int y = t; y < bottom; y++) for (int x = l; x < right; x++) num(q.front[y * 640 + x]);
+		}
+		void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size());
+	} },
 	// The deck left out of the newest picture: view (0 bow, 1 right, 2 stern, 3 left), damage (0 to 5), guns on this side; then 255 for each of the middle
 	// 320x200 pixels that lies on top of it. Empty when there is none.
 	{ "picture_deck", {}, BYTES, [](Game &g, Args, Ret r) {

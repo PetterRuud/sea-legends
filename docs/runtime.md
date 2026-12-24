@@ -14,6 +14,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `godot.cpp` | the Godot class |
 | `wide.h` | wide sea battles, and what "New graphics" leaves out of the world |
 | `land.h` | the ground of the new land |
+| `icons.h`, `texts.h`, `people.h` | take the menu icons, the text and the people out of the picture for "New graphics" |
 | `notes.h` | the price notebook |
 | `crew.h` | the page "Crew and Pay" |
 | `deadline.h` | the days left for the Indian treasure |
@@ -188,10 +189,11 @@ The dialogue `to_026` sets `Date9`, the day the governor of Tortuga told you of 
 - `Repaint.measure()` times it once. What would take longer than 45 ms waits until the picture is calm, and shows "Enhanced" until then.
 - It needs Godot's "Mobile" renderer. Where that does not work, Godot falls back to OpenGL and the choice is disabled.
 - Tested on macOS only so far.
+- `game/src/painter.gd` paints still pictures with the same shaders and a second file of weights, see "The people" below.
 
 ## New graphics
 
-So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, and in battles and on voyages the ships and boats, their guns' smoke, shots and fires, the land, the sky and the sea (see above). The game itself is not changed:
+So far these are the menu icons (`art/`, and `game/data/icons.png` with all of them), the text, the people of towns and rooms, and in battles and on voyages the ships and boats, their guns' smoke, shots and fires, the land, the sky and the sea (see above). The game itself is not changed:
 
 - `native/icons.h` looks for the original's icons in the finished picture, as colour numbers, where they are always exactly the same. It
   puts back what is behind them, which it knows from the player's own `GBKG.RES`, and reports where they were.
@@ -210,6 +212,28 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
 - The words of the book at the start (New Game, Load Game, Quit, also in German and French) are pictures. They are found at their fixed
   places and drawn in Quintessential (`game/src/new_words.gd`), below everything else, so that a dialog covers them.
 - Not replaced: words that are part of other pictures (the introduction, the credits) and pictures of other sizes (battles, fencing).
+
+### The people
+
+Figures, portraits and the glass behind the words. The game draws them as always, and `native/people.h` takes them out of the finished picture:
+if the game did not draw them, they would be missing in snapshots, which others may load with the original's graphics.
+
+- The game's memory says who is there: the list of people at 0x14ede8 (82 bytes each, their order at 0x14edf0, how many are drawn at 0x14ee18), and
+  what it keeps of the picture behind each of them, 0x14e810 for the figures and 0x14e918 for portraits and glass (its colours: 0x14e710). The
+  names of the pictures come from the list of resources (0x16f10c). From these the library knows each dot that belongs to a person, and what is behind.
+- Dots that are not as the person's picture says belong to something in front: furniture, the pointer, a dialog, another person. They stay, and
+  Godot leaves them out of the new picture. Text is taken out before.
+- `picture_people` tells of each layer: name in `PERSON.RES`, place, and how much darker or redder the palette of the hour makes it. It also
+  gives the names of all who are in the room, so that their portraits can be made before they speak.
+- `add_person` gives the library the original's picture, and `person_ready` says that there is a new one. Until then the original's stays.
+- `game/src/new_people.gd` reads the pictures from the player's own `PERSON.RES` and has them painted, once, in the colours of the day. A portrait's
+  head is cut out of its flat backdrop, which is then drawn as one colour, and gets the new frame. The hero always has the face of scene 45,
+  because in half of the other palettes it is brown and dull (`HERO_ALWAYS_BRIGHT`).
+- `game/data/people/<name>.webp` would be used instead of painting that picture. There are none so far.
+- `game/src/painter.gd` does the painting: a network that takes the dots of the 256 colours away, then the one of "Repainted" at half the size, and
+  half of each. The first is that one trained further on paintings (`art/people_network.py`). It works a little in each frame, at most
+  a quarter of its time. On an M1 Pro a portrait takes the card 70 ms and is there after 0.2 s; four figures and five portraits take 1.6 s, the figures first.
+- Where the card cannot do it, the original's people stay.
 
 ## Building
 

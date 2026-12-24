@@ -466,13 +466,37 @@ func _run() -> void:
 			await click(game, Vector2i(225, 370))
 			await wait(2)
 			check("text of a conversation", scene._icons.text.texts().size() == 1, scene._icons.text.texts())
+			check("the people of a conversation", people() == ["pers1300", "hero13", "glass"], people())
+			if scene._painter:
+				await wait_for(all_painted, 60)
+				check("they are painted anew", all_painted(), scene._people._pictures.keys())
+				await wait(0.5)
+				check("and the original's are out of the picture", scene._people._pictures.values().all(func(p: RefCounted) -> bool: return p.told))
+			scene.move_pointer(Vector2(570, 400) - scene._pointer)
+			await wait(0.3)
+			check("the pointer is in front of a portrait", scene._people._covered and people().size() == 3, people())
 			await shot("10_text_talk")
 			await click(game, Vector2i(300, 440))
 			await wait(2)
+			check("the other one answers", people() == ["pers1300", "pers1301", "glass"], people())
 			await shot("10_text_answer")
 			await click(game, Vector2i(300, 440))
 			await wait(3)
+			check("nobody speaks any more", people() == ["pers1300"], people())
 			await shot("10_text_save")
+			if scene._painter:
+				var picture := Image.create_empty(300, 40, false, Image.FORMAT_RGBA8)
+				picture.fill_rect(Rect2i(20, 0, 260, 40), Color(0.8, 0.4, 0.2))
+				var jobs: Array = [scene._painter.paint(picture, 0), scene._painter.paint(picture, 1, true), scene._painter.paint(picture, 2)]
+				var order := []
+				for i in 3:
+					jobs[i].finished.connect(func() -> void: order.append(i))
+				jobs[2].cancelled = true
+				await wait_for(func() -> bool: return scene._painter.is_idle(), 60)
+				check("the painter keeps to the order", order == [1, 0] and jobs[0].texture.get_size() == Vector2(1200, 160), order)
+				var middle: Color = jobs[1].image.get_pixel(600, 80)
+				check("and to the colours", absf(middle.r - 0.8) + absf(middle.g - 0.4) + absf(middle.b - 0.2) < 0.1 and middle.a == 1, middle)
+				check("and cuts out", jobs[1].image.get_pixel(20, 80).a == 0 and jobs[0].image.get_pixel(20, 80).a == 1)
 		if args.size() > 7:
 			check("loads the book", game.load_state(FileAccess.get_file_as_bytes(args[7])) == "")
 			game.mouse(330, 400, 0)
@@ -560,6 +584,7 @@ func _run() -> void:
 		scene._close_menu()
 		await wait(0.3)
 		check("and back", scene._icons == null and game.picture_icons().is_empty())
+		check("with the original's people", scene._people == null and scene._painter == null and game.picture_people().is_empty())
 	if args.size() > 8:
 		var autosave: GDScript = load("res://src/autosave.gd")
 		for path in autosave.FILES:
@@ -626,6 +651,19 @@ func _run() -> void:
 	check("and continues it", current_scene != null and current_scene._game.get_time() > saved_at, current_scene._game.get_time() if current_scene else 0)
 	print("failed: ", failed)
 	quit(failed)
+
+
+## The new people and portraits that are shown, and the glass behind the words.
+func people() -> Array:
+	var names := []
+	for layer in scene._people._layers:
+		if layer.visible:
+			names.append("glass" if layer.kind == 2 else scene._people._pictures.find_key(layer.picture))
+	return names
+
+
+func all_painted() -> bool:
+	return Array(scene._people._cast).all(func(one: String) -> bool: return one in scene._people._pictures and scene._people._pictures[one].texture != null)
 
 
 func key(game: Object, code: int) -> void:

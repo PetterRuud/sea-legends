@@ -45,8 +45,10 @@ var _calm_since := 0  # when a large part of the picture last changed
 var _pixels: PackedByteArray
 var _icons: NewIcons  # while "New graphics" is on
 var _icons_wanted := false  # as soon as they are prepared
-var _deck: NewDeck  # also with "New graphics"
-var _sky: NewSky  # and these
+var _people: NewPeople  # also with "New graphics"
+var _painter: Painter  # makes them; null if this computer cannot
+var _deck: NewDeck  # and these
+var _sky: NewSky
 var _land: NewLand
 var _ships: NewShips
 var _rain: Array[NewRain] = []  # the veil and the drops
@@ -139,6 +141,8 @@ func _process(delta: float) -> void:
 	var pixels: PackedByteArray = _game.take_picture()
 	if pixels:
 		show_picture(pixels, _game.picture_width(), _game.picture_height(), _game.picture_changes() if _repaint else PackedVector2Array())
+		if _people:
+			_people.show_people(_game.picture_people())
 		if _icons:
 			_icons.show_picture(_game.picture_icons(), _game.picture_texts())
 		if _deck:
@@ -265,6 +269,7 @@ func _close_menu() -> void:
 	_set_battle_width()
 	_look = GameData.setting("look", SettingsPanel.Look.SHARP)
 	_prepare_icons()
+	_prepare_people()
 	_prepare_deck()
 	_prepare_repaint()
 	_choose_shader()
@@ -349,6 +354,28 @@ func _prepare_icons() -> void:
 		return _tell("The new graphics could not be prepared.")
 	_icons = NewIcons.new()
 	picture.add_child(_icons)
+
+
+## Under the icons and the text.
+func _prepare_people() -> void:
+	var on: bool = GameData.setting("new_graphics", false)
+	if on == (_people != null):
+		return
+	if on:
+		_painter = Painter.create()
+		if _painter:
+			add_child(_painter)
+		_people = NewPeople.new(_game, _painter)
+		picture.add_child(_people)
+		if _icons:
+			picture.move_child(_people, _icons.get_index())
+	else:
+		_game.set_people(false)
+		_people.queue_free()
+		_people = null
+		if _painter:
+			_painter.queue_free()
+			_painter = null
 
 
 func _prepare_deck() -> void:
