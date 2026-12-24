@@ -1,0 +1,4 @@
+The treasure maps (treasure_01.webp to treasure_18.webp) are made by art/treasure_maps.py, art/papers_pen.py and art/papers_sheets.py.
+Paper, wood and every stroke of the pen are made by number. Nothing is loaded for them: no texture, no font, and no picture of the original.
+The original's maps were looked at to see what stands where, so that a player finds the same places with these; the drawings are the port's own.
+There are no files for maps 15 and 17: they are the same as map 1, so treasure_01.webp is shown for them.

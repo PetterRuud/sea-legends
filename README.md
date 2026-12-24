@@ -54,6 +54,7 @@ Changes to the game. Each can be turned off in the settings:
   is where, and when, is as in the original; smoke goes with its wind.
   The cartoons are your own, made sharp by your graphics card. The book of the introduction has new paper, covers, maps and ships, and
   its words and the credits are written in a real script, Felipa. A few spelling mistakes in the German and French words are corrected.
+  The treasure maps are drawn anew with pen and ink on old paper. Everything on them is where the original has it, so they lead to the same places.
 - **Wide sea battles.** On a wide screen or window you see more sky, sea, land and ships to the left and right. The middle is as in the
   original, with the instruments where they were. Towns, menus, maps and fencing stay 4:3.
 - **Price notebook.** The game remembers the prices you have seen in each town and when. The list of towns for one kind of goods (the eye on

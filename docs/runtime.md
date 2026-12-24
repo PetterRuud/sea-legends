@@ -265,6 +265,17 @@ if the game did not draw them, they would be missing in snapshots, which others 
   a quarter of its time. On an M1 Pro a portrait takes the card 70 ms and is there after 0.2 s; four figures and five portraits take 1.6 s, the figures first.
 - Where the card cannot do it, the original's people stay.
 
+### The treasure maps
+
+`game/data/papers/treasure_01.webp` to `treasure_18.webp`, 2880x2160, take the place of `trmap01` to `trmap18` in `GBKG.RES`. 15 and 17 have no
+files, because the original's are the same picture as 1.
+
+- `art/treasure_maps.py` makes them, in 4 to 18 seconds each. Each map is a function with all its numbers. Places are pixels of the original's screen
+  of 640x480, because a player finds the treasure by what stands where: arrows, numbers and letters must keep their places.
+- `art/papers_pen.py` is the pen: strokes along a few points, with a pressure that changes. `art/papers_sheets.py` makes the five papers and the wood
+  below them. The board is made 3840 wide and cut, so that it can go on at both sides of a wide screen.
+- What could not be recognised for certain in the original is drawn in the same shape and not explained into something else.
+
 ## Building
 
 - `native/build.sh` makes the library for Godot on the current system. Windows needs MinGW.
