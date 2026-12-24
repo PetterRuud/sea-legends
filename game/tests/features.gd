@@ -27,6 +27,13 @@ func wait_for(what: Callable, seconds := 10.0) -> void:
 		await process_frame
 
 
+## The game stands still while another window has the focus, but the test has to go on, as somebody may work beside it.
+func _stay_awake() -> void:
+	if is_instance_valid(scene) and scene.get("_focused") == false and scene.get("_game"):
+		scene._focused = true
+		scene._update_pause()
+
+
 func press(code: Key, ctrl := false) -> void:
 	for down in [true, false]:
 		var e := InputEventKey.new()
@@ -61,6 +68,7 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var start_screen_offers := "Continue quick save"
 	out = args[1]
+	process_frame.connect(_stay_awake)
 	var data := root.get_node("GameData")
 	data._use(data.locate(args[0]))
 	data.save_setting("skip_intro", true)
