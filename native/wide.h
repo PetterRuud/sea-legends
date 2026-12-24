@@ -72,7 +72,7 @@ public:
 	};
 private:
 	static constexpr u32 SEA = 16, SHIPS = 32, SMOKE = 64, LAND = 128, HAZE = 0xccdc4; u32 haze_ = 0; // the colour of the sea at the horizon
-	static constexpr u8 KEY = 171, OPEN = 59, BLUE = 220; Sea sea_now_, sea_shown_; std::vector<u8> sea_px_, colours_; u32 colours_at_ = 0; bool finished_ = false; // the colours of the sea, 80x80 places too, are KEY while the world is drawn. The game draws the colours between two neighbouring places too: between KEY and the sand of a beach, 172, there are none. Instruments and messages have some of KEY, so it becomes OPEN before they are drawn, a pink only a few portraits have. Where it still shows it becomes BLUE
+	static constexpr u8 KEY = 171, OPEN = 59, BLUE = 220; Sea sea_now_, sea_shown_; u32 times_ = 1; std::vector<u8> sea_px_, colours_; u32 colours_at_ = 0; bool finished_ = false; // the colours of the sea, 80x80 places too, are KEY while the world is drawn. The game draws the colours between two neighbouring places too: between KEY and the sand of a beach, 172, there are none. Instruments and messages have some of KEY, so it becomes OPEN before they are drawn, a pink only a few portraits have. Where it still shows it becomes BLUE
 	static bool is_key(u8 c) { return c == OPEN; }
 	static bool is_land(u8 c) { return c <= 70 || (c >= 172 && c <= 196) || c >= 250; } // among the colours of the sea, where the land near by is too: those of VOXELSEA are 104-155 and 211-237
 	static constexpr u8 ON_TOP = 255; std::vector<std::vector<u8>> before_; std::vector<u8> behind_, done_; // the world before each ship; how many ships are behind each pixel, or ON_TOP; the world before the first message on it
@@ -171,7 +171,7 @@ private:
 	}
 	u8 beyond(int i, int w) const { return (int)behind_.size() != 200 * w ? WORLD_PIXEL : behind_[i] == ON_TOP ? ON_TOP : WORLD_PIXEL - behind_[i]; }
 	void sea_ends() { // the picture is finished
-		if (!sea_now_.on) return; sea_shown_ = std::move(sea_now_); sea_now_ = {}; Sea &s = sea_shown_; const u8 *own = under_ ? under_ : m.ptr(surface(), 64000); s.rest.assign(200 * s.width, WORLD_PIXEL);
+		if (!sea_now_.on) return; sea_shown_ = std::move(sea_now_); times_++; sea_now_ = {}; Sea &s = sea_shown_; const u8 *own = under_ ? under_ : m.ptr(surface(), 64000); s.rest.assign(200 * s.width, WORLD_PIXEL);
 		if (s.width > 320) for (int i = 0; i < 200 * s.width; i++) s.rest[i] = is_key(m.mem[PICTURE + i]) ? 0 : beyond(i, s.width);
 		const bool front = both_.size() == 64000 && deck_shown_.view >= 0; const int d = (s.width - 320) / 2;
 		for (int i = 0; i < 64000; i++) { const int at = i / 320 * s.width + d + i % 320; s.rest[at] = front && front_[i] ? 255 : is_key(own[i]) ? 0 : beyond(at, s.width); }
@@ -368,8 +368,9 @@ public:
 	}
 	// The deck to paint, or view -1. front: which of the 320x200 pixels of the screen lie on top of it.
 	Deck deck(const u8 *own, std::vector<u8> &front) const {
-		if (deck_shown_.view < 0) return {}; front.resize(64000); for (int i = 0; i < 64000; i++) front[i] = front_[i] || (!copying_ && own[i] != both_[i]); return deck_shown_; // the pointer is drawn on the screen itself
+		if (deck_shown_.view < 0) return {}; front.resize(64000); u8 *to = front.data(); const u8 *a = front_.data(), *b = both_.data(); const bool all = !copying_; for (int i = 0; i < 64000; i++) to[i] = (a[i] != 0) | (all & (own[i] != b[i])); return deck_shown_; // the pointer is drawn on the screen itself
 	}
+	u32 drawn() const { return sea_shown_.on ? 2 * times_ + copying_ : 0; } // another number for each picture that sea() is for, 0: none
 	// The sky and sea to paint, or none. px: the picture as it is shown, w wide; own: the 320x200 pixels of the screen.
 	Sea sea(const u8 *own, const std::vector<u8> &px, int w) const {
 		if (!sea_shown_.on || sea_px_.size() != 64000) return {}; Sea s = sea_shown_; if (w != s.width) { // only the middle is shown
@@ -378,7 +379,8 @@ public:
 		if (px.size() != s.rest.size()) return {};
 		// What was drawn since on the screen itself lies on top. When little is left of the picture, another one is there now.
 		int free = 0, left = 0; const int d = (s.width - 320) / 2;
-		for (int i = 0; i < 64000; i++) { u8 &r = s.rest[i / 320 * s.width + d + i % 320]; const bool same = own[i] == sea_px_[i] || copying_; if (!r) free++, left += same; if (!same) r = 255; }
+		const bool all = copying_;
+		for (int y = 0; y < 200; y++) { u8 *r = &s.rest[y * s.width + d]; const u8 *a = own + 320 * y, *b = &sea_px_[320 * y]; for (int x = 0; x < 320; x++) { const u8 same = (a[x] == b[x]) | all, none = !r[x]; free += none; left += none & same; r[x] = same ? r[x] : 255; } }
 		return left * 4 < free ? Sea{} : s;
 	}
 	void hook() {
