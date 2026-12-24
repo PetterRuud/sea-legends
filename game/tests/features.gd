@@ -501,6 +501,7 @@ func _run() -> void:
 				var middle: Color = jobs[1].image.get_pixel(600, 80)
 				check("and to the colours", absf(middle.r - 0.8) + absf(middle.g - 0.4) + absf(middle.b - 0.2) < 0.1 and middle.a == 1, middle)
 				check("and cuts out", jobs[1].image.get_pixel(20, 80).a == 0 and jobs[0].image.get_pixel(20, 80).a == 1)
+			await _towns_and_rooms(game, data, args[6], args[4])
 		if args.size() > 7:
 			check("loads the book", game.load_state(FileAccess.get_file_as_bytes(args[7])) == "")
 			game.mouse(330, 400, 0)
@@ -775,6 +776,67 @@ func _new_duel(game: Object, data: Node, fence: String) -> void:
 	scene._close_menu()
 	await wait_for(func() -> bool: return scene._duel.visible, 20)
 	check("and the new one again", scene._duel.visible)
+
+
+## The place behind the people, from the room to the street in front of it.
+func _towns_and_rooms(game: Object, data: Node, room: String, menu: String) -> void:
+	var places: Control = scene._places
+	var folder := "user://places"
+	check("the 74 places are known", places._table.size() == 74, places._table.size())
+	var kind: GDScript = places.get_script()
+	var deck: RefCounted = kind.Place.new()
+	deck.number = 50
+	deck.about = places._table["50"]
+	kind.prepare(deck, data.archive("SCENE.RES"), data.archive("THINGS.RES"))
+	check("five flags for the deck", deck.things.size() == 5 and deck.pixels.size() == 640 * 480 + 5 * (8 + 67 * 44), deck.pixels.size())
+	for one in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(one))
+	data.save_setting("new_graphics", false)
+	scene._close_menu()
+	await wait(0.3)
+	check("no new places when it is off", scene._places == null and game.picture_place().is_empty())
+	data.save_setting("new_graphics", true)
+	scene._close_menu()
+	places = scene._places
+	check("loads the room again", game.load_state(FileAccess.get_file_as_bytes(room)) == "")
+	var seen := func(number: int) -> bool: return places._now != null and places._now.number == number and places.visible
+	await wait_for(seen.bind(13), 5)
+	check("the room is recognised", seen.call(13), places._wanted)
+	check("lies under the people", places.get_index() < scene._people.get_index() and scene._people._light.has("in_place"), scene._people._light)
+	await wait_for(all_painted, 60)
+	await wait_for(func() -> bool: return places._now.ready == 1 or scene._painter == null, 60)
+	var kept := []
+	if scene._painter:
+		check("it is painted, after the people", all_painted() and places._now.painted.get_size() == Vector2(2560, 1920), places._now.ready)
+		await wait_for(func() -> bool: return places._saving.is_empty())
+		kept = DirAccess.get_files_at(folder)
+		check("and kept", kept.size() == 1 and kept[0].begins_with("1_13_"), kept)
+	scene.move_pointer(Vector2(300, 200) - scene._pointer)
+	await wait(0.3)
+	var front: Image = places._front_image
+	check("the pointer is in front of it, and nothing else", scene._pointers.shape() >= 0 and scene._pointers.get_index() > places.get_index() and front.get_pixel(302, 204).r == 0 and front.get_pixel(200, 200).r == 0 and front.get_pixel(260, 420).r == 0)
+	await shot("13_room")
+	await click(game, Vector2i(520, 330))
+	await wait_for(seen.bind(19), 20)
+	check("the street is recognised", seen.call(19), places._wanted)
+	check("with a sky", places._sky.visible and places._clouds.size() == 4)
+	await shot("13_street_before")
+	if scene._painter:
+		await wait_for(func() -> bool: return places._now.ready == 1, 60)
+		check("it is painted too", places._now.ready == 1 and places._now.painted.get_image().get_pixel(1100, 200).a == 0)
+	await shot("13_street")
+	check("goes back to the room", game.load_state(FileAccess.get_file_as_bytes(room)) == "")
+	await wait_for(seen.bind(13), 5)
+	check("which is there at once", places._now.painted != null and places._now.ready == 1 or scene._painter == null)
+	if kept:
+		var file: String = places._now.file
+		places._now.painted = null
+		places._now.looked = false
+		await wait_for(func() -> bool: return places._now.painted != null, 5)
+		check("or read from its file", places._now.job == null and file.get_file() == kept[0], file)
+	game.load_state(FileAccess.get_file_as_bytes(menu))
+	await wait_for(func() -> bool: return not places.visible, 5)
+	check("no place in the menu", places._now == null and not places.visible and scene._people._light.is_empty())
 
 
 ## The introduction and the credits, from the main menu.

@@ -9,6 +9,7 @@
 #include "people.h"
 #include "pages.h"
 #include "pointers.h"
+#include "places.h"
 #include "le.h"
 #include "sound.h"
 #include "moments.h"
@@ -125,13 +126,13 @@ public:
 	u32 scratch(const std::string &text, u32 offset = 0) { memcpy(ptr(SCRATCH + offset, text.size() + 1), text.c_str(), text.size() + 1); return SCRATCH + offset; }
 
 	Moments<Machine> moments{ *this }; Deadline<Machine> deadline{ *this }; Repairs<Machine> repairs{ *this }; Scripts<Machine> scripts_{ *this };
-	Icons icons; std::vector<Icons::Hit> taken; Texts texts; std::vector<Written> written; People people; People::Room room; Pages pages; Pages::View page; // what was taken out of the last picture
+	Icons icons; std::vector<Icons::Hit> taken; Texts texts; std::vector<Written> written; People people; People::Room room; Pages pages; Pages::View page; Places places; Places::View place; // what was taken out of the last picture
 	// Takes the icons, the text and the people out of a picture. Without the pointer, which the game draws over them, nothing is hidden, and nothing changes while it moves.
 	void replace(std::vector<u8> &px, int w, int h) {
-		taken.clear(); written.clear(); room = {}; page = {}; if (w != 640 || h != 480 || (!icons.on() && !texts.on() && !people.on && !pages.on())) return;
+		taken.clear(); written.clear(); room = {}; page = {}; place = {}; if (w != 640 || h != 480 || (!icons.on() && !texts.on() && !people.on && !pages.on() && !places.on)) return;
 		std::vector<Covered> pointer = lift(px, w, h);
 		const u64 mark = people.on ? people.mark(mem, SHIFT) : 0;
-		if (px != seen_ || memcmp(seen_pal_, pal_, 768) || icons.changed || texts.changed || people.changed || pages.changed || mark != seen_mark_) {
+		if (px != seen_ || memcmp(seen_pal_, pal_, 768) || icons.changed || texts.changed || people.changed || pages.changed || places.changed || mark != seen_mark_) {
 			seen_ = px; memcpy(seen_pal_, pal_, 768); icons.changed = texts.changed = false; seen_taken_ = icons.take(px, w, h, pal_); seen_written_ = texts.take(px, w, h, icons, pal_);
 			seen_mark_ = mark; people.changed = false; people.take(px, seen_, texts.ink(), mem, SHIFT, pal_, seen_room_); rest_ = px;
 			pages.changed = false; seen_page_ = pages.take(px, seen_, seen_taken_, texts.ink(), pal_);
@@ -139,13 +140,14 @@ public:
 			for (auto &b : seen_page_.boxes) if (b.id >= Pages::LIGHT_WOOD) for (int c : { 17, 1 }) for (auto &t : texts.tight(px, w, b.x + 8, b.x + b.w - 12, b.y + 8, b.y + b.h - 8, c, pal_)) Pages::written(t.x, t.y, t.w, t.h, t.colour, t.shade, px, seen_page_), seen_written_.push_back(t);
 			if (seen_page_.page >= 0 && seen_page_.boxes.empty()) before_box_ = seen_, before_taken_ = seen_taken_, before_written_ = seen_written_;
 			else if (seen_page_.page >= 0 && !before_box_.empty() && Pages::beside(seen_, before_box_, seen_page_)) Pages::cut<0>(seen_, before_box_, seen_page_, before_taken_, seen_taken_), Pages::cut<Texts::M>(seen_, before_box_, seen_page_, before_written_, seen_written_);
+			places.changed = false; places.look(px, texts.ink(), people.staying(seen_room_), seen_place_);
 		}
-		px = rest_; taken = seen_taken_; written = seen_written_; room = seen_room_; page = seen_page_; page.language = std::clamp((int)rd<s16>(SHIFT + 0x128f98), 0, 2); if (page.on()) for (auto &c : pointer) page.front[c.y * w + c.x] = 1;
+		px = rest_; taken = seen_taken_; written = seen_written_; room = seen_room_; page = seen_page_; if (places.on) place = seen_place_, place.wanted = Places::wanted(mem, SHIFT), place.bright = Places::bright(mem, SHIFT, pal_), places.clock(mem, SHIFT, place); page.language = std::clamp((int)rd<s16>(SHIFT + 0x128f98), 0, 2); if (page.on()) for (auto &c : pointer) page.front[c.y * w + c.x] = 1;
 		auto cover = [&](std::vector<u8> &front, int x, int y, int pw, int ph) { for (auto &c : pointer) if (c.x >= x && c.y >= y && c.x < x + pw && c.y < y + ph) front[(c.y - y) * pw + c.x - x] = 1; };
 		for (auto &t : taken) cover(t.front, t.x, t.y, t.w, t.h);
 		for (auto &t : written) cover(t.front, t.x - Texts::M, t.y - Texts::M, t.w + 2 * Texts::M, t.h + 2 * Texts::M);
 		for (size_t i = 0; i < room.layers.size(); i++) { const auto &l = room.layers[i]; for (auto &c : pointer) if (c.x >= l.x && c.y >= l.y && c.x < l.x + l.w && c.y < l.y + l.h) room.front[c.y * w + c.x] |= 1 << i; }
-		for (auto &c : pointer) px[c.y * w + c.x] = c.colour;
+		for (auto &c : pointer) { px[c.y * w + c.x] = c.colour; if (!place.front.empty()) place.front[c.y * w + c.x] = 1; }
 	}
 	Pointers pointers; Pointer pointer; // the new ones, and the one that was taken out of the last picture
 	void point(std::vector<u8> &px, int w, int h) {
@@ -248,7 +250,7 @@ private:
 	void enter(Vector v) {
 		push(flags()); push(sel[CS]); push(eip); intf = false; load_seg(CS, v.sel); eip = v.off;
 	}
-	std::vector<u8> seen_, rest_; u8 seen_pal_[768] = {}; std::vector<Icons::Hit> seen_taken_; std::vector<Written> seen_written_; People::Room seen_room_; Pages::View seen_page_; std::vector<u8> before_box_; std::vector<Icons::Hit> before_taken_; std::vector<Written> before_written_; u64 seen_mark_ = 0; // the last picture without the pointer, and what came of it
+	std::vector<u8> seen_, rest_; u8 seen_pal_[768] = {}; std::vector<Icons::Hit> seen_taken_; std::vector<Written> seen_written_; People::Room seen_room_; Pages::View seen_page_; std::vector<u8> before_box_; std::vector<Icons::Hit> before_taken_; std::vector<Written> before_written_; Places::View seen_place_; u64 seen_mark_ = 0; // the last picture without the pointer, and what came of it
 	// Puts back what is behind the pointer. The game keeps its place, its picture and the part of the screen it covers. Nothing is done when they do not fit the picture.
 	struct Covered { int x, y; u8 colour; };
 	std::vector<Covered> lift(std::vector<u8> &px, int w, int h) {

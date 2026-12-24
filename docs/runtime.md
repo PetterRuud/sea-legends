@@ -18,6 +18,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `pages.h` | finds the wooden pages and boxes of the menus in it |
 | `duel.h` | the numbers of a sword fight instead of its picture, for "New graphics" |
 | `fencers.h` | takes the blade out of a painted fighter and works out the round forms |
+| `places.h` | recognises the towns and rooms in the picture, for new ones |
 | `films.h` | reads the cartoons ahead, for new pictures and subtitles |
 | `notes.h` | the price notebook |
 | `crew.h` | the page "Crew and Pay" |
@@ -373,6 +374,32 @@ player's own, from thirteen pictures of `PERSON.RES`; only numbers and our own t
 - As the library has to find them in any case, they are in its list from the beginning, with the number for "stays as it is"; `NewIcons.show_people` puts in their own.
 - On an M1 Pro they are there about 6 s after the game began the first time: up to 0.5 s for reading, 4 to 5 s for painting a little in each frame, 1.2 s for putting them
   together. From then on it takes 7 ms, on the start screen.
+
+### The towns and rooms
+
+The 74 still pictures of `SCENE.RES` that the game uses. The player's own painting is made sharp and four times as large while the game runs, with the same painter as the
+people, and drawn under them with the sky of the port, the light of the hour, a little haze on far hills, and at night lit windows and candles.
+
+- `native/places.h` says which place is seen. The game draws it as always and nothing is changed. The number the game keeps at 0x14ed20 (0x56a80 draws it)
+  is where it is going; the old place stays in the picture for about a second after that. So the library compares the picture with those of the last eight places
+  (`add_place`), in squares of 16x16 pixels, and needs 20 squares that fit. A page of a shop over it, a menu or the sea are no place.
+- Every pixel that is not as the place has it lies in front: signs with names, the pointer, people without a new picture. It stays as it is. Text and people with new pictures are taken out before. Behind letters is what is around them.
+- The scripts lay two things there (`describe_ST_thing`, pictures in `THINGS.RES`): the flag on the deck (scene 50), one of five, and the bottle at the shipyard (scene 22).
+  The library gets them with the place and says which one it sees. They are painted with a little of the place around them and stand in its light.
+- `picture_place` tells of the place the game goes to and the one that is seen, its hour and weather (the scripts' `time_day` and `weather`), how far the picture has
+  faded (two colours that never get the tint of the hour tell it), the weather to come, the thing that lies there, and what is in front. Comparing takes 2 ms on the library's thread when the picture changes.
+- `game/data/places/places.json` holds what was worked out by hand for each place, in pixels of the original's 640x480. Shapes are lists x, y, x, y ...
+  - `sky`: `out`, a `window` or door of a room, or `none`. `to`: the heading one looks to. `horizon`: its row. `focal`: 560 if not given; more makes the clouds larger.
+  - `hills`: far away, each with how much haze first; `hills_like`: only these colours of them (red, green, blue, how much another may differ).
+  - `windows`: with a lamp behind them. The first number says up to how bright the panes are painted, below 0 from how bright on; the rest stays dark, as bars do.
+  - `candles` that stand together: middle and reach of their light, how high the flames are, and where the wicks are. `panes`: windows of a room that the day shines through.
+  - `dark`: how much of the night gets there. 1 outdoors and with candles, 0.62 in other rooms. `things`: see above.
+- `game/src/new_places.gd` reads the place from the player's own `SCENE.RES` in a thread and shows it at once in the new light. The painter makes it four times as large
+  when the people are done, and it is blended in; it begins as soon as the game is on its way to the place. It is kept as a WebP of about 0.6 MB in `user://places` (all 74: about 45 MB), named after its version, number and content.
+  Three paintings stay in memory, 26 MB each.
+- `game/shaders/place_light.gdshaderinc` is the light, for the place and for the figures: outdoors the colours of `new_sky.gd`, warm on what is bright and that of the sky on
+  what is dark; closed rooms get only a little darker at night, less without candles. Portraits keep the light of the original.
+- Without a painter the original's painting stays, in the same light. The water of harbours is part of the painting and stands still.
 
 ## Building
 

@@ -45,6 +45,15 @@ public:
 		last_ = std::move(now); room = std::move(r); room.cast = last_.cast; px.swap(a); memcpy(room.palette, palette, 768);
 	}
 
+	// 1 for each pixel of the people that stay in the picture, as there is no new one of them yet.
+	std::vector<u8> staying(const Room &room) const {
+		std::vector<u8> is; for (size_t i = 0; i < room.layers.size(); i++) {
+			const Layer &l = room.layers[i]; auto p = pictures_.find(l.name); if (l.taken || p == pictures_.end() || room.front.size() != W * H) continue; is.resize(W * H);
+			for (int y = 0; y < l.h && l.y + y < H; y++) for (int x = 0; x < l.w && l.x + x < W; x++) if (const int at = (l.y + y) * W + l.x + x; p->second.px[y * l.w + x] && !(room.front[at] >> i & 1)) is[at] = 1;
+		}
+		return is;
+	}
+
 private:
 	static constexpr int W = 640, H = 480; static constexpr u32 LIST = 0x14ede8, ORDER = 0x14edf0, ORDER_N = 0x14ee18, FIGURES = 0x14e810, FACES = 0x14e918, TABLE = 0x14e710, WAS = 0x14f11a, SPEAKER = 0x14f720, RESOURCES = 0x16f10c, ITEM = 82;
 	struct Picture { int w = 0, h = 0; std::vector<u8> px; bool ready = false; };

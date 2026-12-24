@@ -45,6 +45,8 @@ Changes to the game. Each can be turned off in the settings:
   The people of the towns, rooms and the deck, and their portraits, are repainted from the original's pictures, and the portraits have a
   new frame. Your own graphics card does this when you meet someone, with a small neural network. If it cannot, you see the original's
   people.
+  The towns, rooms and the deck behind them are made sharp in the same way, with the new sky, the light of the hour, and lit windows and
+  candles at night.
   In sea battles the ship and its guns are painted anew, as wide as the screen. It shows damage in six states, and
   lost guns, as the original's does. You also see the guns at the bow and the stern, which the original has but never shows.
   The sky and the sea of battles and voyages are new too, with the hour and the weather of the game: sunrise, day, sunset, a night with
