@@ -1,8 +1,10 @@
 // x86 interpreter: what a DOS/4GW program of 1996 needs, and no more.
 // Protected mode is 32-bit with flat code, one privilege level, no paging. Real mode is for its sound drivers.
 // x87 uses double precision.
+// step() does one instruction and is the measure of what is right; blocks.h does the same faster for the code the program spends its time in.
 #pragma once
 #include "state.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -19,9 +21,18 @@ struct Fault : std::runtime_error { using std::runtime_error::runtime_error; };
 enum Reg { EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI };
 enum Seg { ES, CS, SS, DS, FS, GS };
 
+class Cpu;
+// An instruction that was decoded, see blocks.h.
+struct Op {
+	using Run = int (*)(Cpu &, const Op *); Run run; // does it and those after it; returns how many instructions of the block are done
+	u32 at, disp, imm, to;                           // its own address; numbers from the code; where a jump goes
+	u8 a, b, base, index, scale, n;                  // registers, and which instruction of the block it is, from 1
+};
+struct Block { u32 at = 0, first = 0, raw = 0, other = 0, epoch = 0; u8 count = 0, size = 0; }; // its address, where its Ops and its bytes are kept, another version of the same code, when it was looked at last; instructions and bytes
+
 class Cpu {
 public:
-	static constexpr u32 VGA = 0xA0000, VGA_SIZE = 0x10000, GDT = 0x1000;
+	static constexpr u32 VGA = 0xA0000, VGA_SIZE = 0x10000, ABOVE = VGA + VGA_SIZE, GDT = 0x1000, CLOCK = 0x1a;
 	u32 r[8] = {}, eip = 0;
 	u16 sel[6] = {};
 	u32 base[6] = {};
@@ -32,29 +43,22 @@ public:
 	std::vector<u8> mem;
 	u64 executed = 0;
 
-	explicit Cpu(u32 size) : mem(size + 16) , size_(size) {}
+	explicit Cpu(u32 size) : mem(size + 16) , size_(size), room_(size > ABOVE ? size - ABOVE : 0), plain_(ABOVE), plain_n_(room_) {}
 	virtual ~Cpu() = default;
 
 	virtual void interrupt(int n) = 0;
 	virtual u32 port_in(u16 port, int size) = 0;
+	virtual u64 steady(u16) { return 0; } // for how many instructions, this one too, reading the port surely gives the same and does nothing else
 	virtual void port_out(u16 port, u32 value, int size) = 0;
 	virtual u8 vga_read(u32 offset) = 0;
 	virtual void vga_write(u32 offset, u8 value) = 0;
 
 	template <class T> T rd(u32 a) {
-		if (a - (VGA - 3) < VGA_SIZE + 3) {
-			if (window && a - VGA <= VGA_SIZE - sizeof(T)) { T v; memcpy(&v, window + (a - VGA), sizeof(T)); return v; }
-			return vga_rd<T>(a);
-		}
-		if (a >= size_) bad(a);
+		if (a - ABOVE >= room_) return far_rd<T>(a);
 		T v; memcpy(&v, &mem[a], sizeof(T)); return v;
 	}
 	template <class T> void wr(u32 a, T v) {
-		if (a - (VGA - 3) < VGA_SIZE + 3) {
-			if (window && a - VGA <= VGA_SIZE - sizeof(T)) { memcpy(window + (a - VGA), &v, sizeof(T)); return; }
-			return vga_wr<T>(a, v);
-		}
-		if (a >= size_) bad(a);
+		if (a - plain_ >= plain_n_) return far_wr<T>(a, v);
 		memcpy(&mem[a], &v, sizeof(T));
 	}
 	u8 *ptr(u32 a, u32 n) { if (a >= size_ || n > size_ - a) bad(a); return &mem[a]; }
@@ -71,23 +75,18 @@ public:
 		memcpy(&mem[GDT + s], d, 8);
 	}
 	u32 selector_base(u16 s) const { const u8 *d = &mem[GDT + (s & 0xfff8)]; return d[2] | d[3] << 8 | d[4] << 16 | (u32)d[7] << 24; }
-	void load_seg(int s, u16 v) { sel[s] = v; base[s] = real ? (u32)v << 4 : v & 0xfff8 ? selector_base(v) : 0; }
+	void load_seg(int s, u16 v) { sel[s] = v; base[s] = real ? (u32)v << 4 : v & 0xfff8 ? selector_base(v) : 0; look_flat(); }
 	u32 stack() const { return base[SS] + (real ? r[ESP] & 0xffff : r[ESP]); }
 	void push(u32 v) { r[ESP] -= 4; wr<u32>(stack(), v); }
 	void push16(u16 v) { r[ESP] -= 2; wr<u16>(stack(), v); }
 	u32 pop() { u32 v = rd<u32>(stack()); r[ESP] += 4; return v; }
 
-	void run(u64 count) {
-		stop = false;
-		while (count-- && !stop) {
-#ifdef CPU_TRACE
-			u32 a = eip; bool was = real; step(); ++executed;
-			if (was || eip - a > 32) { ring_[ring_n_++ & 255] = { a, was ? (u32)sel[CS] << 16 | eip : eip, r[ESP], r[EAX] }; if (!was && !real && eip < 0x400000 && (eip < 0x7000 || eip >= 0x8000) && a > 0x400000) throw Fault("jump into nothing"); }
-#else
-			step(); ++executed;
-#endif
-		}
-	}
+	// The code of the program, which blocks.h may keep decoded. Without this every instruction is done by step().
+	void code(u32 from, u32 to) { code_ = from; code_n_ = to - from; plain_ = std::max(ABOVE, to); plain_n_ = size_ - plain_; forget(); }
+	// Does this many instructions, fewer when `stop` is set. With `rest` it may end in the middle of nothing: when the program goes round and round without any change, the
+	// rounds are only counted, and catch_up() brings the registers and the memory to where they belong. Needed before anybody looks at them or changes them.
+	void run(u64 count, bool rest = false);
+	void catch_up() { if (!round_) return; const u64 n = owed_ % round_, all = executed; round_ = owed_ = 0; run(n); executed = all; }
 #ifdef CPU_TRACE
 	struct Jump { u32 from, to, esp, eax; } ring_[256] = {}; u32 ring_n_ = 0; // the last jumps, for finding wild ones
 	void print_jumps() { for (u32 i = 0; i < 256; i++) { Jump &j = ring_[ring_n_ + i & 255]; printf("%08x -> %08x esp=%08x eax=%08x\n", j.from, j.to, j.esp, j.eax); } for (int i = 0; i < 8; i++) printf("r%d=%08x ", i, r[i]); printf("\n"); }
@@ -107,7 +106,8 @@ public:
 	void push_float(double v) { fpush(v); } // for hooks
 
 private:
-	u32 size_;
+	friend struct Blocks;
+	u32 size_, room_, plain_, plain_n_; // memory from `plain_` on can be written without a second look: it is neither video memory nor code
 	u32 zr_ = 1, sr_ = 0, pr_ = 1, af_ = 0; // zero, sign, parity and adjust flags, kept as values
 	u32 op_eip_ = 0;
 	int seg_ = -1, rep_ = 0;
@@ -123,6 +123,50 @@ private:
 		for (int i = 0; i < 8; i++) n += snprintf(b + n, sizeof b - n, " %02x", mem[(base[CS] + op_eip_ + i) % size_]);
 		throw Fault(b);
 	}
+	template <class T> __attribute__((noinline)) T far_rd(u32 a) {
+		if (a - (VGA - 3) < VGA_SIZE + 3) {
+			if (window && a - VGA <= VGA_SIZE - sizeof(T)) { T v; memcpy(&v, window + (a - VGA), sizeof(T)); return v; }
+			still_ = false; return vga_rd<T>(a);
+		}
+		if (a >= size_) bad(a);
+		T v; memcpy(&v, &mem[a], sizeof(T)); return v;
+	}
+	template <class T> __attribute__((noinline)) void far_wr(u32 a, T v) {
+		if (a - (VGA - 3) < VGA_SIZE + 3) {
+			still_ = false; if (window && a - VGA <= VGA_SIZE - sizeof(T)) { memcpy(window + (a - VGA), &v, sizeof(T)); return; }
+			return vga_wr<T>(a, v);
+		}
+		if (a >= size_) bad(a);
+		if (noting_) note(a, sizeof(T));
+		memcpy(&mem[a], &v, sizeof(T)); if (a - (code_ - 8) < code_n_ + 8) changed(a, sizeof(T));
+	}
+	// n bytes of one kind, for copies and fills at once; null when they must be done one by one.
+	u8 *span(u32 a, u64 n, bool write) {
+		if (a >= (write ? plain_ : ABOVE) && a + n <= size_) return write && noting_ ? nullptr : &mem[a];
+		if (!window || a < VGA || a + n > ABOVE) return nullptr; if (write) still_ = false; return window + (a - VGA);
+	}
+
+	// --- blocks.h
+	u32 code_ = 0, code_n_ = 0, epoch_ = 1, running_ = 0; std::vector<u32> at_; std::vector<Block> blocks_; std::vector<Op> ops_; std::vector<u8> raw_; bool flat_ = false;
+	void look_flat() { flat_ = !real && !(base[ES] | base[CS] | base[SS] | base[DS]); }
+	void changed(u32 a, u32 n); u64 poll(u64 count);
+	void forget() { at_.assign(code_n_, 0); blocks_.assign(1, {}); ops_.clear(); raw_.clear(); running_ = 0; }
+	// Flags of the last operation that was done fast: only what it was and its numbers. Everything outside of blocks.h finds them settled.
+	enum Later { SETTLED, ADD, SUB, LOGIC, INC, DEC }; u32 fa_ = 0, fb_ = 0; u8 fk_ = 0; // the kind times 4, and 0 to 2 for the size
+	void settle() { if (fk_) { const int k = fk_; fk_ = 0; if ((k & 3) == 2) settle_as<u32>(k >> 2); else if (k & 1) settle_as<u16>(k >> 2); else settle_as<u8>(k >> 2); } }
+	template <class T> void settle_as(int k) { const T a = (T)fa_, b = (T)fb_; if (k == ADD) add<T>(a, b); else if (k == SUB) sub<T>(a, b); else if (k == LOGIC) logic<T>(a); else if (k == INC) inc<T>(a); else dec<T>(a); }
+
+	// --- waiting: what a round of the program changed, to see whether it changed anything
+	struct Note { u32 a, n; u8 was[8], now[8]; }; std::vector<Note> notes_; bool noting_ = false, still_ = true; u64 round_ = 0, owed_ = 0; // how long a round is while the program waits, and how much of it was only counted
+	void note(u32 a, u32 n) { if (a < 0x100000 || notes_.size() >= 2000) { still_ = false; return; } Note k; k.a = a; k.n = n; memcpy(k.was, &mem[a], n); notes_.push_back(k); }
+	void noting(bool on) { noting_ = on; plain_n_ = on ? 0 : size_ - plain_; if (on) notes_.clear(), still_ = true; }
+	bool as_before() {
+		for (auto &k : notes_) memcpy(k.now, &mem[k.a], k.n); for (size_t i = notes_.size(); i--;) memcpy(&mem[notes_[i].a], notes_[i].was, notes_[i].n);
+		bool same = true; for (auto &k : notes_) same = same && !memcmp(&mem[k.a], k.now, k.n);
+		for (auto &k : notes_) memcpy(&mem[k.a], k.now, k.n); return same;
+	}
+	std::vector<u8> registers() { settle(); State s; s(r, eip, sel, base, cf, of, df, intf, real, zr_, sr_, pr_, af_, st_, sti_, isint_, top_, fcw_, fsw_); return std::move(s.data); }
+
 	template <class T> T vga_rd(u32 a) {
 		if (a < VGA && a + sizeof(T) <= VGA) { T v; memcpy(&v, &mem[a], sizeof(T)); return v; }
 		u8 b[sizeof(T)]; for (u32 i = 0; i < sizeof(T); i++) b[i] = a + i - VGA < VGA_SIZE ? vga_read(a + i - VGA) : mem[a + i];
@@ -268,10 +312,10 @@ private:
 		bool cmp = op == 3 || op == 7;
 		// Fast path for plain copies and fills.
 		if (rep_ && !df && !addr16_ && (op == 2 || op == 5)) {
-			u32 n = r[ECX], di = dst + r[EDI], si = src + r[ESI]; u64 bytes = (u64)n * sizeof(T);
-			if (di >= VGA + VGA_SIZE && di + bytes <= size_ && (op == 5 || (si >= VGA + VGA_SIZE && si + bytes <= size_ && (di + bytes <= si || si + bytes <= di)))) {
-				if (op == 2) { memcpy(&mem[di], &mem[si], bytes); r[ESI] += (u32)bytes; }
-				else { T v = get<T>(EAX); for (u32 i = 0; i < n; i++) memcpy(&mem[di + i * sizeof(T)], &v, sizeof(T)); }
+			const u32 n = r[ECX]; const u64 bytes = (u64)n * sizeof(T); u8 *to = span(dst + r[EDI], bytes, true); const u8 *from = to && op == 2 ? span(src + r[ESI], bytes, false) : to;
+			if (from && (op == 5 || from + bytes <= to || to + bytes <= from)) {
+				if (op == 2) { memcpy(to, from, bytes); r[ESI] += (u32)bytes; }
+				else { const T v = get<T>(EAX); for (u32 i = 0; i < n; i++) memcpy(to + i * sizeof(T), &v, sizeof(T)); }
 				r[EDI] += (u32)bytes; r[ECX] = 0; return;
 			}
 		}
@@ -390,7 +434,7 @@ private:
 			case 0xc9: r[ESP] = r[EBP]; set<V>(EBP, pop_v<V>()); return;
 			case 0xca: case 0xcb: { u16 n = op == 0xca ? fetch<u16>() : 0; u32 o = pop_v<V>(); load_seg(CS, (u16)pop_v<V>()); eip = o; r[ESP] += n; return; }
 			case 0xcc: interrupt(3); return;
-			case 0xcd: { int n = fetch<u8>(); interrupt(n); return; }
+			case 0xcd: { int n = fetch<u8>(); interrupt(n); if (n != CLOCK) epoch_++; return; } // a hook may have changed code
 			case 0xce: if (of) interrupt(4); return;
 			case 0xcf: { u32 o = pop_v<V>(); load_seg(CS, (u16)pop_v<V>()); set_flags(pop_v<V>()); eip = o; return; }
 			case 0xd0: { modrm(); rm<u8>(shift<u8>(reg_, rm<u8>(), 1)); return; } case 0xd1: { modrm(); rm<V>(shift<V>(reg_, rm<V>(), 1)); return; }
@@ -543,3 +587,5 @@ private:
 	u16 status() const { return (u16)(fsw_ & 0x4700 | top_ << 11); }
 	void init() { fcw_ = 0x37f; fsw_ = 0; top_ = 0; }
 };
+
+#include "blocks.h"

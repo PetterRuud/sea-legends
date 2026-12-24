@@ -154,12 +154,12 @@ public:
 	}
 	// The 320x200 pixels of the screen without the chart of a voyage.
 	const u8 *without(const u8 *own) {
-		if (!sails_) return own; screen_.assign(own, own + 64000); int left = 0; for (int i = 0; i < 64000; i++) if (own[i] == whole_[i] || copying_) screen_[i] = world_[i], left++;
+		if (!sails_) return own; screen_.resize(64000); int left = 0; u8 *to = screen_.data(); const u8 *a = whole_.data(), *b = world_.data(); const bool all = copying_; for (int i = 0; i < 64000; i++) { const u8 out = (own[i] == a[i]) | all; to[i] = out ? b[i] : own[i]; left += out; }
 		if (left * 4 < 64000) { sails_ = false; return own; } return screen_.data(); // another picture is there now
 	}
 	// What a voyage has to be drawn with. The land of the chart is grey, so its colours are those of the light, compared with those of the day.
 	void voyage(const u8 *own, const u8 *palette) {
-		if (!sails_) { if (page && page->w != W) page = nullptr; return; } auto p = std::make_shared<Page>(shown_); p->front.resize(64000); if (!copying_) for (int i = 0; i < 64000; i++) p->front[i] = own[i] != whole_[i] ? ON_TOP : 0;
+		if (!sails_) { if (page && page->w != W) page = nullptr; return; } auto p = std::make_shared<Page>(shown_); p->front.resize(64000); if (!copying_) { u8 *to = p->front.data(); const u8 *a = whole_.data(); for (int i = 0; i < 64000; i++) to[i] = own[i] != a[i] ? ON_TOP : 0; }
 		int sum[3] = {}; for (int c = 16; c < 63; c++) for (int k = 0; k < 3; k++) sum[k] += palette[3 * c + k]; for (int k = 0; k < 3; k++) p->tint[k] = sum[k] / 1478.f; page = std::move(p);
 	}
 	void hook() {

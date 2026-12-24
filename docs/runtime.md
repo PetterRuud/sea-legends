@@ -5,12 +5,14 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | File in `native/` | Part |
 |---|---|
 | `cpu.h` | 32-bit and 16-bit x86 with x87 |
+| `blocks.h` | the fast way through the program, and the end of waiting |
 | `le.h` | loads the DOS/4GW program (at its own address + 0x400000) |
 | `machine.h` | DOS, DPMI, VGA and VESA, keyboard, mouse, timer |
 | `files.h` | drives: C: is the install with a writable folder on top, D: is the CD image or folder |
 | `sound.h` | Sound Blaster 16 and OPL3 (chip emulation: ymfm, BSD licence). The game's own drivers run on it |
 | `state.h` | reads and writes the state of the whole machine |
 | `player.h` | runs the machine in a thread; fast-forward |
+| `same.h` | tells whether what goes with a picture is as it was |
 | `godot.cpp` | the Godot class |
 | `wide.h` | wide sea battles, and what "New graphics" leaves out of the world |
 | `land.h` | the ground of the new land |
@@ -32,6 +34,20 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `headless.cpp` | runs without a window from a list of steps, for tests |
 
 The install and the CD are only read. Saves and the changed `SL.COM` go to a folder of their own.
+
+## Speed
+The game's thread must do little, above all while the game only waits, and still do every instruction and every interrupt at the same moment.
+
+- `Cpu::step()` does one instruction and is the measure of what is right. `blocks.h` decodes runs of up to 32 instructions once and keeps, for each, the function made for its size and operands.
+  Flags are only worked out when somebody asks for them. Ports, interrupts and real mode are still done by `step()`. The bytes of a block are compared again after each interrupt, because hooks change code.
+- The game waits by going round and round: it asks for messages, or reads the clock. When it comes back to a place with the same registers, `Cpu::run` watches the next round. If that leaves the
+  memory, the registers and the flags as they were, and reads nothing that depends on the time, all later rounds do too: they are only counted, until an interrupt or the clock in memory changes something.
+  `catch_up()` then does what is left of the last round. A write below 1 MB or to the screen, or any port, ends the counting: sound is read from there.
+- Voyages wait for the display at port `0x3da` for every colour they set. `Machine::steady` says how long the port stays the same, and `Cpu::poll` does that many rounds at once.
+- A picture is looked at every 8 ms of the game and handed on when the pixels or anything that goes with them is another one (`same.h`), then three times more, because `new_pointers.gd` counts pictures,
+  and four times a second. Only rows with other pixels are turned into colours again.
+- After a change here: `cpu_test <count>` runs random programs both ways (see Tests). Whole games were compared too, with random keys, settings, saves and loads: 752 saved states, with the whole
+  state of the machine, the sound and the pictures the same at every moment.
 
 ## Quick saves
 A quick save is a snapshot of the whole machine: memory, processor, screen, sound card and open files. It works in the middle of
@@ -481,6 +497,7 @@ The letter, the ship's log, the book at the start, the treasure maps, the two ma
 ## Tests
 
 - `tools/cpu_check.py`: the interpreter against Unicorn, one random instruction at a time (usage at the top of the file).
+- `native/cpu_test.cpp`: with a number, so many random programs, once by `Cpu::step()` and once by `blocks.h`: `work/cpu_test 20000`.
 - `game/tests/library.gd`: the library loads; needs no original files.
 - `game/tests/updater.gd`: versions, releases and the exchange of the files; needs no original files and no network.
 - `game/tests/features.gd`: everything the port adds.
