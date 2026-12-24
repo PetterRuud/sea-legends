@@ -15,7 +15,7 @@ template <class M> class Crew : Pen<M> {
 	struct Hook { u32 at; std::vector<u8> was; };
 	inline static const Hook HOOKS[] = { { LIST, { 0x53, 0x52 } }, { ROW, { 0x31, 0xc0 } }, { PAGE, { 0x8b, 0x55, 0xf8 } } };
 	static constexpr int ROW_TYPE = 28, PAGE_OF_GOODS = 23; // a type of row whose function does nothing, and the page that lists the towns of one good
-	enum Icon { MONEY = 1, CAPTAIN = 6, INFO = 14, FOOD = 43, BOATSWAIN = 60, TEAM = 62 };
+	enum Icon { MONEY = 1, CAPTAIN = 6, INFO = 14, FOOD = 43, BOATSWAIN = 60, PEOPLE = 5 };
 	static constexpr const char *KEY = "crewpay";
 	bool hooked_ = false;
 
@@ -61,7 +61,7 @@ template <class M> class Crew : Pen<M> {
 		auto line = [&](int picture, int label, const std::string &value) { if (picture >= 0) icon(12 + dx, y - 4, picture); write((picture < 0 ? 56 : 38) + dx, y, word(label)); write(190 + dx, y, value); y += 28; };
 		line(FOOD, FOOD_FOR, s.men ? count((int)std::min(s.days, 9999.0), DAY) : "-");
 		line(MONEY, OWED, count(s.debt, COIN)); if (s.debt > 0 && s.late > 0) line(-1, LATE, count(s.late, DAY));
-		line(MONEY, MONTH, count(s.month, COIN)); line(TEAM, CREW, std::to_string(s.men)); line(CAPTAIN, CAPTAINS, std::to_string(s.captains));
+		line(MONEY, MONTH, count(s.month, COIN)); line(PEOPLE, CREW, std::to_string(s.men)); line(CAPTAIN, CAPTAINS, std::to_string(s.captains));
 		const double now = s.port ? 0 : s.men ? s.change : 1; line(INFO, LEADERSHIP, std::to_string(s.leadership) + ", " + word(now > 0 ? RISES : now < 0 ? FALLS : SAME));
 		if (!s.pay_late && !s.hungry) return;
 		y += 12; const int sign = (s.change > 0) - (s.change < 0); for (int w : { (s.port ? PORT_SAME : WHY_SAME) + sign, s.pay_late ? (int)PAY_LATE : -1, s.hungry ? (int)NO_FOOD : -1, s.hungry ? (int)NO_FOOD_2 : -1 }) if (w >= 0) { std::string text = word(w); if (size_t at = text.find('#'); at != text.npos) text.replace(at, 1, std::to_string(s.late)); write(38 + dx, y, text); y += 20; }
