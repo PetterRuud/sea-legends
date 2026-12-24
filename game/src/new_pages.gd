@@ -180,7 +180,7 @@ func _read(large: bool, first: bool, folder: String, paths: Array) -> void:
 			image.resize(image.get_width() / 2, image.get_height() / 2, Image.INTERPOLATE_BILINEAR)
 		image.convert(Image.FORMAT_RGBA8)
 		image.generate_mipmaps()
-		_read_now[name_] = ImageTexture.create_from_image(image)
+		_read_now[name_] = Files.upload(image)
 	if not first:
 		return
 	for panel: Array in PANELS:
@@ -202,7 +202,7 @@ func _read(large: bool, first: bool, folder: String, paths: Array) -> void:
 static func _grey(image: Image) -> Texture2D:
 	image.convert(Image.FORMAT_L8)
 	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
+	return Files.upload(image)
 
 
 func _process(_delta: float) -> void:

@@ -4,6 +4,7 @@ extends RefCounted
 ## are read one file after the other: for each that is read at the same time the engine keeps a buffer on the graphics card, as large as the largest file,
 ## for ever; with ten at once that was more than the pictures themselves. It is a thread of its own, because the engine (4.8) also keeps for ever what a
 ## task of its WorkerThreadPool has read with load().
+## No shaders: for one that includes another file, load() waits until the main thread goes on, which may itself wait for a task that wants to use `upload`.
 
 static var _row: Array[Array] = []  # group (weak) and path
 static var _lock := Mutex.new()  # for everything here
@@ -24,6 +25,7 @@ func want(paths: Array, first := false) -> void:
 	_lock.lock()
 	var new: Array[Array] = []
 	for path: String in paths:
+		assert(not path.ends_with(".gdshader"))
 		if not _missing.has(path) and not _read.has(path):
 			_missing[path] = true
 			new.append([weakref(self), path])

@@ -162,8 +162,11 @@ func _process(delta: float) -> void:
 		_prepare_icons()
 		_prepare_icon_people()
 	if _shader_files and Engine.get_process_frames() % 4 == 0:
-		_shaders.append(load("res://shaders/" + _shader_files.pop_back()))
+		var file: String = "res://shaders/" + _shader_files.pop_back()
+		_shaders.append(load(file))
 		_shaders[-1].get_rid()  # compiles it
+		_shader_version = (_shader_version + FileAccess.get_md5(file)).md5_text()
+		_shaders_new = _shader_files.is_empty() and GameData.setting("shaders", "") != _shader_version
 	if _leaving:
 		_leaving.pop_back().queue_free()  # one at a time: to give all of it back in one picture would make that late
 	if _places:
@@ -506,10 +509,7 @@ func _prepare_deck() -> void:
 		if _shaders.is_empty():
 			var all := Array(ResourceLoader.list_directory("res://shaders"))
 			_shader_files = all.filter(func(file: String) -> bool: return file.ends_with(".gdshader"))
-			var version := all.map(func(file: String) -> String: return FileAccess.get_md5("res://shaders/" + file))
-			version.append_array([Engine.get_version_info()["hash"], RenderingServer.get_video_adapter_name()])
-			_shader_version = str(version).md5_text()
-			_shaders_new = GameData.setting("shaders", "") != _shader_version
+			_shader_version = Engine.get_version_info()["hash"] + RenderingServer.get_video_adapter_name()
 	else:
 		_shader_files.clear()
 		_shaders.clear()
@@ -524,7 +524,7 @@ func _look_after_sea(delta: float) -> void:
 	_places.at_sea = mode == 1
 	var near: bool = mode == 1 or _papers and _papers.leads_to_sea() or mode == 2 and _deck
 	# The first time ever, or after an update, the system needs two seconds for the programs of the ships. So they come once at the start, where nobody waits for them.
-	if _shaders_new and _shader_files.is_empty():
+	if _shaders_new:
 		near = true
 		if _ships and _ships.is_ready():
 			_shaders_new = false

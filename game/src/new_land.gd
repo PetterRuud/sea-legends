@@ -10,7 +10,6 @@ const FOLDER := "res://data/land/"
 const FLAGS := "res://data/ships/flags.webp"
 const SHADER := "res://shaders/%s.gdshader"
 const FILES: Array[String] = ["ground.webp", "ground_way.webp", "trees_color.webp", "trees_normal.webp", "buildings.glb", "rocks.glb"]
-const SHADERS: Array[String] = ["land_ground", "land_ground_far", "land_plants", "land_plants_far", "land_things", "land_things_far", "land_flag"]
 const PLACE := NewSky.LAND_PLACE
 const ACROSS := 800 * PLACE
 const POINTS := 3200  # of the ground, along each side
@@ -115,7 +114,7 @@ func _init(game: Object) -> void:
 ## Reads the files in the background.
 func prepare() -> void:
 	if _files == null:
-		_files = Files.new([FLAGS] + FILES.map(func(file: String) -> String: return FOLDER + file) + SHADERS.map(func(shader: String) -> String: return SHADER % shader))
+		_files = Files.new([FLAGS] + FILES.map(func(file: String) -> String: return FOLDER + file))
 
 
 func _ready() -> void:
@@ -130,7 +129,7 @@ func _exit_tree() -> void:
 
 func _material(shader: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = _files.take(SHADER % shader)
+	m.shader = load(SHADER % shader)
 	_materials.append(m)
 	return m
 

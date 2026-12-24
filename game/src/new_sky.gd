@@ -332,8 +332,12 @@ func _update() -> void:
 	light_changed.emit(light)
 
 
-## Or a battle seen from outside.
 func is_sailing() -> bool:
+	return _sailing
+
+
+## On a voyage, or in a battle seen from outside.
+func is_outside() -> bool:
 	return _on and not _on_deck
 
 

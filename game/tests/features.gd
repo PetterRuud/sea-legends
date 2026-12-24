@@ -245,6 +245,7 @@ func _run() -> void:
 			await wait(0.2)
 		data.save_setting("new_graphics", true)
 		scene._close_menu()
+		await wait_for(func() -> bool: return scene._sea_ready)  # until then the battle waits
 		for down in [true, false]:  # look to the right
 			game.key(0x1d if down else 0x9d)
 			game.key(0x4d if down else 0xcd)
@@ -783,7 +784,7 @@ func _new_duel(game: Object, data: Node, fence: String) -> void:
 	await wait_for(func() -> bool: return duel.visible, 20)
 	var told: PackedInt32Array = game.picture_duel().slice(0, 152).to_int32_array()
 	check("the new duel is shown", duel.visible and told[0] == 1 and told[1] == 1, told)
-	check("its place is there", duel._places().size() > 0 and duel._places().all(func(path: String) -> bool: return duel._files.has(path)), duel._files.keys())
+	check("its place is there", duel._places().size() > 0 and duel._places().all(func(path: String) -> bool: return duel._files.has(path)), duel._places())
 	var steps: int = told[2]
 	game.key(0x4b)
 	await wait(0.5)

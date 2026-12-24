@@ -300,7 +300,7 @@ func _look_after() -> void:
 				needed.append_array(_files(near))
 	# A voyage begins from the map or the deck. The original's chart is only left out when there is ours.
 	var chart := _files("voyage")
-	if leads_to_sea() or is_instance_valid(_sky) and _sky.visible and _sky.is_sailing():
+	if leads_to_sea() or is_instance_valid(_sky) and _sky.visible and _sky.is_outside():
 		needed.append_array(chart)
 	for file in needed:
 		_until[file] = now + KEEP
@@ -315,7 +315,7 @@ func _look_after() -> void:
 				_textures[file] = _reader.take(_path(file))
 				_reader.forget(_path(file))
 				_update()
-		elif _until.get(file, 0.0) < now or is_instance_valid(_sky) and _sky.visible and not _sky.is_sailing() and not file in needed:
+		elif _until.get(file, 0.0) < now or is_instance_valid(_sky) and _sky.visible and not _sky.is_outside() and not file in needed:
 			_textures.erase(file)
 
 

@@ -69,6 +69,7 @@ public:
 	void reset() { hooked_ = left_out_ = ready_ = false; view_.on = 0; insert(); } // after the memory was replaced
 	void ready(bool on) { if (ready_ && !on) settle(), view_.out = 0; ready_ = on; } // whether there is a new picture of this fight; without it the original's is drawn, but told all the same
 	void art(u32 views) { const bool off = art_ & FIGHT && !(views & FIGHT); art_ = views; if (off) settle(), view_.on = 0; }
+	void art(u32 views, bool on) { art(on ? art_ | views : art_ & ~views); }
 	// A snapshot has the original's picture, so that it fits every setting. Returns whether save_ends has to be called, which takes it away again. screen: its 320x200 pixels.
 	bool save_begins() { return left_out_ && settle(); }
 	void save_ends(u8 *screen) { memset(screen, KEY, 64000); leave_out(); }

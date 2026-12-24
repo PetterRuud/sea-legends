@@ -85,7 +85,7 @@ public:
 	bool recruits = false;   // the change of that name in fixes.h. Change it with set_recruits once the game runs.
 	void set_battle_width(int w) { wide_.width(std::clamp(w, 320, 576) & ~3); } // 320, or as wide as the screen: 240 lines high in these units
 	void set_deck_art(u32 views) { wide_.art(views); duel_.art(views); } // which decks are left out, a bit for each view: bow, right, stern, left
-	void change_deck_art(u32 views, bool on) { wide_.art(views, on); } // only these, the others stay as they are
+	void change_deck_art(u32 views, bool on) { wide_.art(views, on); duel_.art(views, on); } // only these, the others stay as they are
 	struct DeckView { int view = -1, damage = 0, guns = 0; };
 	// The deck that was left out of the picture, and which pixels of the middle 320x200 lie on top of it.
 	DeckView deck(std::vector<u8> &front) { if (mode_ != 0x13 || planar_) return {}; auto d = wide_.deck(vram_.data(), front); return { d.view, d.damage, d.guns }; }

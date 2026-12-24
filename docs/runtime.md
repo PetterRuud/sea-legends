@@ -58,12 +58,13 @@ The game's thread must do little, above all while the game only waits, and still
   (`NewPapers.leads_to_sea`). When a saved moment at sea is loaded, the game waits until all is read (`_take_picture`).
 - Large files are read by `Files` (`files.gd`), one after the other, in a thread of its own. The engine (4.8) keeps a buffer for each large picture that is brought to the card at
   the same time, for ever, so pictures made by other threads go through `Files.upload` and there are only two such buffers. It also keeps for ever what a task of its
-  `WorkerThreadPool` reads with `load()`: tasks must use `Files.read` only for what stays anyway.
+  `WorkerThreadPool` reads with `load()`: tasks must use `Files.read` only for what stays anyway. Shaders must not go through `Files`: for one with an `#include`, `load()` waits
+  there until the main thread goes on, which may be waiting for a task that wants to use `Files.upload`, and everything would stand still.
 - On macOS the engine takes memory in blocks of 128 MB and gives a block back when nothing is left in it, so after a large screen little came back. `godot.cpp` sets
   `GODOT_MTL_SYNC_MODE=none` before the engine starts drawing: then each picture has its own memory. The engine cannot measure the time of the graphics card in that mode:
   set the variable to `barriers` for that.
 - Pictures with import mode 4 (Basis Universal) stay compressed on the card: ASTC on a Mac, BC7 on Windows and Linux. Only those where the difference cannot be seen at 100%: not the sky, whose
-  soft colours would get steps, not the instruments and pages. Both sides must be a multiple of 4, or the engine doubles a row in the middle: `art/deck.py` adds
+  soft colours would get steps, not the instruments and the boards of the menus. (In the buffers above they need as much as the others.) Both sides must be a multiple of 4, or the engine doubles a row in the middle: `art/deck.py` adds
   one below.
 - The pictures of the ships and of the land (`SubViewport`) are 64x64 while nobody sees them.
 - Nothing may ask the card for anything (`get_image`, `surface_get_arrays`): everything waits for it. So the places of the lanterns are written down in
