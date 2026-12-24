@@ -301,7 +301,8 @@ public:
 	void hide() { shown_.clear(); deck_shown_ = {}; sea_shown_ = {}; }
 	// The picture on the screen with its sides, or nothing when it has none now. own: the 320x200 pixels of the screen.
 	bool picture(const u8 *own, std::vector<u8> &px, int &w) {
-		if (shown_.empty()) return false; w = w_; px = shown_; for (int y = 0; y < 200; y++) memcpy(&px[w_ * y + side()], own + 320 * y, 320); return true;
+		if (shown_.empty()) return false; w = (int)(shown_.size() / 200); // w_ may already be that of the picture being made now
+		px = shown_; for (int y = 0; y < 200; y++) memcpy(&px[w * y + (w - 320) / 2], own + 320 * y, 320); return true;
 	}
 	void art(u32 views) { art_ = views; }
 	// What is left of the sea in the picture as it is shown, for when no new one is painted there. own: the 320x200 pixels of the screen.
