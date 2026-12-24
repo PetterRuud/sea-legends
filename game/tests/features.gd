@@ -353,6 +353,7 @@ func _run() -> void:
 			await wait(1)
 			await shot("11_land")
 			await _map_of_battle(game, data)
+			await _moves_between_steps(game)
 			var boat := PackedFloat32Array([0.0, 1.0]).to_byte_array()
 			boat = PackedInt32Array([77, NewShips.BOAT, 0, 5, 0, 100, 300, 3000, 300]).to_byte_array() + boat
 			scene.set_process(false)
@@ -851,6 +852,41 @@ func _towns_and_rooms(game: Object, data: Node, room: String, menu: String) -> v
 
 
 ## The new map of the sea, with its marks where the original has them, and the book at the start.
+## The world of a battle goes on between two steps of the game. Seen from outside, where the eye flies around the ship.
+func _moves_between_steps(game: Object) -> void:
+	game.key(0x3c)
+	await wait(0.1)
+	game.key(0xbc)
+	await wait_for(func() -> bool: return scene._ships._ships.size() > 0, 3)
+	await wait(0.6)
+	var steps := {}
+	var shown := {}
+	var farthest := 0.0
+	var moved := 0.0
+	var before: float = scene._sky.numbers[5]
+	var began := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - began < 1500:
+		await process_frame
+		var now: float = scene._sky.numbers[5]
+		steps[scene._sky.step[5]] = true
+		shown[now] = true
+		var by := absf(fposmod(now - before + 500, 1000) - 500)
+		farthest = maxf(farthest, by)
+		moved += by
+		before = now
+	check("the eye turns between two steps of the game too", shown.size() > 2 * steps.size() and steps.size() > 5, [steps.size(), shown.size()])
+	check("night does not fall because one looks from outside", not scene._sky.is_sailing() and absf(scene._sky.hour - scene._sky.step[2]) < 1, [scene._sky.hour, scene._sky.step[2]])
+	check("and evenly", farthest < moved / 8, [farthest, moved])
+	var behind := absf(fposmod(before - scene._sky.step[5] + 500, 1000) - 500)
+	check("not far behind the game", behind < 90, behind)
+	game.key(0x3b)
+	await wait(0.1)
+	game.key(0xbb)
+	await wait_for(func() -> bool: return scene._deck._view >= 0, 3)
+	await wait(0.3)
+	check("another view is there at once", absf(scene._sky.numbers[17] - scene._sky.step[17]) < 200, [scene._sky.numbers[17], scene._sky.step[17]])
+
+
 func _papers_and_maps(game: Object, data: Node, sea: String, book: String) -> void:
 	var papers: Control = scene._papers
 	var shown := func() -> bool: return papers.visible

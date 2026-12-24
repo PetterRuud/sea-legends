@@ -77,6 +77,8 @@ var _smoke := NewSmoke.new()  # stands among them
 var _pieces := NewPieces.new()  # swim there
 var _sky: NewSky
 var _on := false
+var _effects := PackedByteArray()  # of the newest step of the game
+var _new_step := false
 
 
 func _init() -> void:
@@ -221,9 +223,25 @@ func _make(kind: int) -> Ship:
 	return made
 
 
-## What `picture_ships` and `picture_effects` of the library returned with the newest picture, after `sky` has got the sea of the same one.
-func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) -> void:
-	var count := mini(data.size() / (4 * NUMBERS), MOST)
+## What `picture_ships` and `picture_effects` of the library returned with the newest picture, after `sky` has got the sea of the same one. If there is `picture_motion`
+## too, `now` has the ships of that; `data` is not used then.
+func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky, now := PackedFloat32Array()) -> void:
+	if now.is_empty():
+		now = PackedFloat32Array(Array(data.to_int32_array()))
+		var part := data.to_float32_array()
+		for at in range(0, now.size(), NUMBERS):
+			now[at] = roundi(now[at]) & 0xffffff
+			now[at + 9] = part[at + 9]
+			now[at + 10] = part[at + 10]
+	_effects = effects
+	_new_step = true
+	move(sky, now)
+
+
+## The ships between two steps of the game: the last part of what `picture_motion` of the library returned.
+func move(sky: NewSky, now: PackedFloat32Array) -> void:
+	var effects := _effects
+	var count := mini(now.size() / NUMBERS, MOST)
 	# In a menu or on a map there is no sea, and no steps of the game in which the last smoke would go away.
 	if not sky.visible or sky.numbers.size() < 32 or count == 0 and effects.is_empty() and not _smoke.busy() and not _pieces.busy():
 		if _on:
@@ -236,9 +254,7 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 			_pieces.clear()
 		return
 	_sky = sky
-	var whole := data.to_int32_array()
-	var part := data.to_float32_array()
-	var first := whole.size() / NUMBERS - count  # the farthest ones are left out
+	var first := now.size() / NUMBERS - count  # the farthest ones are left out
 	for id in _ships:
 		_ships[id].seen = false
 	var n := sky.numbers
@@ -255,7 +271,7 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 	var compass := n[5] / 1000.0 * TAU
 	var mirrored := PackedVector4Array()
 	var shared := {
-		eye = eye, horizon = horizon, roll = roll, canvas = canvas, picture = Vector2(n[0], 200), rest = sky.rest, heights = sky.heights, eye_at = eye_at,
+		eye = eye, horizon = horizon, roll = roll, canvas = canvas, picture = Vector2(n[0], 200), rest = sky.rest, heights = sky.heights, height_scale = sky.height_scale, eye_at = eye_at,
 		rightward = rightward, forward = forward, ships = float(maxi(count, 1)),
 	}
 	shared.merge(sky.land)
@@ -263,21 +279,21 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 	var any := false
 	for i in count:
 		var at := (first + i) * NUMBERS
-		var id := whole[at]
-		var kind := whole[at + 1]
+		var id := int(now[at])
+		var kind := int(now[at + 1])
 		if _ships.has(id) and _ships[id].kind != kind:
 			_drop(id)
 		if not _ships.has(id):
 			_ships[id] = _make(kind)
 		var ship := _ships[id]
 		ship.seen = true
-		var ahead := maxf(whole[at + 7], 1)
-		var side := whole[at + 6] / ahead
+		var ahead := maxf(now[at + 7], 1)
+		var side := now[at + 6] / ahead
 		var away := 2 * ahead * METRES
 		if kind == BOAT:
 			away = maxf(away, 18)  # or the one that you steer would not be seen whole
 		var looks := compass + atan(side)
-		var bow := compass + atan2(part[at + 9], part[at + 10])
+		var bow := compass + atan2(now[at + 9], now[at + 10])
 		# It lies on the waves as they are under it.
 		var bow_way := Vector2(sin(bow), -cos(bow))
 		var here := eye_at + away * (side * rightward + forward)
@@ -290,7 +306,7 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 		var water := (h[0] + h[1] + h[2] + h[3]) / 4
 		ship.node.visible = absf(FOCUS * side) < canvas.x / 2 + FOCUS * ship.size.z / away
 		any = any or ship.node.visible
-		var hull := whole[at + 5]
+		var hull := now[at + 5]
 		var sunk := clampf(1 - hull / 100.0, 0, 1)
 		var climb := (h[0] - h[1]) / (2 * half.length()) - sunk * 0.35
 		var lean := (h[2] - h[3]) / (2 * broad) * (0.8 if kind == BOAT else 0.6) + sunk * 0.3
@@ -313,22 +329,27 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 		ship.bow = Vector2(sin(bow), cos(bow))
 		fleet.append(ship)
 		if kind == BOAT:
-			ship.age = whole[at + 3]
-			ship.since = 0
-			ship.row(0)
+			if _new_step:
+				ship.age = int(now[at + 3])
+				ship.since = 0
+				ship.row(0)
 		else:
-			ship.set_all("damage", whole[at + 3] / maxf(whole[at + 4] - 1, 1))
+			ship.set_all("damage", now[at + 3] / maxf(now[at + 4] - 1, 1))
 		ship.set_all("haze", (1 - exp(-away / 5000)) * 0.75)
 		for flag in ship.flags:
-			flag.set_shader_parameter("country", clampi(whole[at + 2], 0, 5) if hull >= 100 else -1)
+			flag.set_shader_parameter("country", clampi(int(now[at + 2]), 0, 5) if hull >= 100 else -1)
 		ship.foam.set_shader_parameter("much", 1 - sunk)
 		var wide := absf(sin(bow - looks)) * ship.size.z + absf(cos(bow - looks)) * ship.size.x
 		mirrored.append(Vector4(FOCUS * side, horizon + FOCUS * (eye - water) / away, FOCUS * wide / 2 / away, 0.5 * smoothstep(12, 45, away) if kind == BOAT else 0.42 * (1 - sunk)))
 	for id: int in _ships.keys():
 		if not _ships[id].seen:
 			_drop(id)
-	_smoke.show_effects(effects, sky, fleet, shared)
-	_pieces.show_pieces(effects, sky, fleet, shared, _take("boat_wood.webp"))
+	if _new_step:
+		_smoke.show_effects(effects, sky, fleet, shared)
+		_pieces.show_pieces(effects, sky, fleet, shared, _take("boat_wood.webp"))
+	else:
+		_smoke.look(sky, fleet, shared)
+		_pieces.look(sky, fleet, shared)
 	_material.set_shader_parameter("canvas", canvas)
 	_material.set_shader_parameter("roll", roll)
 	_material.set_shader_parameter("rest", sky.rest)
@@ -344,9 +365,11 @@ func show_ships(data: PackedByteArray, effects: PackedByteArray, sky: NewSky) ->
 		show()
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any or _smoke.busy() or _pieces.busy() else SubViewport.UPDATE_ONCE
 	_fit()
-	_light(sky)
-	_smoke.move(0)
-	_pieces.move(0)
+	if _new_step:
+		_light(sky)
+		_smoke.move(0)
+		_pieces.move(0)
+	_new_step = false
 
 
 func _drop(id: int) -> void:
@@ -383,7 +406,8 @@ func _process(delta: float) -> void:
 
 
 ## The heights of the sea between the places of its map, as in waves.gdshaderinc.
-static func height(map: PackedByteArray, p: Vector2) -> float:
+## map: bytes or floats.
+static func height(map: Variant, p: Vector2) -> float:
 	var o := p.floor()
 	var f := p - o
 	var g := Vector2.ONE - f

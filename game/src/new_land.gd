@@ -61,6 +61,7 @@ var _much := 0.0  # how much of it is seen: it comes out of the haze when it is 
 var _ready_to_show := false
 var _eye_place := Vector3.ZERO
 var _forward := Vector2(0, -1)
+var _behind := false  # whether there are ships or smoke, which want to know how far the land is
 var _sky: NewSky
 
 
@@ -247,11 +248,19 @@ func show_land(data: PackedByteArray, sky: NewSky, behind: bool) -> void:
 	if numbers.slice(1) != _things:
 		_things = numbers.slice(1)
 		_place_things()
-	var n := sky.numbers
+	_behind = behind
+	look()
+
+
+## The land from where the eye is now, also between two steps of the game.
+func look() -> void:
+	if not _ready_to_show or not _sky.visible:
+		return
+	var n := _sky.numbers
 	var heading := n[5] / 1000.0 * TAU
 	_forward = Vector2(sin(heading), -cos(heading))
 	_eye_place = Vector3((n[13] / 65536.0 + n[15]) * PLACE, 1.8 * n[17] * NewShips.METRES, (n[14] / 65536.0 + n[16]) * PLACE)
-	_look_from(Vector2(2.0 * n[0], 480), n[18] / 65536.0 * 2.4, n[7] * 2.4 / 320, behind)
+	_look_from(Vector2(2.0 * n[0], 480), n[18] / 65536.0 * 2.4, n[7] * 2.4 / 320, _behind)
 
 
 ## For the map of a battle, which can be opened before the land was ever seen: the original's heights in this one of the game's maps ("map").
@@ -384,7 +393,6 @@ func _plant() -> void:
 			for node: Node in _plants[square]:
 				node.queue_free()
 			_plants.erase(square)
-	var new := 0
 	var first := Vector2i(((here - Vector2.ONE * REACH) / SQUARE).floor())
 	var last := Vector2i(((here + Vector2.ONE * REACH) / SQUARE).floor())
 	for y in range(maxi(first.y, 0), mini(last.y, POINTS / 64 - 1) + 1):
@@ -394,8 +402,7 @@ func _plant() -> void:
 				continue
 			var buffer: PackedFloat32Array = _game.land_plants(x, y, _sowing).to_float32_array()
 			_plants[square] = [] if buffer.is_empty() else _many(buffer, AABB(Vector3(x * SQUARE, -5, y * SQUARE), Vector3(SQUARE, 1200, SQUARE)))
-			new += 1
-			if new >= 4 and visible:
+			if visible:
 				return
 
 

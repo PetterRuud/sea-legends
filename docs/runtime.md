@@ -13,6 +13,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `player.h` | runs the machine in a thread; fast-forward |
 | `godot.cpp` | the Godot class |
 | `wide.h` | wide sea battles, and what "New graphics" leaves out of the world |
+| `motion.h` | the eye, the waves and the ships between two steps of the game, for "New graphics" |
 | `land.h` | the ground of the new land |
 | `battle_map.h` | the map of a battle, for "New graphics" |
 | `icons.h`, `texts.h`, `people.h` | take the menu icons, the text and the people out of the picture for "New graphics" |
@@ -94,6 +95,11 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   - The clouds are pictures of the whole horizon, 360 x 45 degrees, for four kinds of weather, made by `art/sky.py`; nothing in them is
     from the original. They hold how much cloud there is, how far away, and how it is lit from eight places of the sun, so one picture works for
     all hours. Colours by the hour are in `new_sky.gd`.
+  - The game makes about 8 steps a second in battles and on voyages, and one picture of each. `native/motion.h` keeps the last three and makes
+    a smooth curve through them (a quadratic B-spline) for every picture of the screen: `picture_motion` gives the same numbers as `picture_sea`,
+    the heights and the ships, about 0.2 s behind the game. The course is a whole number of 1/1000 turn, so its corners are rounded too.
+    Ships are placed in the world, not in the picture. The heights only shift when the eye reaches the next place, and repeat after 80.
+    Another view, a loaded game or a jump is shown at once. What happens (shots, hits, smoke, damage, instruments) comes with the step itself.
   - The original decides about day, dawn, dusk, night and storm (0x14e454) when a battle or voyage begins, and changes only the palette.
     Here the light goes on: an hour in five minutes in battles, but not into the next hour of the game; on voyages an hour in 0.7 s, behind
     the clock of the game, which runs through a day in three.

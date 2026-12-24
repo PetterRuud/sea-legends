@@ -6,6 +6,7 @@ extends Control
 ## continue from an automatic one.
 const QUICK_SAVE := "user://quick.save"
 const SOUND_RATE := 49716.0  # what the emulated sound card makes
+const SHIPS_AT := 6432  # in what picture_motion of the library returns
 const REPAINT_AT_ONCE := 45.0  # milliseconds
 const SCANCODES := {
 	KEY_ESCAPE: 0x01, KEY_1: 0x02, KEY_2: 0x03, KEY_3: 0x04, KEY_4: 0x05, KEY_5: 0x06, KEY_6: 0x07, KEY_7: 0x08, KEY_8: 0x09,
@@ -150,6 +151,7 @@ func _process(delta: float) -> void:
 		_prepare_icons()
 		_prepare_icon_people()
 	var pixels: PackedByteArray = _game.take_picture()
+	var moved := PackedFloat32Array()  # the battle or voyage between two steps of the game, see native/motion.h
 	if pixels:
 		if _films:
 			_films.show_film(_game.picture_film())
@@ -166,11 +168,14 @@ func _process(delta: float) -> void:
 			var deck: PackedByteArray = _game.picture_deck()
 			_deck.show_deck(deck)
 			_sky.show_sea(_game.picture_sea(), not deck.is_empty())
+			moved = _game.picture_motion(delta)
+			if moved and _sky.visible:
+				_sky.move(moved)
 			sides.visible = _fill_sides and not _sky.visible  # the new sea is not in the picture of the library
 			var ships: PackedByteArray = _game.picture_ships()
 			var effects: PackedByteArray = _game.picture_effects()
 			_land.show_land(_game.picture_land(), _sky, not (ships.is_empty() and effects.is_empty()))
-			_ships.show_ships(ships, effects, _sky)
+			_ships.show_ships(ships, effects, _sky, moved.slice(SHIPS_AT))
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
 		if _duel:
@@ -184,6 +189,15 @@ func _process(delta: float) -> void:
 			_papers.show_paper(_game.picture_paper(), _sky, _icons, _people)
 	elif _repaint and _stale and not _is_covered():
 		_repaint_rest()
+	if _deck and moved.is_empty() and _sky.visible:
+		moved = _game.picture_motion(delta)
+		if moved:
+			_sky.move(moved)
+			if _land.visible:
+				_land.look()
+			_ships.move(_sky, moved.slice(SHIPS_AT))
+			for rain in _rain:
+				rain.look(_sky)
 	_play(_game.take_sound())
 	_autosave.update(_game)
 	if not _game.is_running():

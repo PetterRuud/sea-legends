@@ -51,6 +51,7 @@ Changes to the game. Each can be turned off in the settings:
   lost guns, as the original's does. You also see the guns at the bow and the stern, which the original has but never shows.
   The sky and the sea of battles and voyages are new too, with the hour and the weather of the game: sunrise, day, sunset, a night with
   moon and stars, and storms with lightning and rain. On a voyage the days go by. The waves are the original's, so ships ride on them as before.
+  Sea, ships and land move as smoothly as your screen can show; the original makes eight pictures a second there. The game itself keeps its pace.
   All ten classes of ships are models now, as long and high as the original's, with its masts, sails, colours and flags. They lose sails and
   masts as they are damaged, and sink. At night the lanterns burn, on other ships and at your own stern.
   Coasts have beaches, shallow water, palms, woods and mountains, with the houses and forts where the original has them, and

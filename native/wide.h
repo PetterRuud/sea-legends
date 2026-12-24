@@ -67,7 +67,7 @@ public:
 		std::vector<Panel> panels;
 		bool on = false; int width = 320, kind = 0, hour = 12, weather = 1, wave = 0; // kind: 0 day, 1 storm, 2 dawn, 3 night, 4 dusk; wave: how high, 0-1000
 		int heading = 0, lightning = -1, roll = 0, strips = 0; // heading: 1/1000 of a turn from north over east; lightning: the quarter of the horizon it is in; roll: lines at the sides
-		int ends[4] = {}, at[2] = {}, map[2] = {}, eye = 0, horizon = 0, focus = 0, bright = 256, wind[2] = {}; // wind: how far it blows in one step of the game, east and north; bright: less than 256 while the picture fades; ends: of a strip, from the eye, for n = 1; at: the eye in the heights below, both 1/65536 places; map: the place of the first of them in the world
+		int ends[4] = {}, at[2] = {}, map[2] = {}, eye = 0, horizon = 0, focus = 0, bright = 256, wind[2] = {}; double when = 0; // when: the game began to draw it, in ms; wind: how far it blows in one step of the game, east and north; bright: less than 256 while the picture fades; ends: of a strip, from the eye, for n = 1; at: the eye in the heights below, both 1/65536 places; map: the place of the first of them in the world
 		std::vector<u8> heights, rest; std::vector<Ship> ships; std::vector<Effect> effects; int map_of_land = -1; std::vector<Thing> things; // rest: for each pixel of the picture 0 where sky or sea is, WORLD_PIXEL less the number of ships behind it for land and smoke, 255 for what lies on top of the world
 	};
 private:
@@ -157,7 +157,7 @@ private:
 		return 0;
 	}
 	void sea_begins(u32 sky) {
-		const int w = active_ ? w_ : 320; Sea &s = sea_now_; s = {}; s.on = true; s.width = w; s.kind = (int)m.template rd<u32>(S + 0x14e454); s.wave = (int)m.template rd<u32>(S + 0x14e458); s.hour = variable("time_day"); s.weather = variable("weather");
+		const int w = active_ ? w_ : 320; Sea &s = sea_now_; s = {}; s.on = true; s.when = m.ms(); s.width = w; s.kind = (int)m.template rd<u32>(S + 0x14e454); s.wave = (int)m.template rd<u32>(S + 0x14e458); s.hour = variable("time_day"); s.weather = variable("weather");
 		const double from = (250 - (int)m.template rd<u32>(S + 0x1296d0)) * 6.283185307 / 1000, strong = (int)m.template rd<u32>(S + 0x1296c8); s.wind[0] = (int)std::lround(-strong * std::cos(from)); s.wind[1] = (int)std::lround(-strong * std::sin(from));
 		if ((int)m.template rd<u32>(sky + 0xd8) != -1) s.lightning = (int)m.template rd<u32>(sky + 0xdc);
 		memset(m.ptr(active_ ? PICTURE : surface(), 200 * w), KEY, 200 * w); memset(m.ptr(active_ ? ABOVE : S + OWN_ABOVE, ROWS * w), KEY, ROWS * w);
