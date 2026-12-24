@@ -36,6 +36,37 @@ public:
 		return at == d.size();
 	}
 	bool on() const { return !fonts_.empty(); }
+	// Text whose letters touch, as in the boxes of light wood: in the colour c, with nothing else of it in its rows between x and r. As many lines as there are.
+	std::vector<Run> tight(const std::vector<u8> &px, int w, int l, int r, int t, int b, int c, const u8 *palette) const {
+		std::vector<Run> out; std::vector<u32> column(w), all(w), below(w); if (fonts_.empty()) return out; // all: which of the 32 rows from y on have the colour, a bit for each
+		for (int y = t, seen = t; y < b; y++) {
+			Run best; size_t most = 1; // letters
+			for (; seen < std::min(b, y + 32); seen++) for (int x = l; x < r; x++) if (px[seen * w + x] == c) below[x] |= 1u << (seen & 31);
+			u32 any = 0; for (int x = l; x < r; x++) any |= below[x]; if (!any) continue;
+			for (int x = l; x < r; x++) { const int s = y & 31; all[x] = s ? below[x] >> s | below[x] << (32 - s) : below[x]; }
+			for (int f = 0; f < (int)fonts_.size(); f++) {
+				const Font &font = fonts_[f]; if (y + font.h > b) continue; int first = r, last = l; const u32 rows = font.h > 31 ? ~0u : (1u << font.h) - 1;
+				for (int x = l; x < r; x++) { u32 m = all[x] & rows; if (m && __builtin_popcount(m) > font.h - 3) m = 0; column[x] = m; if (m) first = std::min(first, x), last = x + 1; } // a line as high as that is the cursor
+				if (first == r) continue;
+				std::vector<Letter> letters; int x = first, end = first; bool ok = true;
+				while (ok && x < last) {
+					if (!column[x]) { x++; continue; } const Glyph *g = nullptr; int at = 0;
+					for (auto &q : font.glyphs) { const int s = x - q.first; if (s < l || s + q.w > r || (g && q.ink <= g->ink) || s < end || column[x] != q.columns[q.first]) continue; bool same = true; for (int i = 0; i < q.w && same; i++) same = column[s + i] == q.columns[i]; if (same) g = &q, at = s; }
+					if (!(ok = g)) break; letters.push_back({ (int)(g - font.glyphs.data()), at }); end = at + g->w; x = end;
+				}
+				if (!ok || letters.size() <= most) continue; most = letters.size();
+				best = {}; best.font = f; best.x = letters[0].x; best.y = y; best.w = end - best.x; best.h = font.h; best.colour = c; best.shade = best.light = -1; end = best.x; int shades[256] = {}, n = 0;
+				for (auto &q : letters) { const Glyph &g = font.glyphs[q.glyph]; if (q.x - end >= 4) best.text.push_back(' '); best.text.push_back((u8)g.code); end = q.x + g.w; for (int i = 0; i < g.w; i++) for (int j = 0; j < font.h; j++) if (const int o = (y + j + 1) * w + q.x + i + 1; g.columns[i] >> j & 1 && y + j + 1 < b && px[o] != c) shades[px[o]]++, n++; }
+				if (const int m = (int)(std::max_element(shades, shades + 256) - shades); n && shades[m] * 10 >= n * 8) best.shade = m;
+			}
+			const int from = y; if (most > 1) y += best.h - 1;
+			for (int q = from; q <= y; q++) for (int x = l; x < r; x++) below[x] &= ~(1u << (q & 31));
+			if (most < 2) continue;
+			tidy(best.text); for (int i = 0; i < 6; i++) if (const int q = i < 3 ? c : best.shade; q >= 0) best.rgb[i] = (u8)(palette[3 * q + i % 3] * 255 / 63);
+			best.front.assign((best.w + 2 * M) * (best.h + 2 * M), 0); out.push_back(std::move(best));
+		}
+		return out;
+	}
 	const std::vector<u8> &ink() const { return ink_; } // 1 for each pixel of the last picture that was a letter, or its shade, and was taken out
 
 	// Replaces the text in the picture by what is behind it, for which the icons know the backgrounds of the menus.
@@ -111,6 +142,12 @@ private:
 		for (auto &k : good) { background(k, icons); now.push_back(std::move(k)); }
 	}
 
+	static void tidy(std::vector<u8> &t) {
+		for (size_t j = 0; j < t.size(); j++) if (t[j] == '0' || t[j] == 'O') { // the same picture
+			auto digit = [&](size_t q) { return q < t.size() && ((t[q] >= '1' && t[q] <= '9') || t[q] == '%' || (q < j && t[q] == '0')); }; auto mark = [&](size_t q) { return q < t.size() && (t[q] == '.' || t[q] == ',' || t[q] == ':' || t[q] == '0'); };
+			bool number = digit(j - 1) || digit(j + 1) || (mark(j + 1) && digit(j + 2)) || (mark(j - 1) && digit(j - 2)) || ((j + 1 == t.size() || t[j + 1] == ' ') && (!j || t[j - 1] == ' ' || t[j - 1] == '0')); t[j] = number ? '0' : 'O';
+		}
+	}
 	// All of the text in a row that has the letter i at x.
 	Known read(int f, int i, int x, int y, int c) const {
 		const Font &font = fonts_[f]; Known k; k.letters.push_back({ i, x });
@@ -127,10 +164,7 @@ private:
 		}
 		Run &r = k.r; r.font = f; r.colour = c; r.x = k.letters.front().x; r.y = y; r.h = font.h; r.w = k.letters.back().x + font.glyphs[k.letters.back().glyph].w - r.x;
 		int end = r.x; for (auto &l : k.letters) { int gap = l.x - end; if (&l != &k.letters[0] && gap >= 4) r.text.push_back(' '); r.text.push_back((u8)font.glyphs[l.glyph].code); end = l.x + font.glyphs[l.glyph].w; }
-		for (size_t j = 0; j < r.text.size(); j++) if (r.text[j] == '0' || r.text[j] == 'O') { // the same picture
-			auto digit = [&](size_t q) { return q < r.text.size() && ((r.text[q] >= '1' && r.text[q] <= '9') || r.text[q] == '%' || (q < j && r.text[q] == '0')); }; auto mark = [&](size_t q) { return q < r.text.size() && (r.text[q] == '.' || r.text[q] == ',' || r.text[q] == ':' || r.text[q] == '0'); };
-			bool number = digit(j - 1) || digit(j + 1) || (mark(j + 1) && digit(j + 2)) || (mark(j - 1) && digit(j - 2)) || ((j + 1 == r.text.size() || r.text[j + 1] == ' ') && (!j || r.text[j - 1] == ' ' || r.text[j - 1] == '0')); r.text[j] = number ? '0' : 'O';
-		}
+		tidy(r.text);
 		int w = r.w + 2 * M, h = r.h + 2 * M; k.ink.assign(w * h, 0); for (auto &l : k.letters) { auto &g = font.glyphs[l.glyph]; for (int a = 0; a < g.w; a++) for (int b = 0; b < font.h; b++) if (g.columns[a] >> b & 1) k.ink[(b + M) * w + l.x - r.x + a + M] = 1; }
 		auto beside = [&](int d, int but) { int n[256] = {}, all = 0; for (int b = 1; b < h - 1; b++) for (int a = 1; a < w - 1; a++) if (k.ink[b * w + a] == 1 && k.ink[(b + d) * w + a + d] != 1) { int q = at(r.x - M + a + d, r.y - M + b + d); if (q >= 0 && q != but) n[q]++; if (q != but) all++; }
 			int m = (int)(std::max_element(n, n + 256) - n); return all && n[m] * 10 >= all * 9 ? m : -1; };

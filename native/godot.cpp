@@ -123,6 +123,18 @@ const Method METHODS[] = {
 		}
 		void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size());
 	} },
+	// The parts of the menu pages and boxes to look for, as in pages.h; nothing to leave them. Returns whether the data was right.
+	{ "set_pages", { BYTES }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.p->set_pages(as_bytes(a[0]))); } },
+	// The page and the boxes of the newest picture; empty when there is none. 12 numbers of 16 bits: page (65535 for none), whether the left and the right half are
+	// the chosen one, the panel of each, red, green and blue in 1/256, how many boxes, marks and ways, the language of the game (0 to 2); 5 for each box (id, x, y,
+	// width, height), 6 for each mark (id, state, x, y, width, height), 7 for each way (x, y, width, height, knob from and to, whether it is upright); then for each
+	// pixel 255 where the original still has to be seen.
+	{ "picture_page", {}, BYTES, [](Game &g, Args, Ret r) {
+		const auto &v = g.p->page; std::vector<u8> d; auto num = [&](int n) { d.push_back((u8)n); d.push_back((u8)(n >> 8)); };
+		if (v.on()) { for (int n : { v.page, v.chosen[0], v.chosen[1], v.panel[0], v.panel[1], (int)(v.tint[0] * 256), (int)(v.tint[1] * 256), (int)(v.tint[2] * 256), (int)v.boxes.size(), (int)v.marks.size(), (int)v.ways.size(), v.language }) num(n);
+			for (auto &b : v.boxes) for (int n : { b.id, b.x, b.y, b.w, b.h }) num(n); for (auto &m : v.marks) for (int n : { m.id, m.state, m.x, m.y, m.w, m.h }) num(n); for (auto &w : v.ways) for (int n : { w.x, w.y, w.w, w.h, w.from, w.to, (int)w.upright }) num(n); }
+		const size_t head = d.size(), n = v.on() ? head + v.front.size() : 0; u8 *p = (u8 *)give_array<BYTES>(r, (s64)n); if (!n) return; memcpy(p, d.data(), head); for (size_t i = 0; i < v.front.size(); i++) p[head + i] = v.front[i] ? 255 : 0;
+	} },
 	// The deck left out of the newest picture: view (0 bow, 1 right, 2 stern, 3 left), damage (0 to 5), guns on this side; then 255 for each of the middle
 	// 320x200 pixels that lies on top of it. Empty when there is none.
 	{ "picture_deck", {}, BYTES, [](Game &g, Args, Ret r) {

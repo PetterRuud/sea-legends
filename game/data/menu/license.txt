@@ -1,0 +1,7 @@
+The pictures of this folder are made by art/menu_wood.py from renders of art/menu_page.py, art/menu_pale.py and art/ship_pictures.py.
+
+board.webp and town.webp: the wood is made of the textures "Sapele Veneer" and "Sapele Veneer 02", that of frame.webp of "Rosewood Veneer 02". The barrels,
+bottles, chest and cannon of pale_shop.webp and pale_arms.webp are the models "Wine Barrel 01", "Wine Bottles 01", "Treasure Chest" and "Cannon 01". All are by
+Poly Haven (https://polyhaven.com) and in the public domain (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/).
+
+Everything else is our own: the chain with its stones, all other things of the pale pictures, the ships (see ../ships/license.txt) and the skies.

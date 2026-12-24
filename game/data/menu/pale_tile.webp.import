@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://clcu0svquw1kq"
+path="res://.godot/imported/pale_tile.webp-73284bd5b3b5bd1ed0100f6f5a4a04c5.image"
+
+[deps]
+
+source_file="res://data/menu/pale_tile.webp"
+dest_files=["res://.godot/imported/pale_tile.webp-73284bd5b3b5bd1ed0100f6f5a4a04c5.image"]
+
+[params]
+
