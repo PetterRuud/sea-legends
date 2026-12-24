@@ -45,6 +45,7 @@ var _calm_since := 0  # when a large part of the picture last changed
 var _pixels: PackedByteArray
 var _icons: NewIcons  # while "New graphics" is on
 var _icons_wanted := false  # as soon as they are prepared
+var _icon_people: IconPeople  # while it makes the icons with people
 var _people: NewPeople  # also with "New graphics"
 var _painter: Painter  # makes them; null if this computer cannot
 var _deck: NewDeck  # and these
@@ -140,6 +141,7 @@ func _process(delta: float) -> void:
 			print(lines.strip_edges())
 	if _icons_wanted and NewIcons.is_ready():
 		_prepare_icons()
+		_prepare_icon_people()
 	var pixels: PackedByteArray = _game.take_picture()
 	if pixels:
 		if _films:
@@ -275,6 +277,7 @@ func _close_menu() -> void:
 	_look = GameData.setting("look", SettingsPanel.Look.SHARP)
 	_prepare_icons()
 	_prepare_people()
+	_prepare_icon_people()
 	_prepare_deck()
 	_prepare_films()
 	_prepare_repaint()
@@ -365,6 +368,19 @@ func _prepare_icons() -> void:
 		return _tell("The new graphics could not be prepared.")
 	_icons = NewIcons.new()
 	picture.add_child(_icons)
+
+
+## Makes those with people, if there are none from the last time.
+func _prepare_icon_people() -> void:
+	if _icon_people and _icons == null:
+		_icon_people.queue_free()
+		_icon_people = null
+	elif _icon_people == null and _icons and IconPeople.is_wanted(_painter):
+		_icon_people = IconPeople.new(_painter)
+		_icon_people.made.connect(func() -> void:
+			NewIcons.show_people()
+			_game.set_icons(NewIcons.icons))
+		add_child(_icon_people)
 
 
 ## Under the icons and the text.

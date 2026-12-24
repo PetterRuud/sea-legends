@@ -18,10 +18,9 @@ const NAMES: Array[String] = [
 const BUTTONS: Array[String] = ["ardn", "arup", "l1", "l2", "l3", "left", "pgdn", "pgup", "r1", "r2", "r3", "rig", "sea"]
 ## Buttons with the same picture as an icon.
 const ICON_BUTTONS := {"exitbut": "exit", "shopbut": "shop", "verfbut": "verf", "mmbut": "mmenu"}
-## These show people and stay as they are. The library has to know them, because some hold a sword or stand at a cannon.
-const PEOPLE: Array[String] = [
-	"crew", "captain", "prison", "person", "fighter", "sailor", "gunner", "hero", "boatsw", "team", "herobut", "crewbut", "boatbut",
-]
+## These have people (icon_people.gd) and come after the buttons. As long as there are no new ones they stay as they are; the library has to know them all the same,
+## because some hold a sword or stand at a cannon.
+const PEOPLE_BUTTONS := {"herobut": "hero", "crewbut": "crew", "boatbut": "boatsw"}
 const LEAVE := 0xffff
 const FIRST_WORD := 1000  # the words of the book come after the icons and buttons
 ## What the menus are painted on. The panels are on the left or on the right half.
@@ -33,6 +32,7 @@ const BARS := {"infobkg.spr": Vector2i(5, 45), "infobkg1.spr": Vector2i(428, 45)
 ## What the library needs to find the icons and to read the text. Empty if something is missing.
 static var icons: PackedByteArray
 static var fonts: PackedByteArray
+static var _people_at := {}  # where in `icons` the number of each icon with people is, and that number
 static var _textures: Array[ImageTexture] = []
 static var _text: NewText
 static var _prepared_for := ""  # the game folder
@@ -60,11 +60,14 @@ static func prepare() -> void:
 	var pictures: ResArchive = own.call(ARCHIVE)
 	var letters: ResArchive = own.call(NewText.ARCHIVE)
 	var boxes: ResArchive = own.call(NewWords.ARCHIVE)
+	var people: ResArchive = own.call(NewPeople.ARCHIVE)
 	var sheet: Image = (load(SHEET) as Texture2D).get_image()
 	var made := NewText.new()
 	_text = made
 	_task = WorkerThreadPool.add_task(func() -> void:
 		icons = description(pictures, boxes)
+		IconPeople.read(people)
+		show_people()
 		fonts = made.description(letters)
 		if _textures.is_empty():
 			for i in NAMES.size() * 2 + BUTTONS.size() * 3:
@@ -78,6 +81,12 @@ static func is_ready() -> bool:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
 	return _task == -1
+
+
+## The library takes the icons with people out too, if there are new ones. It has to be told with set_icons().
+static func show_people() -> void:
+	for at: int in _people_at:
+		icons.encode_u16(at, _people_at[at] if IconPeople.textures else LEAVE)
 
 
 ## From the player's own files; the format is in native/icons.h.
@@ -100,11 +109,17 @@ static func description(archive: ResArchive, boxes: ResArchive) -> PackedByteArr
 	for i in BUTTONS.size():
 		for state in 3:
 			count += int(_add(pictures, archive, files, "%sbut%d.spr" % [BUTTONS[i], state], [NAMES.size() + i, state]))
-	for person in PEOPLE:
+	_people_at.clear()
+	for person: String in IconKit.NAMES + PEOPLE_BUTTONS.keys():
+		var number := NAMES.size() + BUTTONS.size() + IconKit.NAMES.find(PEOPLE_BUTTONS.get(person, person))
 		for state in 3:
-			for kind in ["ico", "spr"]:
-				if _add(pictures, archive, files, "%s%d.%s" % [person, state, kind], [LEAVE, 0]):
-					count += 1
+			var file := "%s%d.%s" % [person, state, "spr" if PEOPLE_BUTTONS.has(person) else "ico"]
+			# The boatswain's button looks as always when it is not possible.
+			var same: bool = state == 2 and files.has(file) and archive.read(files[file]) == archive.read(files[file.replace("2.", "0.")])
+			var at := 768 + 2 + pictures.size()
+			if _add(pictures, archive, files, file, [LEAVE, 0 if same else state]):
+				_people_at[at] = number
+				count += 1
 	var grounds := PackedByteArray()
 	var ground_count := 0
 	for panel in PANELS:
@@ -218,15 +233,16 @@ func show_picture(data: PackedByteArray, texts: PackedByteArray) -> void:
 
 func _draw() -> void:
 	for place in _places:
+		var person: int = place.icon - NAMES.size() - BUTTONS.size()
 		# Some buttons are a pixel wider than the others: those with two arrows up or down on the left, the rest on the right.
 		var button: int = place.icon - NAMES.size()
 		var part := Rect2(place.part.position, Vector2(25, 25))
 		var colour: Color = place.tint
 		var cell: int = place.icon * 2 + int(place.state == 1)
-		if button >= 0:
+		if button >= 0 and person < 0:
 			cell = NAMES.size() * 2 + button * 3 + place.state
 			part.position.x += int(BUTTONS[button].begins_with("pg"))
 		elif place.state == 2:
 			colour.a = 0.4
-		draw_texture_rect(_textures[cell], part, false, colour)
+		draw_texture_rect(IconPeople.textures[person * IconPeople.STATES + int(place.state == 1)] if person >= 0 else _textures[cell], part, false, colour)
 	text.draw(self)
