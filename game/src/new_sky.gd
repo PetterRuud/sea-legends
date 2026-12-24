@@ -62,11 +62,14 @@ var look := {}  # the colours of this hour
 var sun := Vector3.UP  # or the moon: the way to it, with the north as z
 var flash := 0.0
 var width := 320
-var numbers := PackedInt32Array()  # of the sea, see picture_sea in native/godot.cpp
-var heights_now := PackedByteArray()
+var step := PackedInt32Array()  # the numbers of the sea in the newest step of the game, see picture_sea in native/godot.cpp
+var numbers := PackedFloat32Array()  # the same as it is shown now, between two steps
 var rest: ImageTexture
 var land := {land_on = false}  # what the sea and everything on it have to know of the new land
 var heights: ImageTexture
+var height_scale := 255.0  # as in waves.gdshaderinc
+var _heights: Array[ImageTexture] = [null, null]  # of a step, and between two
+var _heights_now: Variant = PackedByteArray()  # or of floats
 var _ground := Callable()  # how high it is at a place, in metres
 var _sky := ColorRect.new()
 var _sea := MeshInstance2D.new()
@@ -80,6 +83,7 @@ var _kind := 0
 var _true_hour := 12
 var _began := 0.0  # the battle, in seconds
 var _sailing := false
+var _on_deck := false
 var bright := 1.0
 var storm := 0.0
 var _bolt := 0.0
@@ -140,11 +144,17 @@ func show_sea(data: PackedByteArray, deck: bool) -> void:
 			hide()
 		return
 	var n := data.slice(0, 128).to_int32_array()
-	numbers = n
+	step = n
+	numbers = PackedFloat32Array(Array(n))
 	width = n[0]
 	var kind := n[1]
 	var weather := weather_of(data)
-	_sailing = not deck
+	# Only on a voyage does the clock of the game go on. From outside a battle looks the same.
+	_on_deck = deck
+	if deck or not _on:
+		_sailing = false
+	elif posmod(n[2] - _true_hour, 24) in [1, 2, 3]:
+		_sailing = true
 	if not _on or kind != _kind or n[2] != _true_hour and not _sailing:
 		_began = Time.get_ticks_msec() / 1000.0
 	if not _on:
@@ -166,29 +176,50 @@ func show_sea(data: PackedByteArray, deck: bool) -> void:
 		rest = ImageTexture.create_from_image(covered)
 		_set_all("rest", rest)
 		_set_all("picture", Vector2(width, 200))
-	heights_now = data.slice(128, 6528)
-	var map := Image.create_from_data(80, 80, false, Image.FORMAT_L8, heights_now)
-	if heights:
-		heights.update(map)
+	_heights_now = data.slice(128, 6528)
+	_take_heights(0, Image.create_from_data(80, 80, false, Image.FORMAT_L8, _heights_now))
+	_look()
+	if not _on:
+		_on = true
+		_update()
+		show()
+
+
+## A moment between two steps of the game: what `picture_motion` of the library returned.
+func move(now: PackedFloat32Array) -> void:
+	numbers = now.slice(0, 32)
+	_heights_now = now.slice(32, 6432)
+	_take_heights(1, Image.create_from_data(80, 80, false, Image.FORMAT_RF, (_heights_now as PackedFloat32Array).to_byte_array()))
+	_look()
+
+
+func _take_heights(which: int, map: Image) -> void:
+	if _heights[which]:
+		_heights[which].update(map)
 	else:
-		heights = ImageTexture.create_from_image(map)
+		_heights[which] = ImageTexture.create_from_image(map)
+	if heights != _heights[which]:
+		heights = _heights[which]
 		_materials[1].set_shader_parameter("heights", heights)
+		height_scale = 255.0 if which == 0 else 1.0
+		_materials[1].set_shader_parameter("height_scale", height_scale)
+
+
+## Where the eye is and how it looks.
+func _look() -> void:
+	var n := numbers
 	_set_all("horizon", n[18] / 65536.0)
-	_set_all("roll", float(n[7]))
+	_set_all("roll", n[7])
 	_materials[0].set_shader_parameter("heading", n[5] / 1000.0)
 	var sea := _materials[1]
 	sea.set_shader_parameter("left_end", Vector2(n[9], n[10]) / 65536)
 	sea.set_shader_parameter("right_end", Vector2(n[11], n[12]) / 65536)
 	sea.set_shader_parameter("eye_at", Vector2(n[13], n[14]) / 65536)
 	sea.set_shader_parameter("world", Vector2(n[13], n[14]) / 65536 + Vector2(n[15], n[16]))
-	sea.set_shader_parameter("eye", float(maxi(n[17], 1)))
-	sea.set_shader_parameter("focus_lines", float(n[19]))
+	sea.set_shader_parameter("eye", maxf(n[17], 1))
+	sea.set_shader_parameter("focus_lines", n[19])
 	sea.set_shader_parameter("rough", clampf(n[4] / 600.0, 0.5, 1.6))
 	sea.set_shader_parameter("foam_from", lerpf(0.8, 0.64, clampf((n[4] - 300) / 600.0, 0, 1)))
-	if not _on:
-		_on = true
-		_update()
-		show()
 
 
 ## From NewLand; nothing if there is none.
@@ -201,7 +232,7 @@ func set_land(values: Dictionary, ground := Callable()) -> void:
 
 ## How high the sea is at a place of the map of its heights, in metres, as in waves.gdshaderinc.
 func wave(p: Vector2) -> float:
-	var high := NewShips.height(heights_now, p) * NewShips.RISE
+	var high := NewShips.height(_heights_now, p) * NewShips.RISE
 	if land["land_on"]:
 		var at: Vector2 = (land["land_eye"] + (p - Vector2(numbers[13], numbers[14]) / 65536) * 0.5) * LAND_PLACE
 		if Rect2(0, 0, 800 * LAND_PLACE, 800 * LAND_PLACE).has_point(at):
@@ -301,8 +332,9 @@ func _update() -> void:
 	light_changed.emit(light)
 
 
+## Or a battle seen from outside.
 func is_sailing() -> bool:
-	return _sailing
+	return _on and not _on_deck
 
 
 ## How bright the lanterns of the ships burn: from dusk till dawn.

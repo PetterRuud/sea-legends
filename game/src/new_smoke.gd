@@ -11,6 +11,7 @@ const STEP := 0.125  # seconds in one step of the game
 const MOST := 90
 enum { GUN, LITTLE, BALL, SPLASH, HIT, FIRE, BLACK, EXPLOSION }
 ## Seconds. 0: as long as the original has it.
+const BEHIND := 0.24  # seconds
 const LIFE: Array[float] = [7.9, 0.9, 0, 2.0, 1.8, 0, 6.6, 2.7]
 ## The sheets of moving pictures: columns and rows; width in metres and where the place itself is, from the middle.
 const SHEETS := {
@@ -50,6 +51,7 @@ class Thing:
 	var when := 0.0
 	var world := Vector2.ZERO  # then, in units of the game, to the east and north
 	var speed := Vector2.ZERO  # units a second
+	var behind := 0.0  # seconds
 	var high := 0.0  # metres above the water as it is without waves
 	var rise := 0.0
 	var mirror := 1.0
@@ -78,7 +80,7 @@ var _sun := Vector3.UP
 var _dark := 0.0
 var _wide := 1152.0
 var _data := PackedByteArray()  # that was shown last
-var _numbers := PackedInt32Array()
+var _numbers := PackedInt32Array()  # of the step
 
 
 func _init() -> void:
@@ -120,26 +122,21 @@ func _drop(id: int) -> void:
 ## What `picture_effects` of the library returned with the newest picture. `ships` are those of the same one, from far to near; `shared` what all shaders
 ## in the world of the ships need to know of the picture.
 func show_effects(data: PackedByteArray, sky: NewSky, ships: Array[NewShips.Ship], shared: Dictionary) -> void:
-	var n := sky.numbers
-	_shared = shared
-	_wide = shared["canvas"].x
+	var n := sky.step
 	if data == _data and n == _numbers:  # another picture of the same moment
-		for id in things:
-			for part in things[id].parts:
-				_share(part.material)
+		look(sky, ships, shared)
 		return
 	_data = data
 	_numbers = n
 	_arrived = _clock
-	var turn := n[5] / 1000.0 * TAU
-	_ahead = Vector2(sin(turn), cos(turn))
-	_to_right = Vector2(cos(turn), -sin(turn))
-	_eye = Vector2((n[13] / 65536.0 + n[15] - 400) * 2048, -(n[14] / 65536.0 + n[16] - 400) * 2048)
+	# From where the game told it.
+	_look_from(PackedFloat32Array(Array(n)))
 	_wind = Vector2(n[21], n[22])
 	var wind := _wind / STEP
 	for id in things:
 		things[id].told = false
 	var v := data.to_int32_array()
+	var begun := {}
 	var ways := {}  # where the guns point: the ball that belongs to the smoke of a gun was made just before it
 	for at in range(0, v.size(), NUMBERS):
 		if v[at + 1] == BALL:
@@ -157,6 +154,11 @@ func show_effects(data: PackedByteArray, sky: NewSky, ships: Array[NewShips.Ship
 		var is_new := not things.has(id)
 		var thing := Thing.new() if is_new else things[id]
 		thing.told = true
+		var world := _eye + v[at + 4] * _to_right + v[at + 5] * _ahead
+		if kind == FIRE and not is_new:  # it goes with its ship, which is seen a little later than the game has it, see native/motion.h
+			var since := age - thing.age if age > thing.age else STEP
+			thing.speed = (world - thing.world) / since
+			thing.behind = BEHIND if thing.speed.length() < 4000 else 0.0
 		thing.age = age
 		thing.when = _clock
 		thing.frame = v[at + 3]
@@ -169,17 +171,38 @@ func show_effects(data: PackedByteArray, sky: NewSky, ships: Array[NewShips.Ship
 				thing.rise = v[at + 10]
 		thing.rise *= 1.8 * NewShips.METRES / STEP
 		thing.high = 1.8 * NewShips.METRES * (n[17] + v[at + 6])
-		thing.world = _eye + v[at + 4] * _to_right + v[at + 5] * _ahead
+		thing.world = world
 		if is_new:
 			thing.id = id
 			thing.kind = kind
 			things[id] = thing
-			_begin(thing, v[at + 7], ways.get(id, Vector2.ZERO), ships)
+			begun[thing] = [v[at + 7], ways.get(id, Vector2.ZERO)]
+	_shared = shared
+	_wide = shared["canvas"].x
+	_look_from(sky.numbers)
+	for thing: Thing in begun:
+		_begin(thing, begun[thing][0], begun[thing][1], ships)
 	for id: int in things.keys():
-		var thing := things[id]
-		if not thing.told and LIFE[thing.kind] == 0:
+		if not things[id].told and LIFE[things[id].kind] == 0:
 			_drop(id)
-			continue
+	look(sky, ships, shared)
+	_sort(ships)
+
+
+func _look_from(n: PackedFloat32Array) -> void:
+	var turn := n[5] / 1000.0 * TAU
+	_ahead = Vector2(sin(turn), cos(turn))
+	_to_right = Vector2(cos(turn), -sin(turn))
+	_eye = Vector2((n[13] / 65536.0 + n[15] - 400) * 2048, -(n[14] / 65536.0 + n[16] - 400) * 2048)
+
+
+## The same things seen from another place, between two steps of the game.
+func look(sky: NewSky, ships: Array[NewShips.Ship], shared: Dictionary) -> void:
+	_shared = shared
+	_wide = shared["canvas"].x
+	_look_from(sky.numbers)
+	for id in things:
+		var thing := things[id]
 		_place(thing, ships)
 		if thing.kind == SPLASH:
 			# It stands on the waves as they are there.
@@ -187,7 +210,6 @@ func show_effects(data: PackedByteArray, sky: NewSky, ships: Array[NewShips.Ship
 			thing.high = sky.wave(spot)
 		for part in thing.parts:
 			_share(part.material)
-	_sort(ships)
 
 
 func busy() -> bool:
@@ -203,7 +225,7 @@ func set_light(values: Dictionary, sun: Vector3, dark: float) -> void:
 
 ## From the eye to the right and ahead, in metres.
 func _from_eye(thing: Thing) -> Vector2:
-	var d := thing.world + thing.speed * (_clock - thing.when) - _eye
+	var d := thing.world + thing.speed * (_clock - thing.when - thing.behind) - _eye
 	return Vector2(d.dot(_to_right), d.dot(_ahead)) * 2 * NewShips.METRES
 
 

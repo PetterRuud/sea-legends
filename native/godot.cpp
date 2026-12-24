@@ -41,13 +41,14 @@ template <int TYPE> void *give_array(GDExtensionVariantPtr r, s64 size) {
 	alignas(8) u8 a[16] = {}, n[40], ret[40]; make(a, nullptr); give<TYPE>(r, a); drop(a); give_int(n, size); GDExtensionConstVariantPtr args[] = { n }; GDExtensionCallError e; Name resize("resize"); variant_call(r, resize.d, args, 1, ret, &e); variant_destroy(ret); variant_destroy(n);
 	if (!size) return nullptr; void *p = inside(r);
 	if constexpr (TYPE == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY) { API(GDExtensionInterfacePackedByteArrayOperatorIndex, packed_byte_array_operator_index); return packed_byte_array_operator_index(p, 0); }
+	else if constexpr (TYPE == GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY) { API(GDExtensionInterfacePackedFloat32ArrayOperatorIndex, packed_float32_array_operator_index); return packed_float32_array_operator_index(p, 0); }
 	else { API(GDExtensionInterfacePackedVector2ArrayOperatorIndex, packed_vector2_array_operator_index); return packed_vector2_array_operator_index(p, 0); }
 }
 
-struct Game { std::unique_ptr<Player> p = std::make_unique<Player>(); std::vector<u8> px, before; std::vector<s16> pcm; Ground land; Films films; int w = 0, h = 0, old_w = 0, old_h = 0; };
+struct Game { std::unique_ptr<Player> p = std::make_unique<Player>(); std::vector<u8> px, before; std::vector<s16> pcm; std::vector<float> moved; Ground land; Films films; int w = 0, h = 0, old_w = 0, old_h = 0; };
 using Args = const GDExtensionConstVariantPtr *; using Ret = GDExtensionVariantPtr;
 struct Method { const char *name; std::vector<int> args; int result; void (*call)(Game &, Args, Ret); };
-enum { NIL = GDEXTENSION_VARIANT_TYPE_NIL, BOOL = GDEXTENSION_VARIANT_TYPE_BOOL, INT = GDEXTENSION_VARIANT_TYPE_INT, FLOAT = GDEXTENSION_VARIANT_TYPE_FLOAT, STRING = GDEXTENSION_VARIANT_TYPE_STRING, BYTES = GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, VECTORS = GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR2_ARRAY };
+enum { NIL = GDEXTENSION_VARIANT_TYPE_NIL, BOOL = GDEXTENSION_VARIANT_TYPE_BOOL, INT = GDEXTENSION_VARIANT_TYPE_INT, FLOAT = GDEXTENSION_VARIANT_TYPE_FLOAT, STRING = GDEXTENSION_VARIANT_TYPE_STRING, BYTES = GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, VECTORS = GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR2_ARRAY, FLOATS = GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY };
 const Method METHODS[] = {
 	{ "start", { STRING, STRING, STRING, BOOL, INT }, STRING, [](Game &g, Args a, Ret r) { bool on = as_int(a[3]); give_text(r, g.p->start(as_text(a[0]), as_text(a[1]), as_text(a[2]), on, (int)as_int(a[4]))); } },
 	{ "stop", {}, NIL, [](Game &g, Args, Ret) { g.films.close(); g.p->stop(); } },
@@ -188,6 +189,9 @@ const Method METHODS[] = {
 		const auto *s = g.p->sea.get(); const size_t n = s && s->on ? s->ships.size() : 0; u8 *p = (u8 *)give_array<BYTES>(r, (s64)n * 44);
 		for (size_t i = 0; i < n; i++, p += 44) { const auto &a = s->ships[i]; const int v[] = { (int)a.id, a.kind, a.country, a.damage, a.states, a.hull, a.right, a.ahead, a.down }; memcpy(p, v, 36); memcpy(p + 36, &a.to_right, 4); memcpy(p + 40, &a.to_ahead, 4); }
 	} },
+	// The same between two steps of the game, delta seconds after the last call, see motion.h: the 32 numbers of picture_sea, the 80x80 heights and the 11 numbers of each ship, of its own number the
+	// last 24 bits. Empty when nothing has moved.
+	{ "picture_motion", { FLOAT }, FLOATS, [](Game &g, Args a, Ret r) { auto &m = g.moved; const bool on = g.p->motion(as_double(a[0]) * 1000, m); void *p = give_array<FLOATS>(r, on ? (s64)m.size() : 0); if (on) memcpy(p, m.data(), m.size() * 4); } },
 	// Smoke, shots, splashes, hits and fire left out of the same picture, see Effect in wide.h: for each 11 numbers of 32 bits.
 	{ "picture_effects", {}, BYTES, [](Game &g, Args, Ret r) {
 		const auto *s = g.p->sea.get(); const size_t n = s && s->on ? s->effects.size() : 0; static_assert(sizeof(decltype(s->effects)::value_type) == 44); void *p = give_array<BYTES>(r, (s64)n * 44); if (n) memcpy(p, s->effects.data(), n * 44);

@@ -26,7 +26,13 @@ func show_rain(sky: NewSky, deck: NewDeck, on_deck: bool) -> void:
 	made.set_shader_parameter("front", deck.front)
 	made.set_shader_parameter("on_deck", on_deck)
 	made.set_shader_parameter("canvas", Vector2(2 * sky.width, 480))
-	made.set_shader_parameter("horizon", sky.numbers[18] / 65536.0 * 2.4)
-	made.set_shader_parameter("roll", sky.numbers[7] * 2.4 / 320)
+	look(sky)
 	var light := Color(sky.light.r, sky.light.g, sky.light.b)
 	made.set_shader_parameter("light", Vector3(light.r, light.g, light.b))
+
+
+## Between two steps of the game too.
+func look(sky: NewSky) -> void:
+	var made := material as ShaderMaterial
+	made.set_shader_parameter("horizon", sky.numbers[18] / 65536.0 * 2.4)
+	made.set_shader_parameter("roll", sky.numbers[7] * 2.4 / 320)

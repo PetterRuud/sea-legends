@@ -2,11 +2,12 @@
 
 uniform sampler2D heights : repeat_enable, filter_nearest;  // 80x80 places
 uniform vec2 eye_at;  // where the eye is among them
+uniform float height_scale = 255.0;  // 1 when the map has the heights themselves
 const float METRES = 16.2;  // in a place of the map, as large as it looks
 const float RISE = 0.571;  // metres in one step of a height
 
 float height_at(ivec2 p) {
-	return texelFetch(heights, ((p % 80) + 80) % 80, 0).r * 255.0;
+	return texelFetch(heights, ((p % 80) + 80) % 80, 0).r * height_scale;
 }
 
 // Smooth between the 16 places around p: value, and how it changes to the right and down.

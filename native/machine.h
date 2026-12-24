@@ -39,7 +39,7 @@ public:
 	// Reads SL.COD from the game drive and prepares the first instruction.
 	void boot(const std::string &arguments = " C:\\SL\\") {
 		auto f = drives.open("C:\\SL\\SL.COD"); if (!f) throw Fault("SL.COD not found");
-		std::vector<u8> d((size_t)f->size); drives.read(*f, d.data(), (u32)d.size()); LeProgram p; p.load(d, mem, SHIFT, DATA_SEL);
+		std::vector<u8> d((size_t)f->size); drives.read(*f, d.data(), (u32)d.size()); LeProgram p; p.load(d, mem, SHIFT, DATA_SEL); code(p.code, p.code_end);
 		descriptor(CODE_SEL, 0, 0xfffff, 0x9b, 0xc); descriptor(DATA_SEL, 0, 0xfffff, 0x93, 0xc); descriptor(PSP_SEL, PSP, 0xffff, 0x93, 4); descriptor(ENV_SEL, ENV, 0xfff, 0x93, 4);
 		descriptor(0x40, 0x400, 0xffff, 0x93, 4); wr<u16>(0x463, 0x3d4); // the BIOS data area, where the sound library looks up the display's port
 		load_seg(CS, CODE_SEL); for (int s : { DS, SS, FS }) load_seg(s, DATA_SEL); load_seg(ES, PSP_SEL); load_seg(GS, 0);
@@ -63,7 +63,7 @@ public:
 	bool quit = false; int exit_code = 0; bool trace = false; // trace: log everything the sound drivers do
 
 	// Runs the game for this much of its own time.
-	void run_ms(double n) { double end = us_ + n * 1000; while (us_ < end && !quit) { try { slice(std::min(end, us_ + 250)); } catch (Quit &q) { quit = true; exit_code = q.code; } } }
+	void run_ms(double n) { double end = us_ + n * 1000; while (us_ < end && !quit) { try { slice(std::min(end, us_ + 250)); } catch (Quit &q) { quit = true; exit_code = q.code; } } catch_up(); }
 
 	// Everything the game is doing at this moment. Only between calls of run_ms.
 	std::vector<u8> snapshot() {
@@ -162,13 +162,18 @@ public:
 		pointer = {}; Pointer p; const u32 at = SHIFT + 0x16f31c; if (!pointers.on() || !pointers.find(ptr(at + 8, 2052), pal_, p) || lift(px, w, h).empty()) return;
 		p.x = rd<s32>(at); p.y = rd<s32>(at + 4); pointer = p;
 	}
-	// The picture as RGBA. Returns false while the screen is in text mode.
-	bool picture(std::vector<u8> &rgba, int &w, int &h) {
-		std::vector<u8> px; if (!indices(px, w, h)) return false; point(px, w, h); replace(px, w, h); if (battle_map.view.on) pointer.x += battle_map.by(); if (mode_ == 0x13 && !planar_) wide_.blue(screen(), px, w), papers.voyage(vram_.data(), pal_);
-		rgba.resize((size_t)w * h * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
-		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4);
-		sea = mode_ == 0x13 && !planar_ ? wide_.sea(screen(), px, w) : Sea();
-		if (sea.on) { int sum = 0; for (int i = 72; i < 600; i++) sum += pal_[i]; const int full[] = { 15394, 15394, 8538, 9892, 8538 }; sea.bright = std::min(256, sum * 256 / full[std::clamp(sea.kind, 0, 4)] + 1); light(rgba, px, w); } return true;
+	// The picture as RGBA. Returns false while the screen is in text mode. other: whether the pixels, the sky or the sea are not those of the last call; if they are, rgba and sea stay as they are,
+	// and else only the rows that are not are done again, so rgba has to be the same each time.
+	bool picture(std::vector<u8> &rgba, int &w, int &h, bool *other = nullptr) {
+		std::vector<u8> px, own; if (!indices(px, w, h)) return false; const bool world = mode_ == 0x13 && !planar_; const u32 drawn = world ? wide_.drawn() : 0; if (drawn) own = px;
+		point(px, w, h); replace(px, w, h); if (battle_map.view.on) pointer.x += battle_map.by(); if (world) wide_.blue(screen(), px, w), papers.voyage(vram_.data(), pal_);
+		const size_t row = w, size = row * h; Last &l = last_; const bool kept = other && rgba.size() == size * 4 && l.px.size() == size && l.w == w && !memcmp(l.pal, pal_, sizeof pal_);
+		if (other) *other = !kept || drawn != l.drawn || (drawn && memcmp(l.light, light_, sizeof light_)) || own != l.own || px != l.px; if (other && !*other) return true;
+		rgba.resize(size * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
+		for (size_t y = 0; y < size; y += row) if (!kept || drawn || l.drawn || memcmp(&px[y], &l.px[y], row)) { const u8 *p = &px[y]; u8 *q = &rgba[4 * y]; for (size_t i = 0; i < row; i++) memcpy(q + 4 * i, &pal[p[i]], 4); }
+		sea = world ? wide_.sea(screen(), px, w) : Sea();
+		if (sea.on) { int sum = 0; for (int i = 72; i < 600; i++) sum += pal_[i]; const int full[] = { 15394, 15394, 8538, 9892, 8538 }; sea.bright = std::min(256, sum * 256 / full[std::clamp(sea.kind, 0, 4)] + 1); light(rgba, px, w); }
+		if (other) { l.px.swap(px); l.own.swap(own); l.w = w; l.drawn = drawn; memcpy(l.pal, pal_, sizeof pal_); memcpy(l.light, light_, sizeof light_); } else l.px.clear(); return true;
 	}
 	// The film or the credits that are shown, for "New graphics", which draws them anew; see films.h. The game goes on as always.
 	struct FilmView { std::string name; int picture = 0; bool credits = false; }; // as "START0"; the number of the picture from 1, 0 before the first; or how many rows the credits have rolled up
@@ -204,6 +209,7 @@ private:
 	struct Vector { u16 sel; u32 off; } vec_[256] = {};
 	double us_ = 0; u32 top_ = HEAP, low_ = LOWDOS; u16 next_sel_ = 0x80; u32 dta_ = 0; int depth_ = 0;
 	std::map<int, std::unique_ptr<Drives::File>> open_; std::vector<Drives::Found> found_;
+	struct Last { std::vector<u8> px, own; u8 pal[768]; float light[3]; int w; u32 drawn; } last_ = {}; // what the last picture was made of
 	FilmView film_; int old_picture_ = -1; float light_[3] = { 1, 1, 1 }; std::vector<u8> day_; // the game's colours of the day, from its file
 	// The ships in the colours of the day times the light: those of the game for dawn, dusk and night would be darkened twice, and are too violet for the new sky.
 	void light(std::vector<u8> &rgba, const std::vector<u8> &px, int w) {
@@ -215,8 +221,11 @@ private:
 		std::vector<u8> &r = sea.rest; for (int i = 0; i < w * 200; i++) if (Wide<Machine>::is_world(r[i])) memcpy(&rgba[4 * i], lit[px[i]], 3);
 		// Where the sky begins, the colours of the ships go on for two pixels, so that nothing of the original's shines through at their edges.
 		std::vector<u8> done(r); for (int pass = 0; pass < 2; pass++) {
-			std::vector<u8> before(done); for (int y = 0; y < 200; y++) for (int x = 0; x < w; x++) if (int i = y * w + x; !before[i]) for (int d : { -1, 1, -w, w }) {
-				const int j = i + d; if (j < 0 || j >= 200 * w || (d == -1 && !x) || (d == 1 && x == w - 1) || !before[j]) continue; memcpy(&rgba[4 * i], &rgba[4 * j], 4); done[i] = 1; break;
+			const std::vector<u8> before(done); std::vector<u8> edge(w); for (int y = 0; y < 200; y++) {
+				const u8 *b = &before[y * w], *up = y ? b - w : b, *down = y < 199 ? b + w : b; u8 *e = edge.data(); for (int x = 1; x < w - 1; x++) e[x] = !b[x] & ((b[x - 1] | b[x + 1] | up[x] | down[x]) != 0); e[0] = e[w - 1] = 1; // most of the sky is far from any
+				for (int x = 0; x < w; x++) if (int i = y * w + x; e[x] && !before[i]) for (int d : { -1, 1, -w, w }) {
+					const int j = i + d; if (j < 0 || j >= 200 * w || (d == -1 && !x) || (d == 1 && x == w - 1) || !before[j]) continue; memcpy(&rgba[4 * i], &rgba[4 * j], 4); done[i] = 1; break;
+				}
 			}
 		}
 	}
@@ -252,10 +261,13 @@ private:
 		if (tick_at_ > us_ && tick_at_ < until) until = tick_at_;
 		if (us_ >= tick_at_) { tick_ = true; tick_at_ = std::max(tick_at_ + pit_ * 1e6 / 1193182, us_); }
 		if (skip_at_ && us_ >= skip_at_) { skip_at_ = 0; key(1); key(0x81); }
-		deliver(); slice_us_ = us_; slice_start_ = executed; run(std::max<u64>(1, (u64)((until - us_) * speed / 1e6)));
+		deliver(); slice_us_ = us_; slice_start_ = executed; run(std::max<u64>(1, (u64)((until - us_) * speed / 1e6)), true);
 		us_ = std::max(now(), us_); slice_us_ = us_; slice_start_ = executed; housekeeping();
 	}
-	void housekeeping() { sound.advance(us_); for (auto &n : sound.notes) odd(n); sound.notes.clear(); wr<u32>(0x46c, (u32)((day_ms + us_ / 1000) * 0.0182065)); }
+	void housekeeping() {
+		sound.advance(us_); if (!sound.notes.empty()) { catch_up(); for (auto &n : sound.notes) odd(n); sound.notes.clear(); }
+		const u32 clock = (u32)((day_ms + us_ / 1000) * 0.0182065); if (rd<u32>(0x46c) != clock) { catch_up(); wr<u32>(0x46c, clock); }
+	}
 	void enter(Vector v) {
 		push(flags()); push(sel[CS]); push(eip); intf = false; load_seg(CS, v.sel); eip = v.off;
 	}
@@ -275,7 +287,7 @@ private:
 	int mx_ = 320, my_ = 240, mb_ = 0, press_[2] = {}, release_[2] = {}, range_[4] = { 0, 639, 0, 479 }; u16 mouse_mask_ = 0; u32 callback_ = 0, callback_regs_ = 0;
 	// Gives one waiting interrupt to the game, if it accepts them now.
 	void deliver() {
-		if (!intf) return;
+		if (!intf || !(sound.irq || tick_ || !keys_.empty() || !mouse_.empty())) return; catch_up();
 		if (sound.irq) { sound.irq = false; irq(8 + SoundCard::IRQ); return; }
 		if (real) return;
 		if (tick_) { tick_ = false; irq(8); return; }
@@ -481,6 +493,10 @@ private:
 			case 0x3c5: return seq_[seq_i_]; case 0x3cf: return gc_[gc_i_]; case 0x3d5: return crtc_[crtc_i_];
 		}
 		odd("in " + hex(p)); return 0xff;
+	}
+	u64 steady(u16 p) override { // see 0x3da above
+		if (p != 0x3da) return 0; const double t = now(), f = std::fmod(t, 1e6 / 70), line = std::fmod(t, 31.8), left = f < 1000 ? 1000 - f : std::min(1e6 / 70 - f, line < 6 ? 6 - line : 31.8 - line);
+		return left > 0.01 ? (u64)((left - 0.01) * speed / 1e6) : 0;
 	}
 	void port_out(u16 p, u32 value, int size) override {
 		u8 v = (u8)value; if (sound.handles(p)) { bus(); if (trace) log("out " + hex(p) + " " + hex(value)); sound.write(p, v); if (size > 1) sound.write(p + 1, (u8)(value >> 8)); return; }

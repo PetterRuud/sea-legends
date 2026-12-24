@@ -65,9 +65,11 @@ var _task := -1
 var _made: Dictionary = {}  # by the task
 var _much := 0.0  # how much of it is seen: it comes out of the haze when it is ready
 var _ready_to_show := false
+var _wanted := false  # whether the game has it in its picture
 var _hidden := -1  # pictures until it can be seen, while the engine gets ready for what stands there (see NewShips.AHEAD); -1: not all of it does yet
 var _eye_place := Vector3.ZERO
 var _forward := Vector2(0, -1)
+var _behind := false  # whether there are ships or smoke, which want to know how far the land is
 var _sky: NewSky
 var _rests := 0.0  # seconds since it was seen
 
@@ -235,7 +237,8 @@ static func _make_flag() -> ArrayMesh:
 ## land could hide.
 func show_land(data: PackedByteArray, sky: NewSky, behind: bool) -> void:
 	_sky = sky
-	if data.is_empty() or sky.numbers.size() < 32:
+	_wanted = not data.is_empty() and sky.numbers.size() >= 32
+	if not _wanted:
 		if visible:
 			hide()
 			_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -251,19 +254,21 @@ func show_land(data: PackedByteArray, sky: NewSky, behind: bool) -> void:
 	if numbers.slice(1) != _things:
 		_things = numbers.slice(1)
 		_place_things()
-	var n := sky.numbers
+	_behind = behind
+	look()
+
+
+## The land from where the eye is now, also between two steps of the game.
+func look() -> void:
+	if not _ready_to_show or not _sky.visible:
+		return
+	var n := _sky.numbers
 	var heading := n[5] / 1000.0 * TAU
 	_forward = Vector2(sin(heading), -cos(heading))
 	_eye_place = Vector3((n[13] / 65536.0 + n[15]) * PLACE, 1.8 * n[17] * NewShips.METRES, (n[14] / 65536.0 + n[16]) * PLACE)
 	if not visible and _hidden:
-		if _hidden < 0 and _plant():
-			_hidden = NewShips.AHEAD
-			for i in 2:
-				_eyes[i].cull_mask = 0
-				(_eyes[i].get_parent() as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
-		sky.set_land({})
-		return
-	_look_from(Vector2(2.0 * n[0], 480), n[18] / 65536.0 * 2.4, n[7] * 2.4 / 320, behind)
+		return _sky.set_land({})
+	_look_from(Vector2(2.0 * n[0], 480), n[18] / 65536.0 * 2.4, n[7] * 2.4 / 320, _behind)
 
 
 ## For the map of a battle, which can be opened before the land was ever seen: the original's heights in this one of the game's maps ("map").
@@ -357,11 +362,8 @@ func _process(delta: float) -> void:
 		_things.clear()
 		_ready_to_show = true
 		_hidden = -1
-	if _hidden > 0:
-		_hidden -= 1
-		if _hidden == 0:
-			for i in 2:
-				_eyes[i].cull_mask = 1 << i
+	if _wanted and _ready_to_show and not visible and _hidden:
+		_get_ready()
 	_rests = 0.0 if visible else _rests + delta
 	if _rests > NewShips.REST and _view.size != NewShips.SMALL:
 		_view.size = NewShips.SMALL
@@ -369,6 +371,21 @@ func _process(delta: float) -> void:
 	if visible and _much < 1:
 		_much = minf(_much + delta * 1.5, 1)
 		_over_material.set_shader_parameter("much", _much)
+
+
+## A step of that for each picture of the screen.
+func _get_ready() -> void:
+	if _hidden > 0:
+		_hidden -= 1
+		if _hidden == 0:
+			for i in 2:
+				_eyes[i].cull_mask = 1 << i
+			look()
+	elif _plant():
+		_hidden = NewShips.AHEAD
+		for i in 2:
+			_eyes[i].cull_mask = 0
+			(_eyes[i].get_parent() as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## The pieces of the ground: small near the eye, large far away, the nearest first.
@@ -406,7 +423,7 @@ func _plant() -> bool:
 				node.queue_free()
 			_plants.erase(square)
 	var new := 0
-	var most := 4 if visible else 16 if _hidden < 0 else MOST_PIECES
+	var most := 1 if visible else 16 if _hidden < 0 else MOST_PIECES
 	var first := Vector2i(((here - Vector2.ONE * REACH) / SQUARE).floor())
 	var last := Vector2i(((here + Vector2.ONE * REACH) / SQUARE).floor())
 	for y in range(maxi(first.y, 0), mini(last.y, POINTS / 64 - 1) + 1):

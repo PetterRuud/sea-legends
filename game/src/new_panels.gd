@@ -59,6 +59,7 @@ const WORDS := 18.7
 const LINES := 8.4
 
 enum Kind { WIND, OWN, TARGET, DEPTH, MESSAGE }
+const MOVE := {Kind.WIND: [1, 2, 3, 4], Kind.DEPTH: [0]}  # the numbers that go smoothly
 
 
 class Plate:
@@ -68,6 +69,7 @@ class Plate:
 	var low := false
 	var step := 0
 	var v := PackedInt32Array()
+	var moving := PackedFloat32Array()  # the same, on the way there, see _follow()
 	var words := PackedStringArray()
 
 
@@ -117,7 +119,14 @@ func show_panels(data: PackedByteArray, sky: NewSky) -> void:
 	if data == _last:
 		return
 	_last = data
+	var before := _panels
 	_panels = read(data)
+	for panel in _panels:
+		panel.moving = PackedFloat32Array(Array(panel.v))
+		for old in before:
+			if old.kind == panel.kind and old.v.size() and panel.v.size() and (old.v[0] == panel.v[0] or panel.kind != Kind.WIND):  # not when one looks to another side
+				for i: int in MOVE.get(panel.kind, []):
+					panel.moving[i] = old.moving[i]
 	visible = not _panels.is_empty()
 	queue_redraw()
 
@@ -172,6 +181,7 @@ func texts() -> Array:
 func _process(delta: float) -> void:
 	_clock += delta
 	if visible:
+		_follow(delta)
 		queue_redraw()  # the waves and the flag
 	_away = 0.0 if _near else _away + delta
 	if _near and not _told:
@@ -185,6 +195,18 @@ func _process(delta: float) -> void:
 		_tell(false)
 		_pictures.clear()
 		_files = null
+
+
+## The game tells the course, wind, speed and depth about 8 times a second; the card, the slides and the ground go there smoothly.
+func _follow(delta: float) -> void:
+	for panel in _panels:
+		if panel.v.is_empty():
+			continue
+		for i: int in MOVE.get(panel.kind, []):
+			var goal := float(panel.v[i])
+			if panel.kind == Kind.WIND and i < 3:
+				goal += 1000 * roundf((panel.moving[i] - goal) / 1000)
+			panel.moving[i] = lerpf(panel.moving[i], goal, 1 - exp(-delta / 0.12))
 
 
 ## All have to be there before the library leaves the first of the original's out.
@@ -315,7 +337,7 @@ func _waves(at: Vector2, wide: float) -> void:
 func _draw_wind(panel: Plate) -> void:
 	_put(_picture("water"), COMPASS, 137.8)
 	var known := not panel.v.is_empty()
-	var up := -(panel.v[1] + 250 * panel.v[0]) * TAU / 1000 if known else 0.0  # where the north is, from the top clockwise
+	var up := -(panel.moving[1] + 250 * panel.v[0]) * TAU / 1000 if known else 0.0  # where the north is, from the top clockwise
 	_put(_picture("card"), COMPASS, 188 * 8.6 / 9.6, up)
 	_put(_picture("ring"), COMPASS, 188)
 	for i in 4:
@@ -329,7 +351,7 @@ func _draw_wind(panel: Plate) -> void:
 			_move(COMPASS)
 			draw_circle(at, 3.2, Color8(24, 8, 6), true, -1, true)
 			draw_circle(at, 2.5, GUNS[panel.v[i]], true, -1, true)
-		var from := up + panel.v[2] * TAU / 1000
+		var from := up + panel.moving[2] * TAU / 1000
 		_lay(_picture("arrow"), COMPASS + Vector2.UP.rotated(from) * 39.1 / PIXEL, 17, from + PI, WIND)
 	for i in 2:
 		var x := GAUGES[i]
@@ -345,7 +367,7 @@ func _draw_wind(panel: Plate) -> void:
 			for k in 12:  # from -96 to 256
 				_line(long * (0.5 - k / 11.0), 1.0 if k == 3 else 0.55 if k == 7 or k == 11 else 0.3)
 		if known:
-			var value := panel.v[3] / 1000.0 if i == 0 else (panel.v[4] + 96) / 352.0
+			var value := panel.moving[3] / 1000.0 if i == 0 else (panel.moving[4] + 96) / 352.0
 			_lay(_picture("slide"), middle + Vector2(-9.5, long * (0.5 - clampf(value, 0, 1))) / PIXEL, 26.2)
 
 
@@ -508,7 +530,7 @@ func _draw_depth(panel: Plate) -> void:
 	draw_texture_rect_region(stern, Rect2(from + Vector2(0, tall * 16 / 22.0), Vector2(wide, tall * 6 / 22.0)), Rect2(0, line, stern.get_width(), stern.get_height() - line), Color(0.45, 0.6, 1.0))
 	var kind := clampi(panel.v[1], 0, 1)
 	var ground := _picture(GROUND[kind])
-	var y := maxf(KEEL + DEEPER * panel.v[0] / 100.0, 12) * PIXEL.y - GROUND_EDGE[kind] * PER_UNIT
+	var y := maxf(KEEL + DEEPER * panel.moving[0] / 100.0, 12) * PIXEL.y - GROUND_EDGE[kind] * PER_UNIT
 	var seen := top.y + full.y - y
 	if seen > 0:
 		draw_texture_rect_region(ground, Rect2(top.x, y, full.x, seen), Rect2(0, 0, ground.get_width(), seen / PER_UNIT))

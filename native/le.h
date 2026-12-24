@@ -3,7 +3,7 @@
 #include "cpu.h"
 
 struct LeProgram {
-	u32 entry = 0, stack = 0;
+	u32 entry = 0, stack = 0, code = 0, code_end = 0; // and the object the program begins in
 	// Places every object at its own address + shift. Selector fixups get data_selector.
 	void load(const std::vector<u8> &d, std::vector<u8> &mem, u32 shift, u16 data_selector) {
 		auto u32at = [&](size_t o) { if (o + 4 > d.size()) throw Fault("damaged program file"); u32 v; memcpy(&v, &d[o], 4); return v; };
@@ -42,6 +42,6 @@ struct LeProgram {
 				}
 			}
 		}
-		entry = o.at(f(6) - 1).base + f(7); stack = o.at(f(8) - 1).base + f(9);
+		const Obj &first = o.at(f(6) - 1); code = first.base; code_end = first.base + first.size; entry = first.base + f(7); stack = o.at(f(8) - 1).base + f(9);
 	}
 };

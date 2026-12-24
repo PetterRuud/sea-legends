@@ -155,24 +155,14 @@ static func _chance(id: int, of: int) -> float:
 func show_pieces(data: PackedByteArray, sky: NewSky, ships: Array[NewShips.Ship], shared: Dictionary, wood: Texture2D) -> void:
 	if not _ready_to_show(wood):
 		return
-	for m: ShaderMaterial in [_wood, _below, _flat]:
-		for k: String in shared:
-			m.set_shader_parameter(k, shared[k])
-	_ships = ships
-	for ship: NewShips.Ship in _strokes.keys():
-		if ship not in ships:
-			_strokes.erase(ship)
-	_wide = shared["canvas"].x
-	var n := sky.numbers
+	var n := sky.step
 	if data == _data and n == _numbers:  # another picture of the same moment
+		look(sky, ships, shared)
 		return
 	_data = data
 	_numbers = n
 	_arrived = _clock
-	var turn := n[5] / 1000.0 * TAU
-	_ahead = Vector2(sin(turn), cos(turn))
-	_to_right = Vector2(cos(turn), -sin(turn))
-	_eye = Vector2((n[13] / 65536.0 + n[15] - 400) * 2048, -(n[14] / 65536.0 + n[16] - 400) * 2048)
+	_look_from(PackedFloat32Array(Array(n)))  # from where the game told it
 	for id in pieces:
 		pieces[id].told = false
 	var v := data.to_int32_array()
@@ -185,6 +175,29 @@ func show_pieces(data: PackedByteArray, sky: NewSky, ships: Array[NewShips.Ship]
 			if oldest == null or pieces[id].born < oldest.born:
 				oldest = pieces[id]
 		pieces.erase(oldest.id)
+	look(sky, ships, shared)
+
+
+func _look_from(n: PackedFloat32Array) -> void:
+	var turn := n[5] / 1000.0 * TAU
+	_ahead = Vector2(sin(turn), cos(turn))
+	_to_right = Vector2(cos(turn), -sin(turn))
+	_eye = Vector2((n[13] / 65536.0 + n[15] - 400) * 2048, -(n[14] / 65536.0 + n[16] - 400) * 2048)
+
+
+## The same pieces seen from another place, between two steps of the game.
+func look(sky: NewSky, ships: Array[NewShips.Ship], shared: Dictionary) -> void:
+	if _shown.is_empty():
+		return
+	for m: ShaderMaterial in [_wood, _below, _flat]:
+		for k: String in shared:
+			m.set_shader_parameter(k, shared[k])
+	_ships = ships
+	for ship: NewShips.Ship in _strokes.keys():
+		if ship not in ships:
+			_strokes.erase(ship)
+	_wide = shared["canvas"].x
+	_look_from(sky.numbers)
 
 
 func _take(v: PackedInt32Array, eye: int) -> void:
