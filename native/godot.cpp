@@ -129,6 +129,12 @@ const Method METHODS[] = {
 		const auto &d = g.p->deck; const bool on = d.view >= 0 && g.p->front.size() == 64000; u8 *p = (u8 *)give_array<BYTES>(r, on ? 64003 : 0); if (!on) return;
 		p[0] = (u8)d.view; p[1] = (u8)d.damage; p[2] = (u8)d.guns; for (int i = 0; i < 64000; i++) p[3 + i] = g.p->front[i] ? 255 : 0;
 	} },
+	// The sword fight left out of the newest picture (1024 in set_deck_art): the numbers of View in duel.h, 32 bits each, and if something else is on the screen 255 for each
+	// of the 320x200 pixels where it is. Empty when there is none.
+	{ "picture_duel", {}, BYTES, [](Game &g, Args, Ret r) {
+		const auto &d = g.p->fight; const auto &f = g.p->fight_front; static_assert(sizeof d == 4 * 36); u8 *p = (u8 *)give_array<BYTES>(r, d.on ? (s64)(sizeof d + f.size()) : 0); if (!d.on) return;
+		memcpy(p, &d, sizeof d); for (size_t i = 0; i < f.size(); i++) p[sizeof d + i] = f[i] ? 255 : 0;
+	} },
 	// The sky and sea left out of the newest picture, see Sea in wide.h. Empty when there is none. 32 numbers of 32 bits: width of the picture, kind, hour,
 	// weather, wave, heading, lightning, roll, strips, ends (4), at (2), map (2), eye, horizon, focus, how bright the colours are now, 1/256, and the wind (2); the 80x80
 	// heights; then for each pixel 0 where the new sky or sea has to be.
