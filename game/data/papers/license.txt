@@ -1,0 +1,6 @@
+The letter, the ship's log, the book at the start, the map of the sea, the chart of a voyage and the marks on them are made by art/papers.py and
+art/sea_map.py. Paper, wood, leather and ink are made by number. The coasts and lakes are those of Natural Earth
+(https://www.naturalearthdata.com), and the heights are from ETOPO 2022 of the NOAA National Centers for Environmental Information
+(https://doi.org/10.25921/fd45-gt74), both in the public domain. The names on the map are drawn with the font IM FELL English, (c) Igino Marini, SIL Open
+Font License 1.1, see art/fell_english_license.txt. The ship, the sky and the land in the book are the port's own, see game/data/ships/license.txt
+and game/data/land/license.txt.

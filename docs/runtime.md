@@ -20,6 +20,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `duel.h` | the numbers of a sword fight instead of its picture, for "New graphics" |
 | `fencers.h` | takes the blade out of a painted fighter and works out the round forms |
 | `places.h` | recognises the towns and rooms in the picture, for new ones |
+| `papers.h` | finds the papers and maps that fill the screen, and takes the chart of a voyage out of the picture, for "New graphics" |
 | `films.h` | reads the cartoons ahead, for new pictures and subtitles |
 | `notes.h` | the price notebook |
 | `crew.h` | the page "Crew and Pay" |
@@ -426,6 +427,31 @@ people, and drawn under them with the sky of the port, the light of the hour, a 
 - `game/shaders/place_light.gdshaderinc` is the light, for the place and for the figures: outdoors the colours of `new_sky.gd`, warm on what is bright and that of the sky on
   what is dark; closed rooms get only a little darker at night, less without candles. Portraits keep the light of the original.
 - Without a painter the original's painting stays, in the same light. The water of harbours is part of the painting and stands still.
+
+### Papers and maps
+
+The letter, the ship's log, the book at the start, the treasure maps, the two maps of the sea (with and without names) and the chart of a voyage.
+
+- `native/papers.h` compares the colour numbers of the picture, without the pointer, with the pages of the player's own files, which `new_papers.gd` reads. The numbers stay
+  the same while a picture fades, so the new page is there from the first moment; it is made as dark as the palette makes the original's (`tint`).
+- The map of the sea is then put together as the game would do it, from the places in its memory (towns 0x151318, 386 bytes each; own marks 0x150160, 137 bytes each, their number at
+  0x151280; the ship 0xcd6a0; what is put away behind scrolls and the framed picture 0x151284, up to 0x151304). A mark is told only if the screen shows it. Every pixel that this does not explain is
+  "in front" and stays as the original drew it, such as the pointer. So nothing can be missing: at worst it is not sharp. A dialog that lies on a page may have some colour numbers
+  of that page; such small holes in what is in front are closed.
+- The words on the scrolls and the text one types are written by `new_text.gd` as everywhere, there in one dark blue without shade; they are taken out before.
+- `picture_paper` gives the name of the page, the tint, the marks and the mask of what is in front. It costs about 0.3 ms for each picture that changes, up to 1 ms when the page is new.
+- The chart of a voyage is drawn over the world of a battle. `int 0xf0` at four places (0x5e45a, 0x5e480, 0x5e4fa, 0x5e528) keeps the world without the chart, the way in pixels
+  and the date, so our land lies over the new sky, sea and ship. The way is that of the original, drawn as a line. The original's chart is only left out when ours is read
+  (`set_voyages`).
+- `game/src/new_papers.gd` draws it all. The pictures are in `game/data/papers`, at 4.5 pixels for one of the original's 640x480, 16:9; `<name>_sides` has the rest up to 2.4:1 and is only read for
+  such a window. A page is shown when all its files are there, until then the original's. They are read in threads,
+  the letter, the log and the chart already when the icon, the map or the deck that leads to them is on the screen, and let go 30 seconds after they were last needed.
+- `art/papers.py` makes the papers; `art/papers_sea.gd` and `art/papers_ship.py` make the sea and the ship for the book at the start.
+- `art/sea_map.py` makes the maps: the coasts of Natural Earth and heights of ETOPO, bent by a table of numbers so that every coast is where the marks of the original
+  expect it, and the marks. It prints where the lines of the degrees meet the frame, for `WEST` and `NORTH`: frame and numbers are drawn by Godot, because they go with the window.
+- The framed picture beside a town or one's own ship comes from `new_frames.gd`. Its number is that of `city00` to `city19`, or 100 and the kind of ship, from 1 in the order of `NewFrames.SHIPS`. Until it
+  is read the original's stays.
+- `treasure_01.webp` to `_18.webp` are for trmap01 to 18 (15 and 17 are the same as 1). Where there is none, the original's map stays.
 
 ## Building
 

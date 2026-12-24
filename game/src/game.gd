@@ -60,6 +60,7 @@ var _duel: NewDuel
 var _films: NewFilms  # with "New graphics" or subtitles
 var _panels: NewPanels  # with "New graphics", and so is this
 var _pointers: NewPointers
+var _papers: NewPapers  # with "New graphics"
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -179,6 +180,8 @@ func _process(delta: float) -> void:
 			_pointers.show_pointer(_game.picture_pointer())
 		if _battle_map:
 			_battle_map.show_map(_game.picture_battle_map(), _game.get_mode() == 1, _icons, _land)
+		if _papers:
+			_papers.show_paper(_game.picture_paper(), _sky, _icons, _people)
 	elif _repaint and _stale and not _is_covered():
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -296,6 +299,7 @@ func _close_menu() -> void:
 	_prepare_people()
 	_prepare_icon_people()
 	_prepare_places()
+	_prepare_papers()
 	_prepare_deck()
 	_prepare_pages()
 	_prepare_duel()
@@ -552,6 +556,20 @@ func _prepare_battle_map() -> void:
 func _keep_pointer() -> void:
 	var more := _battle_map.more if _battle_map and _battle_map.visible else 0
 	_pointer = _pointer.clamp(Vector2(-more, 0), Vector2(639 + more, 479))
+
+
+## Over the ships and the sky, under the people, the icons and the text.
+func _prepare_papers() -> void:
+	var on: bool = GameData.setting("new_graphics", false)
+	if on == (_papers != null):
+		return
+	if on:
+		_papers = NewPapers.new(_game)
+		picture.add_child(_papers)
+		picture.move_child(_papers, _people.get_index())
+	else:
+		_papers.queue_free()
+		_papers = null
 
 
 func _prepare_films() -> void:

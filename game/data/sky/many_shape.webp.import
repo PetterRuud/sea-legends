@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/many_shape.webp-c8110b259736c1d36c7f5bb25e6e1
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.92

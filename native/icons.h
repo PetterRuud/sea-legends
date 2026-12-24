@@ -20,7 +20,7 @@ public:
 	bool changed = false; // since somebody last put this back
 	bool on() const { return !pictures_.empty(); }
 	bool set(const std::vector<u8> &d) {
-		changed = true;
+		changed = true; extra_ = false;
 		pictures_.clear(); grounds_.clear(); anchors_.clear(); words_.clear(); if (d.empty()) return true;
 		size_t at = 768; bool ok = d.size() > at; auto num = [&] { if (at + 2 > d.size()) { ok = false; return 0; } at += 2; return d[at - 2] | d[at - 1] << 8; };
 		auto pixels = [&](int w, int h) { std::vector<u8> p; if (!ok || !w || !h || at + (size_t)w * h > d.size()) { ok = false; return p; } p.assign(d.begin() + at, d.begin() + at + w * h); at += w * h; return p; };
@@ -33,6 +33,9 @@ public:
 		if (!ok) { pictures_.clear(); grounds_.clear(); words_.clear(); return false; }
 		prepare(); return true;
 	}
+
+	// One more background, the paper that is on the screen now, or null; see papers.h.
+	void ground(const std::vector<u8> *px) { if (extra_) grounds_.pop_back(); extra_ = px != nullptr; if (px) grounds_.push_back({ 0, 0, 640, 480, *px }); }
 
 	// Replaces the icons in the picture by what is behind them.
 	std::vector<Hit> take(std::vector<u8> &px, int w, int h, const u8 *palette) const {
@@ -77,7 +80,7 @@ private:
 	struct Picture { int icon, state, w, h; std::vector<u8> px; int solid = 0; }; struct Ground { int x, y, w, h; std::vector<u8> px; };
 	struct Anchor { u32 key; int picture, x, y; bool operator<(const Anchor &o) const { return key < o.key; } }; // four pixels in a row
 	std::vector<Picture> pictures_; std::vector<Ground> grounds_; std::vector<Anchor> anchors_; std::vector<u8> filter_; u8 colours_[768] = {};
-	struct Word { int icon, state, x, y, w, h; std::vector<u8> px; }; std::vector<Word> words_; std::vector<u8> page_; u8 page_colours_[768] = {};
+	struct Word { int icon, state, x, y, w, h; std::vector<u8> px; }; std::vector<Word> words_; std::vector<u8> page_; u8 page_colours_[768] = {}; bool extra_ = false;
 	static constexpr int RIM = 2, POINTER_W = 26, POINTER_H = 34, WORD_MARGIN = 12;
 	static u32 hash(u32 k) { return k * 2654435761u >> 16; }
 

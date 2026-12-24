@@ -68,9 +68,11 @@ Changes to the game. Each can be turned off in the settings:
   The cartoons are your own, made sharp by your graphics card. The book of the introduction has new paper, covers, maps and ships, and
   its words and the credits are written in a real script, Felipa. A few spelling mistakes in the German and French words are corrected.
   The treasure maps are drawn anew with pen and ink on old paper. Everything on them is where the original has it, so they lead to the same places.
+  The map of the sea, the chart of a voyage, letters, the ship's log and the book at the start are drawn anew and fill a wide window. Towns,
+  ships and flags lie where the original has them.
 - **Wide sea battles.** On a wide screen or window you see more sky, sea, land and ships to the left and right. The middle is as in the
-  original, with the instruments where they were. Towns, menus and maps stay 4:3, and so do sword fights without "New graphics" (but the
-  new map of a battle is wide).
+  original, with the instruments where they were. Towns and menus stay 4:3, and so do the maps and sword fights of the original;
+  with "New graphics" those are wide too.
 - **Price notebook.** The game remembers the prices you have seen in each town and when. The list of towns for one kind of goods (the eye on
   the goods in a shop, then click) shows them, best place to sell first. "Trade Info" has a new line, "All prices": where each kind of goods
   was cheapest and where it sold best. The notes are part of the saved game.

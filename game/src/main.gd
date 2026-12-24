@@ -120,6 +120,7 @@ static func _notice(path: String) -> String:
 func _ready_to_play() -> void:
 	if GameData.setting("new_graphics", false):
 		NewIcons.prepare()  # so that they are there when the game starts
+		NewPapers.prepare()
 	if "--browse" in OS.get_cmdline_user_args():
 		_browse()
 		return

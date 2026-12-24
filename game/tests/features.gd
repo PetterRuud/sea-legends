@@ -594,6 +594,7 @@ func _run() -> void:
 			await wait(1.5)
 			check("no days when it is off", "Indian treasure." in scene._icons.text.texts(), scene._icons.text.texts())
 			data.save_setting("deadlines", true)
+			await _papers_and_maps(game, data, args[9], args[7])
 		await _new_pages(game, data, args[4])
 		await _new_duel(game, data, args[2])
 		await _films_and_credits(game, data, args[4])
@@ -847,6 +848,68 @@ func _towns_and_rooms(game: Object, data: Node, room: String, menu: String) -> v
 	game.load_state(FileAccess.get_file_as_bytes(menu))
 	await wait_for(func() -> bool: return not places.visible, 5)
 	check("no place in the menu", places._now == null and not places.visible and scene._people._light.is_empty())
+
+
+## The new map of the sea, with its marks where the original has them, and the book at the start.
+func _papers_and_maps(game: Object, data: Node, sea: String, book: String) -> void:
+	var papers: Control = scene._papers
+	var shown := func() -> bool: return papers.visible
+	check("loads a game with the map of the sea", game.load_state(FileAccess.get_file_as_bytes(sea)) == "")
+	game.mouse(300, 60, 0)
+	await wait(0.5)
+	await wait_for(shown, 20)
+	check("the new map of the sea", papers.visible and papers.page in ["map0", "map1"], papers.page)
+	var towns: Array = papers.marks.filter(func(mark: Dictionary) -> bool: return mark.kind == 0)
+	check("with all towns, the ship and the buttons", towns.size() == 20 and papers.marks.any(func(mark: Dictionary) -> bool: return mark.kind == 1) and papers.marks.filter(func(mark: Dictionary) -> bool: return mark.kind == 3).size() == 3, papers.marks)
+	await shot("13_sea")
+	var with := root.get_texture().get_image()
+	var kept: Array[Dictionary] = papers.marks.duplicate()
+	papers.marks.assign(kept.filter(func(mark: Dictionary) -> bool: return mark.kind != 0))
+	papers.queue_redraw()
+	await process_frame; RenderingServer.force_draw(false)
+	await process_frame; RenderingServer.force_draw(false)
+	var without := root.get_texture().get_image()
+	papers.marks.assign(kept)
+	papers.queue_redraw()
+	var to_window: Transform2D = root.get_final_transform() * papers.get_global_transform()
+	var worst := 0.0
+	for town in towns:
+		var place: Vector2 = town.part.position + Vector2(0.5 + (papers.size.x - 640) / 2, 0.5)
+		if towns.any(func(other: Dictionary) -> bool: return other != town and other.part.position.distance_to(town.part.position) < 18) or kept.any(func(mark: Dictionary) -> bool: return mark.kind in [1, 2] and mark.part.position.distance_to(town.part.position) < 24):
+			continue  # others lie on it
+		var middle := Vector2.ZERO
+		var weight := 0.0
+		var from := Vector2i(to_window * (place - Vector2(9, 9)))
+		var to := Vector2i(to_window * (place + Vector2(9, 9)))
+		for y in range(from.y, to.y):
+			for x in range(from.x, to.x):
+				var a := with.get_pixel(x, y)
+				var b := without.get_pixel(x, y)
+				if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.4:
+					middle += Vector2(x + 0.5, y + 0.5)
+					weight += 1
+		worst = maxf(worst, (to_window.affine_inverse() * (middle / weight)).distance_to(place) if weight else 99.0)
+	check("the towns lie where the original has them", worst < 1, worst)
+	await click(game, Vector2i(564, 445))
+	var before: String = papers.page
+	await wait_for(func() -> bool: return papers.page != before and papers.visible, 10)
+	check("the other map, without names or with them", papers.page != before and papers.page in ["map0", "map1"] and papers.visible, papers.page)
+	await shot("13_sea_2")
+	data.save_setting("new_graphics", false)
+	scene._close_menu()
+	await wait(0.3)
+	check("the original's map when it is off", scene._papers == null and game.picture_paper().is_empty())
+	data.save_setting("new_graphics", true)
+	scene._close_menu()
+	await wait_for(func() -> bool: return scene._papers.visible, 20)
+	check("and the new one again", scene._papers.visible, scene._papers.page)
+	papers = scene._papers
+	check("loads the book", game.load_state(FileAccess.get_file_as_bytes(book)) == "")
+	await wait_for(func() -> bool: return papers.visible and papers.page == "startscr", 20)
+	check("the new book of the start", papers.visible and papers.page == "startscr", papers.page)
+	await wait(0.3)
+	check("with nothing of the original's on it", papers.marks.is_empty() and scene._icons._words.texts().size() == 3, scene._icons._words.texts())
+	await shot("13_start")
 
 
 ## The introduction and the credits, from the main menu.

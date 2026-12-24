@@ -14,6 +14,8 @@ var _ground: Array[float] = []
 var _font: Font = Style.font()
 var _font_capital := 0.0
 var _runs: Array[Dictionary] = []
+var scrolls: Array[Rect2] = []  # on the new map of the sea, the text there has one colour, see new_papers.gd
+var ink := Color.BLACK
 
 
 ## The fonts from the player's own files, as native/texts.h wants them. Empty if one is missing.
@@ -97,11 +99,12 @@ func draw(on: CanvasItem, moved := Callable()) -> void:
 		var at: Vector2 = run.at + by + Vector2(0, _ground[run.font] + (high - _capital[run.font]) / 2)
 		var size := ceili(scale * SIZE)  # sizes are whole numbers, so it is made a little smaller
 		var small := scale * SIZE / size
+		var on_scroll := scrolls.any(func(scroll: Rect2) -> bool: return scroll.has_point(run.at))
 		for layer in 2:
-			if layer == 0 and not run.shaded:
+			if layer == 0 and (on_scroll or not run.shaded):
 				continue
 			on.draw_set_transform(at + (Vector2(0.75, 0.9) if layer == 0 else Vector2.ZERO), 0, Vector2(small * squeeze, small))
-			on.draw_string(_font, Vector2.ZERO, run.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(run.shade, 0.8) if layer == 0 else run.colour)
+			on.draw_string(_font, Vector2.ZERO, run.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(run.shade, 0.8) if layer == 0 else ink if on_scroll else run.colour)
 	on.draw_set_transform(Vector2.ZERO)
 
 

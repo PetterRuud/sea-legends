@@ -89,6 +89,16 @@ static func show_people() -> void:
 		icons.encode_u16(at, _people_at[at] if IconPeople.textures else LEAVE)
 
 
+## For others that draw an icon.
+static func picture(icon: String, state := 0) -> Texture2D:
+	return _textures[NAMES.find(icon) * 2 + state]
+
+
+## Of the icons on the screen, not the buttons.
+func names() -> Array:
+	return _places.filter(func(place: Dictionary) -> bool: return place.icon < NAMES.size()).map(func(place: Dictionary) -> String: return NAMES[place.icon])
+
+
 ## From the player's own files; the format is in native/icons.h.
 static func description(archive: ResArchive, boxes: ResArchive) -> PackedByteArray:
 	if archive == null:

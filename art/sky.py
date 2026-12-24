@@ -73,7 +73,7 @@ def make(kind,width,folder):
     for y in range(0,H,32):
         e,a=torch.meshgrid(el[y:y+32],az,indexing='ij'); out.append(l.march(a.to(D),e.to(D)))
     im=torch.cat(out).numpy(); im[...,2]=np.minimum(im[...,2]/40,1); im[...,3:]/=1.6; im=paint(im,3 if width>3000 else 2); os.makedirs(folder,exist_ok=True)
-    save=lambda n,q:cv2.imwrite(f'{folder}/{kind}_{n}.webp',(np.clip(np.dstack(q[::-1]),0,1)*255+.5).astype(np.uint8),[cv2.IMWRITE_WEBP_QUALITY,92])
+    save=lambda n,q:cv2.imwrite(f'{folder}/{kind}_{n}.webp',(np.clip(np.dstack(q[::-1]),0,1)*255+.5).astype(np.uint8),[cv2.IMWRITE_WEBP_QUALITY,101])  # above 100: without loss. The colours are three different things, and WebP blurs colours otherwise
     save('shape',[im[...,0],im[...,1],im[...,2]]); s=[im[...,3+i] for i in range(8)]+[im[...,0]*0]
     for i in range(3): save(f'sun_{i}',s[3*i:3*i+3])
     print(kind,im.reshape(-1,im.shape[2]).max(0).round(2),flush=True)

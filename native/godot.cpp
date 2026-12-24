@@ -124,6 +124,19 @@ const Method METHODS[] = {
 		}
 		void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size());
 	} },
+	// New papers and maps, see papers.h: the original's, to find them; nothing for none. Returns whether the data was right. And whether the chart of a voyage is left out of the picture.
+	{ "set_papers", { BYTES }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.p->set_papers(as_bytes(a[0]))); } },
+	{ "set_voyages", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_voyages(as_int(a[0]) != 0); } },
+	// The paper or map of the newest picture; empty when there is none. Its name (12 bytes); 8 numbers of 16 bits: width, height, red, green and blue in 1/256, how many marks and places of the
+	// way, how long the text is; for each mark 6 numbers: Papers::Kind, what, x, y, width, height; for each place x and y; the text in code page 437; then a byte for each pixel, see Papers::Page.
+	{ "picture_paper", {}, BYTES, [](Game &g, Args, Ret r) {
+		const auto *q = g.p->paper.get(); std::vector<u8> d; auto num = [&](int v) { d.push_back((u8)v); d.push_back((u8)(v >> 8)); };
+		if (q) {
+			for (size_t i = 0; i < 12; i++) d.push_back(i < q->name.size() ? (u8)q->name[i] : 0); for (int v : { q->w, q->h, (int)(q->tint[0] * 256), (int)(q->tint[1] * 256), (int)(q->tint[2] * 256), (int)q->marks.size(), (int)q->way.size(), (int)q->text.size() }) num(v);
+			for (auto &k : q->marks) for (int v : { k.kind, k.what, k.x, k.y, k.w, k.h }) num(v); for (auto &[x, y] : q->way) num(x), num(y); d.insert(d.end(), q->text.begin(), q->text.end()); d.insert(d.end(), q->front.begin(), q->front.end());
+		}
+		void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size());
+	} },
 	// New towns and rooms, see places.h: whether they are looked for at all, and the original's picture of one: the number in its name and its 640x480 colour numbers, and after them the things that may lie there.
 	{ "set_places", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_places(as_int(a[0]) != 0); } },
 	{ "add_place", { INT, BYTES }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.p->add_place((int)as_int(a[0]), as_bytes(a[1]))); } },
