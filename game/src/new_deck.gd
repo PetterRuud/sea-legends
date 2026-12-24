@@ -63,7 +63,7 @@ var _paths: Dictionary[String, String] = {}  # where they are from
 var _coming: Dictionary[String, String] = {}  # being read, meanwhile the old ones stay
 var _ahead: Texture2D = load("res://data/deck/gun_ahead.webp")
 var _aslant: Texture2D = load("res://data/deck/gun_aslant.webp")
-var _openings: Texture2D = load("res://data/deck/openings.webp")
+var _openings: Texture2D  # read in the background too
 var front: ImageTexture  # what the game has drawn on top of its deck
 var _view := -1
 var _guns := 0
@@ -80,6 +80,7 @@ func _init() -> void:
 	material = made
 	made.set_shader_parameter("lamps", PackedVector4Array(LAMPS))
 	resized.connect(queue_redraw)
+	ResourceLoader.load_threaded_request("res://data/deck/openings.webp")
 
 
 ## What `picture_deck` of the library returned with the newest picture.
@@ -148,6 +149,8 @@ func _draw() -> void:
 
 ## The bow or the stern with room for so many guns, and those that are left.
 func _draw_end(kind: String, places: int) -> void:
+	if _openings == null:
+		_openings = ResourceLoader.load_threaded_get("res://data/deck/openings.webp")
 	var deck := _decks[kind]
 	var state := _paths[kind].get_basename().right(1).to_int()  # of the painting, which may come a little later than the damage
 	var tall := float(deck.get_height())

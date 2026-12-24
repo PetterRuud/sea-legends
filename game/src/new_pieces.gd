@@ -69,9 +69,6 @@ var _numbers := PackedInt32Array()
 
 
 func _init() -> void:
-	_wood.shader = load("res://shaders/pieces.gdshader")
-	_below.shader = load("res://shaders/pieces_below.gdshader")
-	_flat.shader = load("res://shaders/pieces_foam.gdshader")
 	_wood.next_pass = _below
 	_below.render_priority = -127  # before the smoke, see _sort in new_smoke.gd
 	_flat.render_priority = -128
@@ -100,6 +97,9 @@ static func _many(node: MultiMeshInstance3D, mesh: Mesh, most: int, material: Ma
 
 ## The models and their materials, in the background.
 func _make() -> void:
+	_wood.shader = load("res://shaders/pieces.gdshader")
+	_below.shader = load("res://shaders/pieces_below.gdshader")
+	_flat.shader = load("res://shaders/pieces_foam.gdshader")
 	var scene := (load("res://data/pieces/pieces.glb") as PackedScene).instantiate()
 	for kind in KINDS:
 		_made.append(_many(MultiMeshInstance3D.new(), (scene.find_child("piece_%d" % kind) as MeshInstance3D).mesh, MOST, _wood))
