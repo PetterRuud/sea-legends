@@ -4,6 +4,7 @@ extends Node3D
 ## and says what is where (Effect in native/wide.h), eight times a second; in between everything moves on here, and smoke and water stay a little longer
 ## than the original's. They stand in the world of the new ships, see new_ships.gd. The pictures are made by art/smoke.
 
+const FOLDER := "res://data/smoke/"
 const ART := 64  # for set_deck_art
 const NUMBERS := 11  # for each thing from the library
 const STEP := 0.125  # seconds in one step of the game
@@ -63,8 +64,7 @@ var things: Dictionary[int, Thing] = {}
 ## The light of shots and fires, for the ships: to the right, above the water, ahead, and how strong.
 var bursts: Array[Vector4] = []
 var _shaders := {}
-var _coming: Dictionary[String, bool] = {}
-var _files: Dictionary[String, Texture2D] = {}
+var _files := Files.new()
 var _square := QuadMesh.new()
 var _clock := 0.0
 var _arrived := 0.0
@@ -84,25 +84,24 @@ var _numbers := PackedInt32Array()
 func _init() -> void:
 	for n: String in ["smoke", "flash", "splinters", "ball"]:
 		_shaders[n] = load("res://shaders/%s.gdshader" % n)
+
+
+## Reads the pictures in the background.
+func prepare() -> void:
+	var files: Array[String] = [FOLDER + "splinters.webp"]
 	for n: String in SHEETS:
 		for more: String in [".webp", "_2.webp", "_way.png"] + (["_3.webp"] if SHEETS[n].get("flames", false) else []):
-			_coming[n + more] = true
-	_coming["splinters.webp"] = true
-	for file in _coming:
-		ResourceLoader.load_threaded_request("res://data/smoke/" + file)
+			files.append(FOLDER + n + more)
+	_files.want(files)
+
+
+func is_ready() -> bool:
+	return _files.is_ready()
 
 
 ## Waits if it is not there yet.
 func _take(file: String) -> Texture2D:
-	if _coming.erase(file):
-		_files[file] = ResourceLoader.load_threaded_get("res://data/smoke/" + file)
-	return _files[file]
-
-
-func take_ready() -> void:
-	for file: String in _coming.keys():
-		if ResourceLoader.load_threaded_get_status("res://data/smoke/" + file) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			_take(file)
+	return _files.take(FOLDER + file)
 
 
 func clear() -> void:

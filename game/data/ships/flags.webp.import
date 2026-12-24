@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/flags.webp-91d0fa85637293b9249ee1dcaa98acbe.c
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.92

@@ -6,6 +6,11 @@ extends Control
 
 const ART := 128  # for set_deck_art
 const NUMBERS := 7  # for each thing from the library
+const FOLDER := "res://data/land/"
+const FLAGS := "res://data/ships/flags.webp"
+const SHADER := "res://shaders/%s.gdshader"
+const FILES: Array[String] = ["ground.webp", "ground_way.webp", "trees_color.webp", "trees_normal.webp", "buildings.glb", "rocks.glb"]
+const SHADERS: Array[String] = ["land_ground", "land_ground_far", "land_plants", "land_plants_far", "land_things", "land_things_far", "land_flag"]
 const PLACE := NewSky.LAND_PLACE
 const ACROSS := 800 * PLACE
 const POINTS := 3200  # of the ground, along each side
@@ -54,14 +59,17 @@ var _sowing := PackedByteArray()
 var _game: Object
 var _map := -1
 var _things := PackedInt32Array()
-var _coming: Array[String] = ["ground.webp", "ground_way.webp", "trees_color.webp", "trees_normal.webp", "buildings.glb", "rocks.glb"]
+var _files: Files  # that are the same on all maps
+var _built := false  # what is made of them
 var _task := -1
 var _made: Dictionary = {}  # by the task
 var _much := 0.0  # how much of it is seen: it comes out of the haze when it is ready
 var _ready_to_show := false
+var _hidden := -1  # pictures until it can be seen, while the engine gets ready for what stands there (see NewShips.AHEAD); -1: not all of it does yet
 var _eye_place := Vector3.ZERO
 var _forward := Vector2(0, -1)
 var _sky: NewSky
+var _rests := 0.0  # seconds since it was seen
 
 
 func _init(game: Object) -> void:
@@ -74,14 +82,14 @@ func _init(game: Object) -> void:
 		view.world_3d = world
 		view.transparent_bg = true
 		view.use_hdr_2d = true
-		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		view.size = Vector2i(64, 64)
+		view.render_target_update_mode = SubViewport.UPDATE_ONCE  # empty; the engine then knows how to get ready for what comes
+		view.size = NewShips.SMALL
 		add_child(view)
 		var eye := Camera3D.new()  # only for what is left out beside the view
 		eye.near = 0.5
 		eye.far = 60000
 		eye.fov = 115
-		eye.cull_mask = 1 if view == _view else 2
+		eye.cull_mask = 1 << _eyes.size()
 		view.add_child(eye)
 		_eyes.append(eye)
 	_view.msaa_3d = Viewport.MSAA_4X
@@ -91,9 +99,6 @@ func _init(game: Object) -> void:
 	_over.material = _over_material
 	add_child(_over)
 	hide()
-	for file in _coming:
-		if ResourceLoader.exists("res://data/land/" + file):
-			ResourceLoader.load_threaded_request("res://data/land/" + file)
 	_quad.size = Vector2.ONE
 	_quad.center_offset = Vector3(0.5, 0.5, 0)
 	var numbers := PackedFloat32Array(SOWING.values())
@@ -102,6 +107,12 @@ func _init(game: Object) -> void:
 		kinds.resize(20)
 		numbers.append_array(kinds)
 	_sowing = numbers.to_byte_array()
+
+
+## Reads the files in the background.
+func prepare() -> void:
+	if _files == null:
+		_files = Files.new([FLAGS] + FILES.map(func(file: String) -> String: return FOLDER + file) + SHADERS.map(func(shader: String) -> String: return SHADER % shader))
 
 
 func _ready() -> void:
@@ -116,7 +127,7 @@ func _exit_tree() -> void:
 
 func _material(shader: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/%s.gdshader" % shader)
+	m.shader = _files.take(SHADER % shader)
 	_materials.append(m)
 	return m
 
@@ -136,15 +147,10 @@ func _pair(materials: Array[ShaderMaterial], make: Callable) -> Array[GeometryIn
 
 ## Everything that is the same on all maps, once the files are there.
 func _build() -> void:
-	var files := {}
-	for file in _coming:
-		if ResourceLoader.exists("res://data/land/" + file):
-			files[file] = ResourceLoader.load_threaded_get("res://data/land/" + file)
-	_coming.clear()
 	var ground := _material("land_ground")
 	var ground_far := _material("land_ground_far")
-	ground.set_shader_parameter("ground", files["ground.webp"])
-	ground.set_shader_parameter("ground_way", files["ground_way.webp"])
+	ground.set_shader_parameter("ground", _files.take(FOLDER + "ground.webp"))
+	ground.set_shader_parameter("ground_way", _files.take(FOLDER + "ground_way.webp"))
 	ground.render_priority = -100  # it shines through shallow water and comes before everything else like that
 	var square := PlaneMesh.new()
 	square.size = Vector2.ONE
@@ -178,16 +184,14 @@ func _build() -> void:
 			sizes[at] = Vector4(side["size"][0], side["size"][1], side["stem"][0], side["stem"][1])
 	_plant_materials = [_material("land_plants"), _material("land_plants_far")]
 	for m in _plant_materials:
-		m.set_shader_parameter("leaves", files["trees_color.webp"])
+		m.set_shader_parameter("leaves", _files.take(FOLDER + "trees_color.webp"))
 		m.set_shader_parameter("rects", rects)
 		m.set_shader_parameter("sizes", sizes)
-	_plant_materials[0].set_shader_parameter("leaves_way", files["trees_normal.webp"])
+	_plant_materials[0].set_shader_parameter("leaves_way", _files.take(FOLDER + "trees_normal.webp"))
 	_plant_materials[0].set_shader_parameter("atlas", atlas)
 
 	for file: String in ["buildings.glb", "rocks.glb"]:
-		if not files.has(file):
-			continue
-		var scene := (files[file] as PackedScene).instantiate()
+		var scene := (_files.take(FOLDER + file) as PackedScene).instantiate()
 		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 			_models[node.name] = node.mesh
 			if _thing_materials.size() < (2 if file == "buildings.glb" else 4):
@@ -202,7 +206,7 @@ func _build() -> void:
 
 	for country in 6:
 		_flag_materials.append(_material("land_flag"))
-		_flag_materials[-1].set_shader_parameter("flags", load("res://data/ships/flags.webp"))
+		_flag_materials[-1].set_shader_parameter("flags", _files.take(FLAGS))
 		_flag_materials[-1].set_shader_parameter("country", country)
 
 
@@ -251,6 +255,14 @@ func show_land(data: PackedByteArray, sky: NewSky, behind: bool) -> void:
 	var heading := n[5] / 1000.0 * TAU
 	_forward = Vector2(sin(heading), -cos(heading))
 	_eye_place = Vector3((n[13] / 65536.0 + n[15]) * PLACE, 1.8 * n[17] * NewShips.METRES, (n[14] / 65536.0 + n[16]) * PLACE)
+	if not visible and _hidden:
+		if _hidden < 0 and _plant():
+			_hidden = NewShips.AHEAD
+			for i in 2:
+				_eyes[i].cull_mask = 0
+				(_eyes[i].get_parent() as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+		sky.set_land({})
+		return
 	_look_from(Vector2(2.0 * n[0], 480), n[18] / 65536.0 * 2.4, n[7] * 2.4 / 320, behind)
 
 
@@ -296,55 +308,64 @@ func _begin(numbers: PackedInt32Array) -> void:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
 	_map = numbers[0]
+	prepare()
 	_ready_to_show = false
 	_much = 0
 	hide()
 	var archive := GameData.archive("LAND.RES")
 	if archive == null or _map + 1 >= archive.entries.size():
 		return
-	var map := archive.read(archive.entries[_map + 1])  # the first one is the whole archive
 	var spots := PackedFloat32Array()
 	for at in range(1, numbers.size(), NUMBERS):
 		if numbers[at] >= HOUSE:
 			spots.append_array([numbers[at + 1] / 2048.0 + 400, 400 - numbers[at + 2] / 2048.0, (48.0 if numbers[at] >= FORT else 20.0) * _size_of(numbers[at])])
-	_task = WorkerThreadPool.add_task(_make.bind(map, spots.to_byte_array()))
+	_task = WorkerThreadPool.add_task(_make.bind(archive.path, _map + 1, spots.to_byte_array()))  # the first one is the whole archive
 
 
-func _make(map: PackedByteArray, spots: PackedByteArray) -> void:
+func _make(path: String, number: int, spots: PackedByteArray) -> void:
 	var made := {}
+	var archive := ResArchive.open(path)
+	var map := archive.read(archive.entries[number])
 	var look := PackedFloat32Array(GROUND.values())
 	if _game.make_land(map, look.to_byte_array(), spots):
-		var pictures := [Image.create_from_data(POINTS, POINTS, false, Image.FORMAT_RH, _game.land_part(0)), Image.create_from_data(POINTS, POINTS, false, Image.FORMAT_RG8, _game.land_part(1)), Image.create_from_data(POINTS / 2, POINTS / 2, false, Image.FORMAT_RGB8, _game.land_part(2)), Image.create_from_data(800, 800, false, Image.FORMAT_R8, _game.land_part(3))]
-		for picture: Image in pictures:
-			picture.generate_mipmaps()
-		made["pictures"] = pictures
+		var pictures: Array[Image] = [Image.create_from_data(POINTS, POINTS, false, Image.FORMAT_RH, _game.land_part(0)), Image.create_from_data(POINTS, POINTS, false, Image.FORMAT_RG8, _game.land_part(1)), Image.create_from_data(POINTS / 2, POINTS / 2, false, Image.FORMAT_RGB8, _game.land_part(2)), Image.create_from_data(800, 800, false, Image.FORMAT_R8, _game.land_part(3))]
+		var names: Array[String] = ["heights", "slopes", "cover", "map"]
+		for i in 4:
+			pictures[i].generate_mipmaps()
+			made[names[i]] = Files.upload(pictures[i])
 	_made = made
 
 
 func _process(delta: float) -> void:
-	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
+	if _task >= 0 and _files.is_ready() and WorkerThreadPool.is_task_completed(_task):
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
 		if _made.is_empty():
 			return
-		if _coming:
+		if not _built:
+			_built = true
 			_build()
-		_made["heights"] = ImageTexture.create_from_image(_made["pictures"][0])
-		var slopes := ImageTexture.create_from_image(_made["pictures"][1])
-		var cover := ImageTexture.create_from_image(_made["pictures"][2])
-		_made["map"] = ImageTexture.create_from_image(_made["pictures"][3])
-		_made.erase("pictures")
 		for m in _materials:
 			if m.shader.resource_path.contains("land_ground"):
 				m.set_shader_parameter("heights", _made["heights"])
-				m.set_shader_parameter("slopes", slopes)
-				m.set_shader_parameter("cover", cover)
+				m.set_shader_parameter("slopes", _made["slopes"])
+				m.set_shader_parameter("cover", _made["cover"])
 		for square in _plants:
 			for node: Node in _plants[square]:
 				node.queue_free()
 		_plants.clear()
 		_things.clear()
 		_ready_to_show = true
+		_hidden = -1
+	if _hidden > 0:
+		_hidden -= 1
+		if _hidden == 0:
+			for i in 2:
+				_eyes[i].cull_mask = 1 << i
+	_rests = 0.0 if visible else _rests + delta
+	if _rests > NewShips.REST and _view.size != NewShips.SMALL:
+		_view.size = NewShips.SMALL
+		_far.size = NewShips.SMALL
 	if visible and _much < 1:
 		_much = minf(_much + delta * 1.5, 1)
 		_over_material.set_shader_parameter("much", _much)
@@ -375,8 +396,8 @@ func _lay_pieces(half: float) -> void:
 		_pieces.set_instance_custom_data(i, Color(found[i].x, found[i].y, found[i].z, found[i].w))
 
 
-## The plants around the eye, in squares; a few new ones at a time, but all of them before the land is seen.
-func _plant() -> void:
+## The plants around the eye, in squares; a few new ones at a time, but all of them before the land is seen: whether they are there.
+func _plant() -> bool:
 	const REACH := 2600.0
 	var here := Vector2(_eye_place.x, _eye_place.z)
 	for square: Vector2i in _plants.keys():
@@ -385,6 +406,7 @@ func _plant() -> void:
 				node.queue_free()
 			_plants.erase(square)
 	var new := 0
+	var most := 4 if visible else 16 if _hidden < 0 else MOST_PIECES
 	var first := Vector2i(((here - Vector2.ONE * REACH) / SQUARE).floor())
 	var last := Vector2i(((here + Vector2.ONE * REACH) / SQUARE).floor())
 	for y in range(maxi(first.y, 0), mini(last.y, POINTS / 64 - 1) + 1):
@@ -395,8 +417,9 @@ func _plant() -> void:
 			var buffer: PackedFloat32Array = _game.land_plants(x, y, _sowing).to_float32_array()
 			_plants[square] = [] if buffer.is_empty() else _many(buffer, AABB(Vector3(x * SQUARE, -5, y * SQUARE), Vector3(SQUARE, 1200, SQUARE)))
 			new += 1
-			if new >= 4 and visible:
-				return
+			if new >= most:
+				return false
+	return true
 
 
 func _many(buffer: PackedFloat32Array, box: AABB) -> Array[GeometryInstance3D]:

@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/buildings_color.webp-1b18ac2269552a0ae5fbee11
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.92

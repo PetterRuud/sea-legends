@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/dutch_colour.webp-dd94bfc3a91cfbb543fd80ef96c
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.92

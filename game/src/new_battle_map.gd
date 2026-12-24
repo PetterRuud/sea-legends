@@ -80,7 +80,7 @@ const BUTTON_PLACES: Array[Vector2] = [Vector2(542, 435), Vector2(512, 375), Vec
 var more := 0  # how many pixels wider than the original at each side
 
 var _game: Object
-var _coming := false
+var _coming: Files
 var _files: Dictionary[String, Texture2D] = {}
 var _told := PackedInt32Array()  # what the library said last
 var _anew := true  # nothing was shown before, or it was for another window
@@ -152,24 +152,19 @@ func set_width(across: float) -> void:
 
 ## The pictures are loaded when a battle begins and let go when it is over.
 func _near(on: bool) -> bool:
-	if not _coming:
-		if on:
-			_coming = true
-			for file in FILES:
-				ResourceLoader.load_threaded_request(FOLDER + file)
-		return false
-	if _files.size() < FILES.size():
-		for file in FILES:
-			if not _files.has(file):
-				if ResourceLoader.load_threaded_get_status(FOLDER + file) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-					return false
-				_files[file] = ResourceLoader.load_threaded_get(FOLDER + file)
-		_give_pictures(_files["grain.webp"], _files["things_way.webp"])
 	if not on:
-		_files.clear()
-		_coming = false
-		_give_pictures(null, null)
-	return on
+		if _coming:
+			_coming = null
+			_files.clear()
+			_give_pictures(null, null)
+		return false
+	if _coming == null:
+		_coming = Files.new(FILES.map(func(file: String) -> String: return FOLDER + file))
+	if _files.is_empty() and _coming.is_ready():
+		for file in FILES:
+			_files[file] = _coming.take(FOLDER + file)
+		_give_pictures(_files["grain.webp"], _files["things_way.webp"])
+	return not _files.is_empty()
 
 
 func _give_pictures(grain: Texture2D, way: Texture2D) -> void:

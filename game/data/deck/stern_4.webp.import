@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/stern_4.webp-6e321482c8e010a79fd2c0e41b9a23da
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.92

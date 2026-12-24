@@ -303,5 +303,10 @@ __declspec(dllexport)
 __attribute__((visibility("default")))
 #endif
 GDExtensionBool sealegends_init(GDExtensionInterfaceGetProcAddress get, GDExtensionClassLibraryPtr lib, GDExtensionInitialization *r) {
+#ifdef __APPLE__
+	// Before the engine opens the graphics card. By default its driver for Metal (4.8) takes the memory in blocks of 128 MB and gives one back only when nothing at
+	// all is left in it, so after a battle hundreds of MB stayed for ever. This way every picture has its own. "barriers" is the engine's own way, to compare.
+	setenv("GODOT_MTL_SYNC_MODE", "none", 0);
+#endif
 	proc = get; library = lib; r->minimum_initialization_level = GDEXTENSION_INITIALIZATION_SCENE; r->userdata = nullptr; r->initialize = initialize; r->deinitialize = deinitialize; return true;
 }

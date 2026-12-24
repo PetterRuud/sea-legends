@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/wall_2.webp-21edbc822b9ee07d9ef774e3d2ba8916.
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.92

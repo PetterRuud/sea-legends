@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/side_2.webp-95ec01b3cd88729a611fe01649cc2a3e.
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.92

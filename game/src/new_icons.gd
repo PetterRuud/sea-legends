@@ -61,7 +61,7 @@ static func prepare() -> void:
 	var letters: ResArchive = own.call(NewText.ARCHIVE)
 	var boxes: ResArchive = own.call(NewWords.ARCHIVE)
 	var people: ResArchive = own.call(NewPeople.ARCHIVE)
-	var sheet: Image = (load(SHEET) as Texture2D).get_image()
+	var sheet: Image = (load(SHEET) as Image).duplicate()
 	var made := NewText.new()
 	_text = made
 	_task = WorkerThreadPool.add_task(func() -> void:
@@ -70,6 +70,7 @@ static func prepare() -> void:
 		show_people()
 		fonts = made.description(letters)
 		if _textures.is_empty():
+			sheet.fix_alpha_edges()
 			for i in NAMES.size() * 2 + BUTTONS.size() * 3:
 				var one := sheet.get_region(Rect2i(i % COLUMNS * CELL, i / COLUMNS * CELL, CELL, CELL))
 				one.generate_mipmaps()

@@ -7,6 +7,8 @@ extends Control
 const QUICK_SAVE := "user://quick.save"
 const SOUND_RATE := 49716.0  # what the emulated sound card makes
 const REPAINT_AT_ONCE := 45.0  # milliseconds
+const SEA := NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART | NewLand.ART | NewPieces.ART  # for set_deck_art
+const SEA_STAYS := 10.0  # seconds
 const SCANCODES := {
 	KEY_ESCAPE: 0x01, KEY_1: 0x02, KEY_2: 0x03, KEY_3: 0x04, KEY_4: 0x05, KEY_5: 0x06, KEY_6: 0x07, KEY_7: 0x08, KEY_8: 0x09,
 	KEY_9: 0x0a, KEY_0: 0x0b, KEY_MINUS: 0x0c, KEY_EQUAL: 0x0d, KEY_BACKSPACE: 0x0e, KEY_TAB: 0x0f, KEY_Q: 0x10, KEY_W: 0x11,
@@ -55,6 +57,11 @@ var _land: NewLand
 var _battle_map: NewBattleMap  # the one of F8
 var _ships: NewShips
 var _rain: Array[NewRain] = []  # the veil and the drops
+var _shaders: Array[Shader] = []  # all of them, with "New graphics": those that are compiled when something is first drawn make that picture late
+var _shader_files: Array = []  # that are not yet there
+var _sea_ready := false  # what these need has been read
+var _sea_left := 0.0  # seconds since the sea was near
+var _waiting: PackedByteArray  # the first picture of the sea, until then
 var _pages: NewPages  # the menus, also with "New graphics"
 var _duel: NewDuel
 var _films: NewFilms  # with "New graphics" or subtitles
@@ -128,6 +135,7 @@ func _exit_tree() -> void:
 		_game.stop()
 		_game.free()
 	Autosave.wait()
+	Files.stop()
 
 
 func _fail(text: String) -> void:
@@ -149,7 +157,12 @@ func _process(delta: float) -> void:
 	if _icons_wanted and NewIcons.is_ready():
 		_prepare_icons()
 		_prepare_icon_people()
-	var pixels: PackedByteArray = _game.take_picture()
+	if _shader_files and Engine.get_process_frames() % 4 == 0:
+		_shaders.append(load("res://shaders/" + _shader_files.pop_back()))
+		_shaders[-1].get_rid()  # compiles it
+	if _places:
+		_look_after_sea(delta)
+	var pixels := _take_picture()
 	if pixels:
 		if _films:
 			_films.show_film(_game.picture_film())
@@ -174,7 +187,7 @@ func _process(delta: float) -> void:
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
 		if _duel:
-			_duel.show_duel(_game.picture_duel(), _texture, _sky.visible or _films.covers())
+			_duel.show_duel(_game.picture_duel(), _texture, _sky != null and _sky.visible or _films.covers())
 		if _panels:
 			_panels.show_panels(_game.picture_panels(), _sky)
 			_pointers.show_pointer(_game.picture_pointer())
@@ -314,7 +327,7 @@ func _close_menu() -> void:
 
 
 func _update_pause() -> void:
-	_game.set_paused(menu.visible or not _focused)
+	_game.set_paused(menu.visible or not _focused or not _waiting.is_empty())
 	if _films:
 		_films.paused = menu.visible or not _focused
 
@@ -469,41 +482,78 @@ func _prepare_pages() -> void:
 
 
 func _prepare_deck() -> void:
-	var on: bool = GameData.setting("new_graphics", false)
-	if on == (_deck != null):
-		return
-	_game.set_deck_art(NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART | NewLand.ART | (NewDuel.ART if _painter else 0) | NewPieces.ART if on else 0)
-	if on:
-		_deck = NewDeck.new()
-		_rain = [NewRain.new(false), NewRain.new(true)]
-		picture.add_child(_rain[1])
-		picture.move_child(_rain[1], 0)
-		picture.add_child(_deck)
-		picture.move_child(_deck, 0)
-		picture.add_child(_rain[0])
-		picture.move_child(_rain[0], 0)
-		_ships = NewShips.new()
-		picture.add_child(_ships)
-		picture.move_child(_ships, 0)
-		_land = NewLand.new(_game)
-		picture.add_child(_land)
-		picture.move_child(_land, 0)
-		_sky = NewSky.new()
-		_sky.light_changed.connect(_light_ships)
-		picture.add_child(_sky)
-		picture.move_child(_sky, 0)
+	if _places:
+		_game.change_deck_art(NewDuel.ART, _painter != null)
+		if _shaders.is_empty():
+			_shader_files = Array(ResourceLoader.list_directory("res://shaders")).filter(func(file: String) -> bool: return file.ends_with(".gdshader"))
 	else:
-		_deck.queue_free()
-		_deck = null
-		_sky.queue_free()
-		_sky = null
-		_ships.queue_free()
-		_ships = null
-		_land.queue_free()
-		_land = null
-		for rain in _rain:
-			rain.queue_free()
-		_rain.clear()
+		_shader_files.clear()
+		_shaders.clear()
+		_game.set_deck_art(0)
+		if _deck:
+			_close_sea()
+
+
+## All that is only seen in battles and on voyages takes most of the memory of the graphics card, so it is only there at sea and where that is near.
+func _look_after_sea(delta: float) -> void:
+	var mode: int = _game.get_mode()
+	_places.at_sea = mode == 1
+	var near: bool = mode == 1 or _papers and _papers.leads_to_sea() or mode == 2 and _deck
+	_sea_left = 0.0 if near else _sea_left + delta
+	if near and _deck == null:
+		_open_sea()
+	elif _deck and _sea_left > SEA_STAYS:
+		_close_sea()
+	if _sky and mode == 0:
+		_sky.expect(_places.weather())
+	if _ships and _panels:
+		_panels.expect(_ships.kinds())
+
+
+func _open_sea() -> void:
+	_sea_ready = false
+	_sky = NewSky.new()
+	_sky.light_changed.connect(_light_ships)
+	_land = NewLand.new(_game)
+	_ships = NewShips.new()
+	_rain = [NewRain.new(false), NewRain.new(true)]
+	_deck = NewDeck.new()
+	var at := _pages.get_index() + 1
+	for node: Control in [_rain[1], _deck, _rain[0], _ships, _land, _sky]:
+		picture.add_child(node)
+		picture.move_child(node, at)
+	_game.change_deck_art(SEA, true)
+
+
+func _close_sea() -> void:
+	_game.change_deck_art(SEA, false)
+	for node: Control in [_deck, _sky, _ships, _land] + _rain:
+		node.queue_free()
+	_deck = null
+	_sky = null
+	_ships = null
+	_land = null
+	_rain.clear()
+
+
+## The newest picture. The first one of the sea waits until everything on it can be shown, and the game with it: after another moment was loaded.
+func _take_picture() -> PackedByteArray:
+	var pixels: PackedByteArray = _waiting if _waiting else _game.take_picture()
+	if pixels and _deck and not (_sea_ready and _sky.visible):
+		var sea: PackedByteArray = _game.picture_sea()
+		if sea:
+			var weather := NewSky.weather_of(sea)
+			_sky.expect(weather)
+			_deck.expect(_game.picture_deck())
+			_sea_ready = _sky.has(weather) and _deck.is_ready() and _ships.is_ready()
+			if not _sea_ready:
+				_waiting = pixels
+				_update_pause()
+				return PackedByteArray()
+	if _waiting:
+		_waiting = PackedByteArray()
+		_update_pause()
+	return pixels
 
 
 ## Under everything else; without the network the fights stay as they are.

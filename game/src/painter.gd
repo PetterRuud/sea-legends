@@ -38,6 +38,11 @@ class Job:
 	var _pixels := PackedByteArray()  # of the result
 	var _task := -1
 
+	## Those who wait for it often hold it themselves, and then neither would ever be freed.
+	func _let_go() -> void:
+		for one in finished.get_connections():
+			finished.disconnect(one["callable"])
+
 
 var _rd: RenderingDevice
 var _painting: Repaint
@@ -106,7 +111,9 @@ func _process(delta: float) -> void:
 			_reading.erase(job)
 			if not job.cancelled:
 				job.finished.emit()
+			job._let_go()
 	if _jobs.is_empty():
+		_busy = null
 		_idle += delta
 		if _idle > REST and _painting.size != Vector2i.ZERO:
 			for net: Repaint in [_painting, _drawing]:
@@ -133,6 +140,7 @@ func _next() -> Job:
 		if job.cancelled:
 			_jobs.erase(job)
 			_drop(job)
+			job._let_go()
 	var best: Job
 	for job in _jobs:
 		if best == null or job.priority > best.priority or (job.priority == best.priority and job._number < best._number):
@@ -263,7 +271,7 @@ static func _wrap(job: Job) -> void:
 	job._pixels.clear()
 	var small: Image = job.image.duplicate()
 	small.generate_mipmaps()
-	job.texture = ImageTexture.create_from_image(small)
+	job.texture = Files.upload(small)
 
 
 func _make(size: Vector2i, data := PackedByteArray()) -> RID:

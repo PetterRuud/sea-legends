@@ -55,26 +55,26 @@ public:
 	void set_notes(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_notes(on); }
 	void set_crew(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_crew(on); }
 	int corrections() { std::lock_guard<std::mutex> l(machine_lock_); auto c = machine->corrected(); return c.first == c.second ? c.first : -1; } // -1: some are not in place
-	void set_battle_fixes(bool on) { std::lock_guard<std::mutex> l(machine_lock_); if (running) machine->set_battle_fixes(on); else machine->battle_fixes = on; }
-	void set_trade_fix(bool on) { std::lock_guard<std::mutex> l(machine_lock_); if (running) machine->set_trade_fix(on); else machine->trade_fix = on; }
-	void set_fight_ready(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_fight_ready(on); }
-	void set_deck_art(int views) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_deck_art((u32)views); }
-	void change_deck_art(int views, bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->change_deck_art((u32)views, on); }
-	void set_deadlines(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_deadlines(on); }
-	void set_battle_width(int w) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_battle_width(w); }
-	bool set_icons(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->icons.set(d); }
-	bool set_fonts(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->texts.set(d); }
-	bool set_papers(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->papers.set(d); }
-	void set_voyages(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->papers.set_voyages(on); }
-	bool set_pointers(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->pointers.set(d); }
-	void set_battle_map(int more) { std::lock_guard<std::mutex> l(machine_lock_); machine->battle_map.set(more); }
-	void set_people(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->people.set(on); }
-	bool set_pages(const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->pages.set(d); }
-	bool add_person(const std::string &name, const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->people.add(name, d); }
-	void person_ready(const std::string &name, bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->people.ready(name, on); }
-	void forget_person(const std::string &name) { std::lock_guard<std::mutex> l(machine_lock_); machine->people.forget(name); }
-	void set_places(bool on) { std::lock_guard<std::mutex> l(machine_lock_); machine->places.set(on); }
-	bool add_place(int number, const std::vector<u8> &d) { std::lock_guard<std::mutex> l(machine_lock_); return machine->places.add(number, d); }
+	void set_battle_fixes(bool on) { std::lock_guard<Turns> l(machine_lock_); if (running) machine->set_battle_fixes(on); else machine->battle_fixes = on; }
+	void set_trade_fix(bool on) { std::lock_guard<Turns> l(machine_lock_); if (running) machine->set_trade_fix(on); else machine->trade_fix = on; }
+	void set_fight_ready(bool on) { std::lock_guard<Turns> l(machine_lock_); machine->set_fight_ready(on); }
+	void set_deck_art(int views) { std::lock_guard<Turns> l(machine_lock_); machine->set_deck_art((u32)views); }
+	void change_deck_art(int views, bool on) { std::lock_guard<Turns> l(machine_lock_); machine->change_deck_art((u32)views, on); }
+	void set_deadlines(bool on) { std::lock_guard<Turns> l(machine_lock_); machine->set_deadlines(on); }
+	void set_battle_width(int w) { std::lock_guard<Turns> l(machine_lock_); machine->set_battle_width(w); }
+	bool set_icons(const std::vector<u8> &d) { std::lock_guard<Turns> l(machine_lock_); return machine->icons.set(d); }
+	bool set_fonts(const std::vector<u8> &d) { std::lock_guard<Turns> l(machine_lock_); return machine->texts.set(d); }
+	bool set_papers(const std::vector<u8> &d) { std::lock_guard<Turns> l(machine_lock_); return machine->papers.set(d); }
+	void set_voyages(bool on) { std::lock_guard<Turns> l(machine_lock_); machine->papers.set_voyages(on); }
+	bool set_pointers(const std::vector<u8> &d) { std::lock_guard<Turns> l(machine_lock_); return machine->pointers.set(d); }
+	void set_battle_map(int more) { std::lock_guard<Turns> l(machine_lock_); machine->battle_map.set(more); }
+	void set_people(bool on) { std::lock_guard<Turns> l(machine_lock_); machine->people.set(on); }
+	bool set_pages(const std::vector<u8> &d) { std::lock_guard<Turns> l(machine_lock_); return machine->pages.set(d); }
+	bool add_person(const std::string &name, const std::vector<u8> &d) { std::lock_guard<Turns> l(machine_lock_); return machine->people.add(name, d); }
+	void person_ready(const std::string &name, bool on) { std::lock_guard<Turns> l(machine_lock_); machine->people.ready(name, on); }
+	void forget_person(const std::string &name) { std::lock_guard<Turns> l(machine_lock_); machine->people.forget(name); }
+	void set_places(bool on) { std::lock_guard<Turns> l(machine_lock_); machine->places.set(on); }
+	bool add_place(int number, const std::vector<u8> &d) { std::lock_guard<Turns> l(machine_lock_); return machine->places.add(number, d); }
 	// What began since the last call, a Moments::Moment, and in which town.
 	std::pair<int, std::string> moment() { std::lock_guard<std::mutex> l(lock_); return std::exchange(moment_, {}); }
 	std::vector<Icons::Hit> taken; std::vector<Written> written; People::Room room; Pages::View page; Places::View place; // what the picture taken last had, see icons.h, texts.h, people.h, pages.h and places.h
@@ -86,24 +86,27 @@ public:
 	BattleMap<Machine>::View map; // and the map of a battle, see battle_map.h
 	std::shared_ptr<const Papers<Machine>::Page> paper; // and the paper or map, see papers.h
 	fs::path cd_place; // where the CD is, for others that read it
-	void set_light(float r, float g, float b) { std::lock_guard<std::mutex> l(machine_lock_); machine->set_light(r, g, b); }
-	std::vector<u8> snapshot() { std::lock_guard<std::mutex> l(machine_lock_); return running ? machine->snapshot() : std::vector<u8>(); }
+	void set_light(float r, float g, float b) { std::lock_guard<std::mutex> l(lock_); light_[0] = r; light_[1] = g; light_[2] = b; } // for the next picture; nobody waits for the machine here
+	std::vector<u8> snapshot() { std::lock_guard<Turns> l(machine_lock_); return running ? machine->snapshot() : std::vector<u8>(); }
 	// Returns an error text, or nothing.
 	std::string resume(std::vector<u8> d) {
-		std::lock_guard<std::mutex> l(machine_lock_); if (!running) return "The game is not running.";
-		try { machine->resume(std::move(d)); } catch (std::exception &e) { return e.what(); } next_picture_ = 0; { std::lock_guard<std::mutex> q(lock_); input_.clear(); sound_.clear(); } show(); return "";
+		std::lock_guard<Turns> l(machine_lock_); if (!running) return "The game is not running.";
+		try { machine->resume(std::move(d)); } catch (std::exception &e) { return e.what(); } next_picture_ = 0; playing = machine->playing(); { std::lock_guard<std::mutex> q(lock_); input_.clear(); sound_.clear(); } show(); return "";
 	}
 
 private:
 	struct Input { int key, x, y, b; };
-	std::mutex lock_, machine_lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; People::Room room_; Pages::View page_; Places::View place_; Machine::DeckView deck_, next_deck_; std::vector<u8> front_, next_front_; Machine::Fight fight_; std::vector<u8> fight_front_, next_fight_front_; std::unique_ptr<Machine::Sea> sea_; Machine::FilmView film_; Pointer pointer_; BattleMap<Machine>::View map_; std::shared_ptr<const Papers<Machine>::Page> paper_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_; std::pair<int, std::string> moment_;
-	void show() { int w, h; next_picture_ = machine->ms() + 14; if (!machine->picture(px_, w, h)) return; next_deck_ = machine->deck(next_front_); const auto fight = machine->fight(next_fight_front_); auto sea = std::make_unique<Machine::Sea>(std::move(machine->sea)); auto film = machine->film(); std::lock_guard<std::mutex> l(lock_); sea_.swap(sea); film_ = std::move(film); pointer_ = machine->pointer; map_ = machine->battle_map.view; paper_ = machine->papers.page; rgba_.swap(px_); icons_.swap(machine->taken); texts_.swap(machine->written); std::swap(room_, machine->room); std::swap(page_, machine->page); std::swap(place_, machine->place); deck_ = next_deck_; front_.swap(next_front_); fight_ = fight; fight_front_.swap(next_fight_front_); w_ = w; h_ = h; fresh_ = true; }
+	// Whoever else wants the machine comes before its own thread, which takes it again at once while it has time to make up for: they waited up to 100 ms.
+	struct Turns : std::mutex { std::atomic<int> waiting{ 0 }; void lock() { waiting++; std::mutex::lock(); waiting--; } };
+	Turns machine_lock_; std::mutex lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; People::Room room_; Pages::View page_; Places::View place_; Machine::DeckView deck_, next_deck_; std::vector<u8> front_, next_front_; Machine::Fight fight_; std::vector<u8> fight_front_, next_fight_front_; std::unique_ptr<Machine::Sea> sea_; Machine::FilmView film_; Pointer pointer_; BattleMap<Machine>::View map_; std::shared_ptr<const Papers<Machine>::Page> paper_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_; std::pair<int, std::string> moment_; float light_[3] = { 1, 1, 1 };
+	void show() { int w, h; next_picture_ = machine->ms() + 14; { std::lock_guard<std::mutex> l(lock_); machine->set_light(light_[0], light_[1], light_[2]); } if (!machine->picture(px_, w, h)) return; next_deck_ = machine->deck(next_front_); const auto fight = machine->fight(next_fight_front_); auto sea = std::make_unique<Machine::Sea>(std::move(machine->sea)); auto film = machine->film(); std::lock_guard<std::mutex> l(lock_); sea_.swap(sea); film_ = std::move(film); pointer_ = machine->pointer; map_ = machine->battle_map.view; paper_ = machine->papers.page; rgba_.swap(px_); icons_.swap(machine->taken); texts_.swap(machine->written); std::swap(room_, machine->room); std::swap(page_, machine->page); std::swap(place_, machine->place); deck_ = next_deck_; front_.swap(next_front_); fight_ = fight; fight_front_.swap(next_fight_front_); w_ = w; h_ = h; fresh_ = true; }
 	void loop() {
 		using Clock = std::chrono::steady_clock; auto last = Clock::now(); double owed = 0; const double speed = machine->speed;
 		try {
 			while (running && !machine->quit) {
 				auto t = Clock::now(); owed += std::chrono::duration<double, std::milli>(t - last).count(); last = t; if (paused) owed = 0;
 				if (owed < 2) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); continue; }
+				while (machine_lock_.waiting) std::this_thread::yield();
 				std::lock_guard<std::mutex> m(machine_lock_); double n = std::min(owed, 8.0); owed = std::min(owed - n, 100.0); // too slow a computer: the game slows down instead of catching up
 				std::vector<Input> in; { std::lock_guard<std::mutex> l(lock_); in.swap(input_); }
 				for (auto &i : in) if (i.key >= 0) machine->key((u8)i.key); else machine->mouse(i.x, i.y, i.b);

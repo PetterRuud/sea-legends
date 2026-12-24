@@ -77,7 +77,9 @@ def blur_rows(im):
 x,y=np.meshgrid(np.arange(W,dtype=np.float32),src)
 def store(name,p):
     from PIL import Image
-    os.makedirs('../game/data/deck',exist_ok=True); Image.fromarray(straight(p)[...,[2,1,0,3]]).save(f'../game/data/deck/{name}.webp',quality=90,alpha_quality=95,method=6)
+    i=straight(p)[...,[2,1,0,3]]
+    if name[-1].isdigit(): i=np.pad(i,((0,1),(0,0),(0,0)),'edge')   # below the screen: the format on the graphics card needs multiples of four
+    os.makedirs('../game/data/deck',exist_ok=True); Image.fromarray(i).save(f'../game/data/deck/{name}.webp',quality=90,alpha_quality=95,method=6)
 for n,f in enumerate(states('side')):
     k=key(upscale(f)); fl=slice(FLOOR['side']*2+8,None); k[fl,:,:3]+=(1-k[fl,:,3:]/255)*DARK; k[fl,:,3]=255
     store(f'side_{n}',cv2.remap(blur_rows(k),x,y,cv2.INTER_LINEAR))

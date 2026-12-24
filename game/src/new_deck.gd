@@ -57,13 +57,14 @@ const LAMPS: Array[Vector4] = [Vector4(2003, 872, 104, 116), Vector4(1168, 990, 
 const LAST_BURNING: Array[int] = [4, 4, 1]
 
 const WIDTH := 4000
+const FOLDER := "res://data/deck/%s.webp"
 
+static var last_damage := 0
+
+var _files := Files.new()
 var _decks: Dictionary[String, Texture2D] = {}
 var _paths: Dictionary[String, String] = {}  # where they are from
 var _coming: Dictionary[String, String] = {}  # being read, meanwhile the old ones stay
-var _ahead: Texture2D = load("res://data/deck/gun_ahead.webp")
-var _aslant: Texture2D = load("res://data/deck/gun_aslant.webp")
-var _openings: Texture2D  # read in the background too
 var front: ImageTexture  # what the game has drawn on top of its deck
 var _view := -1
 var _guns := 0
@@ -80,7 +81,18 @@ func _init() -> void:
 	material = made
 	made.set_shader_parameter("lamps", PackedVector4Array(LAMPS))
 	resized.connect(queue_redraw)
-	ResourceLoader.load_threaded_request("res://data/deck/openings.webp")
+	_take_decks("", last_damage)
+	_files.want([FOLDER % "gun_ahead", FOLDER % "gun_aslant", FOLDER % "openings"])
+
+
+## What picture_deck() of the library says of a picture that is shown soon.
+func expect(data: PackedByteArray) -> void:
+	if data:
+		_take_decks("", data[1])
+
+
+func is_ready() -> bool:
+	return _files.is_ready()
 
 
 ## What `picture_deck` of the library returned with the newest picture.
@@ -89,6 +101,7 @@ func show_deck(data: PackedByteArray) -> void:
 	var guns := data[2] if data else 0
 	_damage = data[1] if data else 0
 	if view >= 0:
+		last_damage = data[1]
 		_take_decks(KINDS[view], data[1])
 	if view != _view or guns != _guns:
 		_view = view
@@ -119,14 +132,15 @@ func set_light(light: Color, lamps: float) -> void:
 ## Each takes 35 MB on the graphics card, so there is only one of each kind at a time. They are read in the background, but a view is never without.
 func _take_decks(now: String, damage: int) -> void:
 	for kind: String in STATES:
-		var path := "res://data/deck/%s_%d.webp" % [kind, mini(damage, STATES[kind] - 1)]
+		var path := FOLDER % ("%s_%d" % [kind, mini(damage, STATES[kind] - 1)])
 		if not _coming.has(kind) and _paths.get(kind) != path:
 			_coming[kind] = path
-			ResourceLoader.load_threaded_request(path)
+			_files.want([path], true)
 	for kind: String in _coming.keys():
 		var needed := kind == now and (_view < 0 or not _decks.has(kind))
-		if needed or ResourceLoader.load_threaded_get_status(_coming[kind]) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			_decks[kind] = ResourceLoader.load_threaded_get(_coming[kind])
+		if needed or _files.has(_coming[kind]):
+			_decks[kind] = _files.take(_coming[kind])
+			_files.forget(_paths.get(kind, ""))
 			_paths[kind] = _coming[kind]
 			_coming.erase(kind)
 			queue_redraw()
@@ -141,7 +155,7 @@ func _draw() -> void:
 		return
 	_put(_decks[KINDS[_view]], Vector2.ZERO, false)
 	for i in range(mini(_guns, GUNS.size()) - 1, -1, -1):
-		var gun := _aslant if i else _ahead
+		var gun: Texture2D = _files.take(FOLDER % ("gun_aslant" if i else "gun_ahead"))
 		var muzzle := ASLANT if i else AHEAD
 		var turned := GUNS[i].y == 1
 		_put(gun, Vector2(GUNS[i].x - (gun.get_width() - muzzle.x if turned else muzzle.x), FOOT - muzzle.y), turned)
@@ -149,8 +163,8 @@ func _draw() -> void:
 
 ## The bow or the stern with room for so many guns, and those that are left.
 func _draw_end(kind: String, places: int) -> void:
-	if _openings == null:
-		_openings = ResourceLoader.load_threaded_get("res://data/deck/openings.webp")
+	var openings: Texture2D = _files.take(FOLDER % "openings")
+	var ahead: Texture2D = _files.take(FOLDER % "gun_ahead")
 	var deck := _decks[kind]
 	var state := _paths[kind].get_basename().right(1).to_int()  # of the painting, which may come a little later than the damage
 	var tall := float(deck.get_height())
@@ -160,7 +174,7 @@ func _draw_end(kind: String, places: int) -> void:
 		_put_part(deck, Rect2(x, 0, hole.position.x - x, tall), Vector2(x, 0))
 		_put_part(deck, Rect2(hole.position.x, 0, hole.size.x, hole.position.y), Vector2(hole.position.x, 0))
 		_put_part(deck, Rect2(hole.position.x, hole.end.y, hole.size.x, tall - hole.end.y), Vector2(hole.position.x, hole.end.y))
-		_put_part(_openings, Rect2((opening[state + 1] as Vector2) + Vector2.ONE * EDGE, hole.size), hole.position)
+		_put_part(openings, Rect2((opening[state + 1] as Vector2) + Vector2.ONE * EDGE, hole.size), hole.position)
 		x = hole.end.x
 	_put_part(deck, Rect2(x, 0, WIDTH - x, tall), Vector2(x, 0))
 	var guns: Array = END_GUNS[kind].get(places, [])
@@ -168,8 +182,8 @@ func _draw_end(kind: String, places: int) -> void:
 		if _guns & 1 << i:
 			var gun: Vector3 = guns[i]
 			var turned := gun.x > WIDTH / 2.0
-			var muzzle := _ahead.get_width() - AHEAD.x if turned else AHEAD.x
-			_put(_ahead, Vector2(gun.x - muzzle * gun.z, gun.y - AHEAD.y * gun.z), turned, gun.z)
+			var muzzle := ahead.get_width() - AHEAD.x if turned else AHEAD.x
+			_put(ahead, Vector2(gun.x - muzzle * gun.z, gun.y - AHEAD.y * gun.z), turned, gun.z)
 
 
 ## A part of a picture at its place in the painting.

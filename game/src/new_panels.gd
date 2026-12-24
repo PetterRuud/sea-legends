@@ -3,7 +3,8 @@ extends Control
 ## With "New graphics", the instruments of a battle (keys 1 to 4) and the messages with a face. The library leaves the original's out of the picture and says
 ## what is on them (struct Panel in native/wide.h); here they are drawn again, a little smaller, in the corners of the wide picture. The plates, scales, ships
 ## and forts are in data/panels (art/panels.py and art/panel_ships.py), the three faces are the original's own, painted anew by painter.gd.
-## They are read when a battle comes near and dropped after it. Until all are there, the original's are shown.
+## They are read when a battle comes near and dropped after it, those of the ships only when there is such a ship. Until all others are there, the
+## original's are shown.
 ##
 ## All places are pixels of the original's plate of 146x74, from its upper left corner; sizes are units of the picture, of which 2x2.4 are such a pixel.
 
@@ -75,7 +76,7 @@ var _painter: Painter
 var _panels: Array[Plate] = []
 var _last := PackedByteArray()
 var _pictures: Dictionary[String, Texture2D] = {}
-var _coming := ""
+var _files: Files
 var _faces: Array[Texture2D] = []
 var _jobs: Array[Painter.Job] = []
 var _ships: Dictionary = {}  # where the parts are in the pictures of the ships
@@ -173,20 +174,17 @@ func _process(delta: float) -> void:
 	if visible:
 		queue_redraw()  # the waves and the flag
 	_away = 0.0 if _near else _away + delta
-	if _coming and ResourceLoader.load_threaded_get_status(_coming) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		_pictures[_coming] = ResourceLoader.load_threaded_get(_coming)
-		_coming = ""
-	if _near and _coming.is_empty() and not _told:
-		for path in _paths():
-			if not _pictures.has(path):
-				_coming = path
-				ResourceLoader.load_threaded_request(path)
-				return
-		if _faces.size() == 3 and not null in _faces:
+	if _near and not _told:
+		if _files == null:
+			_files = Files.new(_paths())
+		if _files.is_ready() and _faces.size() == 3 and not null in _faces:
+			for path in _paths():
+				_pictures[path] = _files.take(path)
 			_tell(true)
-	elif _away > REST and _pictures:
+	elif _away > REST and _files:
 		_tell(false)
 		_pictures.clear()
+		_files = null
 
 
 ## All have to be there before the library leaves the first of the original's out.
@@ -194,9 +192,13 @@ static func _paths() -> Array[String]:
 	var out: Array[String] = [FLAGS]
 	for part in PARTS:
 		out.append(FOLDER % part)
-	for ship in CLASSES:
-		out.append(FOLDER % ("ship_" + ship))
 	return out
+
+
+## Ships that may be looked at, as places in CLASSES.
+func expect(ships: Array) -> void:
+	if _files:
+		_files.want(ships.map(func(ship: int) -> String: return FOLDER % ("ship_" + CLASSES[ship])))
 
 
 func _tell(ready: bool) -> void:
@@ -418,7 +420,7 @@ func _draw_ship(panel: Plate) -> void:
 
 ## Hull and masts with those sails that are left, set or rolled up. The hull is only a shade as far as it is lost, from the bow on.
 func _draw_vessel(v: PackedInt32Array, ship: Dictionary, corner: Vector2) -> void:
-	var what := _picture("ship_" + CLASSES[clampi(v[1], 0, 9)])
+	var what: Texture2D = _files.take(FOLDER % ("ship_" + CLASSES[clampi(v[1], 0, 9)]))
 	_move(corner, 0, PER_UNIT)
 	var rail: float = ship.rail
 	var cut: float = ship.bow + (ship.end - ship.bow) * (1 - v[7] / 100.0) if v[7] < 100 else 0.0

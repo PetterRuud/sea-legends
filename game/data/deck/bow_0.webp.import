@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/bow_0.webp-7b2a7056451fa03849b4a33b8d8eb608.c
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.92

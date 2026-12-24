@@ -80,10 +80,6 @@ func _init() -> void:
 	_view.add_child(_land)
 	_view.add_child(_ships)
 	_sky.set_process(false)
-	# Read in the background long before the page.
-	for weather in NewSky.WEATHERS:
-		for part: String in ["shape", "sun_0", "sun_1", "sun_2"]:
-			ResourceLoader.load_threaded_request("res://data/sky/%s_%s.webp" % [weather, part])
 	_task = WorkerThreadPool.add_task(_make_waves)
 
 
@@ -120,15 +116,11 @@ func _process(_delta: float) -> void:
 		_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-## Whether the heights and the files are there.
+## Whether the heights and the files for the next trial are there.
 func _is_ready() -> bool:
-	if _heights.is_empty():
-		return false
-	for weather in NewSky.WEATHERS:
-		for part: String in ["shape", "sun_0", "sun_1", "sun_2"]:
-			if ResourceLoader.load_threaded_get_status("res://data/sky/%s_%s.webp" % [weather, part]) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-				return false
-	return _ships._coming.is_empty()
+	var weather: String = NewSky.WEATHERS[TRIALS[_tried][0].weather]
+	_sky.expect(weather)
+	return not _heights.is_empty() and _sky.has(weather) and _ships.is_ready()
 
 
 func picture() -> Texture2D:
@@ -193,8 +185,8 @@ func show_time(last: bool, seconds: float, moving: bool) -> bool:
 		_shot = which
 		_ships.forget()
 		_sky._on = false  # another weather at once, not when it has been read
-		_sky._coming = ""
 	_show(shot, now)
+	_sky.expect(NewSky.WEATHERS[shots[mini(which + 1, shots.size() - 1)].weather])
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	return true
 

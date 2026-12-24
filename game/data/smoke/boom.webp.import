@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/boom.webp-bca3f642613cdf0e20e5a231fb29239b.ct
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.92

@@ -15,6 +15,8 @@ const MOON_AT := Vector2(145, 24)
 const VOYAGE_HOUR := 0.7
 ## In a battle the clock of the original stands still. Here the light moves on a little: an hour in so many seconds, but never into another part of the day.
 const BATTLE_HOUR := 300.0
+const CLOUDS := "res://data/sky/%s_%s.webp"
+const PARTS: Array[String] = ["shape", "sun_0", "sun_1", "sun_2"]  # of the clouds
 const LAND_PLACE := 32.4  # metres in a place of the original's map of the land, as in native/land.h
 
 const COLOURS: Array[String] = ["top", "low", "cloud_sun", "cloud_sky", "glow", "disc", "deep", "mid", "shallow", "glint", "far_colour", "foam_colour", "deck"]
@@ -72,6 +74,7 @@ var _materials: Array[ShaderMaterial] = []
 var _textures: Dictionary[String, Texture2D] = {}  # of the weather shown
 var _weather := ""
 var _coming := ""
+var _files: Files  # of the weather that comes
 var _on := false
 var _kind := 0
 var _true_hour := 12
@@ -140,7 +143,7 @@ func show_sea(data: PackedByteArray, deck: bool) -> void:
 	numbers = n
 	width = n[0]
 	var kind := n[1]
-	var weather := WEATHERS[4] if kind == 1 else WEATHERS[clampi(n[3], 0, 3)]
+	var weather := weather_of(data)
 	_sailing = not deck
 	if not _on or kind != _kind or n[2] != _true_hour and not _sailing:
 		_began = Time.get_ticks_msec() / 1000.0
@@ -206,22 +209,36 @@ func wave(p: Vector2) -> float:
 	return high
 
 
+static func weather_of(data: PackedByteArray) -> String:
+	return WEATHERS[4 if data.decode_s32(4) == 1 else clampi(data.decode_s32(12), 0, 3)]
+
+
+static func clouds_of(weather: String) -> Array:
+	return PARTS.map(func(part: String) -> String: return CLOUDS % [weather, part])
+
+
+## Reads the clouds of a weather that may come.
+func expect(weather: String) -> void:
+	if weather != _coming and weather != _weather:
+		_coming = weather
+		_files = Files.new(clouds_of(weather), true)
+
+
+func has(weather: String) -> bool:
+	return weather == _weather or weather == _coming and _files.is_ready()
+
+
 ## The clouds of one weather, read in the background; the first ones at once.
 func _take_clouds(weather: String) -> void:
-	if weather != _weather and _coming.is_empty():
-		_coming = weather
-		for part in ["shape", "sun_0", "sun_1", "sun_2"]:
-			ResourceLoader.load_threaded_request("res://data/sky/%s_%s.webp" % [weather, part])
-	if _coming.is_empty():
+	expect(weather)
+	if weather == _weather or _on and not _files.is_ready():
 		return
-	for part in ["shape", "sun_0", "sun_1", "sun_2"]:
-		if _on and ResourceLoader.load_threaded_get_status("res://data/sky/%s_%s.webp" % [_coming, part]) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return
-	for part in ["shape", "sun_0", "sun_1", "sun_2"]:
-		_textures[part] = ResourceLoader.load_threaded_get("res://data/sky/%s_%s.webp" % [_coming, part])
+	for part in PARTS:
+		_textures[part] = _files.take(CLOUDS % [_coming, part])
 	_set_all("clouds", _textures["shape"])
 	_weather = _coming
 	_coming = ""
+	_files = null
 
 
 func _process(delta: float) -> void:

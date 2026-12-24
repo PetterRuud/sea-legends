@@ -61,6 +61,7 @@ const INK := Color("1c1c84")  # of the text on the scrolls
 static var _data: PackedByteArray
 static var _prepared_for := ""  # the game folder
 static var _task := -1
+static var _first: Files  # the page that is needed first, until the game has begun
 
 var page := ""  # of the library; also when it is not shown
 var marks: Array[Dictionary] = []
@@ -76,6 +77,7 @@ var _text := ""
 var _front: ImageTexture
 var _seen := Rect2()  # the part of the window that is to be filled
 var _textures := {}  # file -> texture, or null while it is read
+var _reader := Files.new()
 var _until := {}  # file -> when it may go
 var _voyages := false  # whether the library leaves the original's chart out
 
@@ -90,6 +92,9 @@ func _init(game: Object) -> void:
 	material = made
 	hide()
 	prepare()
+	_read_picture("start")
+	_until["start"] = Time.get_ticks_msec() / 1000.0 + KEEP
+	_first = null
 
 
 ## Reads the original's papers in the background, which takes about a second.
@@ -99,7 +104,7 @@ static func prepare() -> void:
 	if _task != -1:
 		WorkerThreadPool.wait_for_task_completion(_task)
 	_prepared_for = GameData.folder
-	ResourceLoader.load_threaded_request(FOLDER % "start")  # the first one that is needed
+	_first = Files.new([FOLDER % "start"], true)
 	# Files of its own, as these cannot be used from two threads.
 	var archives: Array[ResArchive] = []
 	for file in ARCHIVES:
@@ -158,9 +163,6 @@ func _exit_tree() -> void:
 	if is_queued_for_deletion() and is_instance_valid(_game):
 		_game.set_papers(PackedByteArray())
 		_game.set_voyages(false)
-	for file: String in _textures:
-		if _textures[file] == null:
-			ResourceLoader.load_threaded_get(_path(file))  # or it would be kept for ever
 
 
 ## The text on the scrolls is dark and without a shade.
@@ -280,7 +282,12 @@ func _update() -> void:
 func _read_picture(file: String) -> void:
 	if not _textures.has(file):
 		_textures[file] = null
-		ResourceLoader.load_threaded_request(_path(file))
+		_reader.want([_path(file)], true)
+
+
+## Whether a voyage may begin.
+func leads_to_sea() -> bool:
+	return page.begins_with("map") or is_instance_valid(_people) and _people.has(BOATSWAIN)
 
 
 func _look_after() -> void:
@@ -293,7 +300,7 @@ func _look_after() -> void:
 				needed.append_array(_files(near))
 	# A voyage begins from the map or the deck. The original's chart is only left out when there is ours.
 	var chart := _files("voyage")
-	if page.begins_with("map") or is_instance_valid(_people) and _people.has(BOATSWAIN) or is_instance_valid(_sky) and _sky.visible and _sky.is_sailing():
+	if leads_to_sea() or is_instance_valid(_sky) and _sky.visible and _sky.is_sailing():
 		needed.append_array(chart)
 	for file in needed:
 		_until[file] = now + KEEP
@@ -304,10 +311,11 @@ func _look_after() -> void:
 		_game.set_voyages(here)
 	for file: String in _textures.keys():
 		if _textures[file] == null:
-			if ResourceLoader.load_threaded_get_status(_path(file)) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-				_textures[file] = ResourceLoader.load_threaded_get(_path(file))
+			if _reader.has(_path(file)):
+				_textures[file] = _reader.take(_path(file))
+				_reader.forget(_path(file))
 				_update()
-		elif _until.get(file, 0.0) < now:
+		elif _until.get(file, 0.0) < now or is_instance_valid(_sky) and _sky.visible and not _sky.is_sailing() and not file in needed:
 			_textures.erase(file)
 
 

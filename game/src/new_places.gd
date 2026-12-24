@@ -15,6 +15,7 @@ const VERSION := 1
 const QUALITY := 0.92
 const PAINTED := 3  # kept in memory, 26 MB each
 const KEEP := 8  # places known
+const REST := 15.0  # seconds at sea until the paintings go
 const BLEND := 0.4  # seconds
 const HOUR := 1.0  # seconds, when the time changes while one looks
 const PRIORITY := -100  # after the people, who take the painter much less time
@@ -58,6 +59,7 @@ class Thing:
 
 signal light_changed(values: Dictionary)  ## for the people: uniforms of place_light.gdshaderinc, or nothing
 
+var at_sea := false
 var _game: Object
 var _painter: Painter
 var _table := {}
@@ -78,6 +80,8 @@ var _bright := 1.0
 var _clouds := {}  # part: texture, of the weather
 var _clouds_of := ""
 var _clouds_coming := ""
+var _files: Files  # of those that come
+var _away := 0.0  # seconds since the game went to sea
 var _front_image := Image.create_empty(SIZE.x, SIZE.y, false, Image.FORMAT_L8)
 var _front := ImageTexture.create_from_image(_front_image)
 var _covered := true
@@ -160,6 +164,11 @@ func show_place(data: PackedByteArray, picture: Texture2D) -> void:
 		_show_thing()
 	_cover(Rect2i(n[7], n[8], n[9], n[10]), data.slice(22))
 	_update()
+
+
+## In which the game is.
+func weather() -> String:
+	return NewSky.WEATHERS[_weather]
 
 
 ## Whether nothing can be seen of the picture itself.
@@ -249,21 +258,31 @@ func _stop(place: Place) -> void:
 
 ## The clouds of one weather, read in the background.
 func _take_clouds(weather: String) -> void:
-	const PARTS: Array[String] = ["shape", "sun_0", "sun_1", "sun_2"]
 	if weather != _clouds_of and _clouds_coming.is_empty():
 		_clouds_coming = weather
-		for part in PARTS:
-			ResourceLoader.load_threaded_request("res://data/sky/%s_%s.webp" % [weather, part])
-	if _clouds_coming.is_empty():
+		_files = Files.new(NewSky.clouds_of(weather), true)
+	if _clouds_coming.is_empty() or not _files.is_ready():
 		return
-	for part in PARTS:
-		if ResourceLoader.load_threaded_get_status("res://data/sky/%s_%s.webp" % [_clouds_coming, part]) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return
-	for part in PARTS:
-		_clouds[part] = ResourceLoader.load_threaded_get("res://data/sky/%s_%s.webp" % [_clouds_coming, part])
+	for part in NewSky.PARTS:
+		_clouds[part] = _files.take(NewSky.CLOUDS % [_clouds_coming, part])
 	_give(_sky, "clouds", _clouds["shape"])
 	_clouds_of = _clouds_coming
 	_clouds_coming = ""
+	_files = null
+
+
+## At sea nobody needs the paintings and their clouds; they are read again on the way back.
+func _rest() -> void:
+	if _clouds:
+		_clouds.clear()
+		_clouds_of = ""
+		for part: String in ["clouds", "sun_light_a", "sun_light_b"]:
+			_give(_sky, part, null)
+		for part: String in ["original", "marks", "glow", "painted", "thing", "thing_painted"]:
+			_give(_painting, part, null)
+		for place: Place in _places.values():
+			place.painted = null
+			place.looked = false
 
 
 func _process(delta: float) -> void:
@@ -277,7 +296,11 @@ func _process(delta: float) -> void:
 		_was_read(_reading)
 	if _task == -1:
 		_read_next()
-	_take_clouds(_clouds_coming if _clouds_coming else _clouds_of if _clouds_of else NewSky.WEATHERS[0])
+	_away = _away + delta if at_sea and _now == null else 0.0
+	if _away > REST:
+		_rest()
+		return
+	_take_clouds(_clouds_coming if _clouds_coming else _clouds_of if _clouds_of else NewSky.WEATHERS[_weather])
 	if _now == null:
 		if visible:
 			hide()
@@ -425,7 +448,7 @@ static func _look(place: Place) -> void:
 		if image and image.get_size() == SIZE * Painter.SCALE:
 			image.convert(Image.FORMAT_RGBA8)
 			image.generate_mipmaps()
-			place.painted = ImageTexture.create_from_image(image)
+			place.painted = Files.upload(image)
 	place.looked = true
 
 

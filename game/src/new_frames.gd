@@ -96,7 +96,7 @@ static func want(name: String) -> bool:
 		_pictures[name] = picture
 		if town < 0:
 			picture.task = WorkerThreadPool.add_task(func() -> void:
-				var texture: Texture2D = load(FOLDER + "ship_%s.webp" % name)
+				var texture: Texture2D = Files.read(FOLDER + "ship_%s.webp" % name)
 				_got.call_deferred(picture, texture, null))
 		else:
 			var shared := GameData.archive(SCENES)
@@ -189,10 +189,10 @@ static func _place(path: String, scene: int) -> Image:
 
 
 static func _under_sky(place: Image) -> Texture2D:
-	var sky := (load(FOLDER + "town_sky.webp") as Texture2D).get_image()
+	var sky: Image = (load(FOLDER + "town_sky.webp") as Image).duplicate()
 	sky.convert(Image.FORMAT_RGBA8)
 	var small: Image = place.duplicate()
 	small.resize(PICTURE.x, PICTURE.y, Image.INTERPOLATE_LANCZOS if place.get_width() > PICTURE.x else Image.INTERPOLATE_CUBIC)
 	sky.blend_rect(small, Rect2i(Vector2i.ZERO, PICTURE), Vector2i.ZERO)
 	sky.generate_mipmaps()
-	return ImageTexture.create_from_image(sky)
+	return Files.upload(sky)

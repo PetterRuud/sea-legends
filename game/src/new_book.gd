@@ -12,6 +12,7 @@ const WHOLE := Rect2i(0, 0, 320, 400)
 const COLUMNS := 64  # a page that turns is drawn in so many strips
 const LARGEST := Vector2i(2880, 2160)
 const END := 1 << 30
+const FOLDER := "res://data/book/%s.webp"
 const FILES := ["paper", "front", "front_way", "back", "back_way", "spine", "spine_way", "ends"]
 const MAPS := ["map_0", "map_1", "map_ink", "marks"]
 
@@ -45,7 +46,7 @@ var _pages: Array = []
 var _shrinks := 0
 var _model: BookModel
 var _sea: BookSea
-var _files: Array = []  # kept while the film runs
+var _files: Files  # kept while the film runs
 var _sides: Array[BookPage] = []  # one for the page that is open, one for the next
 var _left: Texture2D  # what is drawn: the open page,
 var _right: Texture2D  # the one that is turned to,
@@ -93,8 +94,7 @@ func open(film: String) -> void:
 		return
 	_film = film
 	_shrinks = _shrinking(film)
-	for file: String in _wanted():
-		ResourceLoader.load_threaded_request("res://data/book/%s.webp" % file)
+	_files = Files.new(_wanted().map(func(file: String) -> String: return FOLDER % file), true)
 
 
 func _wanted() -> Array:
@@ -105,11 +105,10 @@ func _wanted() -> Array:
 func _is_there(must: bool) -> bool:
 	if _model:
 		return true
+	if not must and not _files.is_ready():
+		return false
 	for file: String in _wanted():
-		if not must and ResourceLoader.load_threaded_get_status("res://data/book/%s.webp" % file) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return false
-	for file: String in _wanted():
-		_files.append(ResourceLoader.load_threaded_get("res://data/book/%s.webp" % file))
+		_files.take(FOLDER % file)
 	_model = BookModel.new(_shrinks > 0)
 	add_child(_model)
 	if _shrinks == 0:
@@ -126,10 +125,7 @@ func _is_there(must: bool) -> bool:
 func close() -> void:
 	hide()
 	_pages = []
-	if _files.is_empty():
-		for file: String in _wanted() if _film else []:
-			ResourceLoader.load_threaded_get("res://data/book/%s.webp" % file)  # or it would be kept for ever
-	_files.clear()
+	_files = null
 	_film = ""
 	if _model:
 		_model.queue_free()

@@ -54,6 +54,7 @@ class Work:
 
 
 var colours: ImageTexture
+var row: Image  # the same
 var numbers := {}
 var _hard := {}
 var resting := false  ## no painting now
@@ -90,7 +91,7 @@ func _init(painter: Painter) -> void:
 	if data.size() < 768:
 		return
 	data = data.slice(data.size() - 768)
-	var row := Image.create_empty(256, 1, false, Image.FORMAT_RGBA8)
+	row = Image.create_empty(256, 1, false, Image.FORMAT_RGBA8)
 	for i in 256:
 		var c := Color(data[3 * i] / 63.0, data[3 * i + 1] / 63.0, data[3 * i + 2] / 63.0)
 		row.set_pixel(i, 0, c)
@@ -275,8 +276,8 @@ func _load(picture: Picture) -> bool:
 	picture.part = Rect2(picture.part.position / SCALE, picture.part.size / SCALE)
 	if data.decode_float(16) or data.decode_float(24):
 		picture.blade = PackedVector2Array([Vector2(data.decode_float(16), data.decode_float(20)), Vector2(data.decode_float(24), data.decode_float(28))])
-	picture.form = ImageTexture.create_from_image(form)
-	picture.colour = ImageTexture.create_from_image(colour)
+	picture.form = Files.upload(form)
+	picture.colour = Files.upload(colour)
 	return true
 
 

@@ -8,6 +8,8 @@ extends Control
 const ART := 32  # for set_deck_art
 ## In the order of the game.
 const NAMES: Array[String] = ["warship", "hooker", "pinnace", "galleon", "fluyt", "pink", "batship", "brig", "frigate", "wargal"]
+const FOLDER := "res://data/ships/"
+const PICTURES: Array[String] = ["dutch_colour.webp", "dutch_normal.webp", "pinnace_colour.webp", "pinnace_normal.webp", "canvas.webp", "flags.webp", "boat_wood.webp", "boat_wood_normal.webp", "boat_crew.webp", "boat_crew_normal.webp"]
 const BOAT := 10  # the kind of the rowing boats
 const STROKE := 8.0  # steps of the game for one stroke of the oars, as the original's four pictures take
 const STEP := 0.125  # seconds
@@ -19,6 +21,24 @@ const APART := 160.0  # between the ships in their world, so that the shadow of 
 const MOST := 12  # as in ships.gdshader
 
 const SHADERS := {hull = "ship_hull", wood = "ship_wood", lamp = "ship_wood", sail = "ship_sail", flag = "ship_sail", pennant = "ship_sail", rope = "ship_rope", glow = "ship_glow", foam = "ship_foam", planks = "boat_wood", oar = "boat_wood", crew = "boat_crew"}
+const SMALL := Vector2i(64, 64)  # the picture of them while there are none
+## The first picture with something new in it would be late, because the engine would have to wait until the graphics card's programs for it are ready. So
+## it stands there for some pictures while the camera sees nothing: then they are made in the background. (The number of samples must be that of the project.)
+const AHEAD := 12
+const REST := 10.0  # seconds without any until it is so small
+## Where the lanterns hang: the middle of each glow in the models. To ask the mesh for it would make everything wait for the graphics card.
+const LAMPS: Dictionary[String, Array] = {
+	warship = [Vector3(-2.393856525, 13.960021973, 26.896337509), Vector3(-0.000036478, 14.79679966, 27.007137299), Vector3(2.393856525, 13.960021973, 26.896337509)],
+	hooker = [Vector3(0.367747515, 5.136501789, 17.967699051)],
+	pinnace = [Vector3(0.525941491, 12.643578529, 27.249214172)],
+	galleon = [Vector3(0.624815404, 17.722204208, 29.732757568)],
+	fluyt = [Vector3(0.507026672, 10.8642416, 23.77063179)],
+	pink = [Vector3(0.336154431, 4.873436451, 11.100708008)],
+	batship = [Vector3(-2.84570241, 18.155353546, 34.08757019), Vector3(-0.000043392, 19.206541061, 34.229969025), Vector3(2.84570241, 18.155353546, 34.08757019)],
+	brig = [Vector3(0.395283103, 6.347980022, 19.903953552)],
+	frigate = [Vector3(-1.81832087, 7.829623699, 23.927080154), Vector3(1.81832087, 7.829623699, 23.927080154)],
+	wargal = [Vector3(-2.570786953, 18.835027695, 27.418510437), Vector3(2.570786953, 18.835027695, 27.418510437)],
+}
 ## The colours of the original's ships: the stain of the wood, how much of it, how light; paint of the upper parts and where it is (1 is the rail); the rail.
 const COLOURS := {
 	warship = {stain = Color(0.52, 0.33, 0.14), stained = 0.6, strength = 0.72, edge = Color(0.85, 0.42, 0.10), edged = 0.85, pennant = Color(0.55, 0.85, 0.85)},
@@ -70,13 +90,15 @@ var _sun := DirectionalLight3D.new()
 var _over := ColorRect.new()
 var _material := ShaderMaterial.new()
 var _shaders: Dictionary[String, Shader] = {}
-var _coming: Dictionary[String, bool] = {}  # being read in the background
-var _files: Dictionary[String, Resource] = {}  # that is done
+var _files := Files.new()
 var _ships: Dictionary[int, Ship] = {}  # by what the game calls them
 var _smoke := NewSmoke.new()  # stands among them
 var _pieces := NewPieces.new()  # swim there
 var _sky: NewSky
 var _on := false
+var _rests := 0.0  # seconds since it was seen
+var _hidden := -1  # pictures until they can be seen, see AHEAD; -1: not everything is read
+var _first: Array[Ship] = []  # until then
 
 
 func _init() -> void:
@@ -87,8 +109,8 @@ func _init() -> void:
 	_view.transparent_bg = true
 	_view.use_hdr_2d = true  # what is half covered at the edges would become too bright otherwise
 	_view.msaa_3d = Viewport.MSAA_4X
-	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_view.size = Vector2i(64, 64)
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE  # empty; the engine then knows how to get ready for what comes
+	_view.size = SMALL
 	add_child(_view)
 	_eye.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_eye.near = 1
@@ -112,13 +134,11 @@ func _init() -> void:
 	for part: String in SHADERS:
 		if not _shaders.has(SHADERS[part]):
 			_shaders[SHADERS[part]] = load("res://shaders/%s.gdshader" % SHADERS[part])
-	for file: String in ["dutch_colour.webp", "dutch_normal.webp", "pinnace_colour.webp", "pinnace_normal.webp", "canvas.webp", "flags.webp", "boat_wood.webp", "boat_wood_normal.webp", "boat_crew.webp", "boat_crew_normal.webp"]:
-		_coming[file] = true
-	_coming["boat.glb"] = true
+	var models: Array[String] = ["boat.glb"]
 	for model in NAMES:
-		_coming[model + ".glb"] = true
-	for file in _coming:
-		ResourceLoader.load_threaded_request("res://data/ships/" + file)
+		models.append(model + ".glb")
+	_files.want((models + PICTURES).map(func(file: String) -> String: return FOLDER + file))
+	_smoke.prepare()
 
 
 func _ready() -> void:
@@ -127,9 +147,16 @@ func _ready() -> void:
 
 ## Waits if it is not there yet.
 func _take(file: String) -> Resource:
-	if _coming.erase(file):
-		_files[file] = ResourceLoader.load_threaded_get("res://data/ships/" + file)
-	return _files[file]
+	return _files.take(FOLDER + file)
+
+
+func is_ready() -> bool:
+	return _hidden == 0
+
+
+## Those that are there, as places in NAMES.
+func kinds() -> Array:
+	return _ships.values().map(func(ship: Ship) -> int: return ship.kind).filter(func(kind: int) -> bool: return kind != BOAT)
 
 
 func _make_boat() -> Ship:
@@ -180,7 +207,7 @@ func _make(kind: int) -> Ship:
 	made.size = model.mesh.get_aabb().size
 	scene.free()
 	var colours: Dictionary = COLOURS[NAMES[kind]]
-	var lamps := PackedVector3Array()
+	var lamps := PackedVector3Array(LAMPS[NAMES[kind]])
 	var hull := "pinnace" if kind == 6 or kind == 8 else "dutch"
 	for i in made.node.mesh.get_surface_count():
 		var part := made.node.mesh.surface_get_material(i).resource_name
@@ -208,14 +235,10 @@ func _make(kind: int) -> Ship:
 				m.set_shader_parameter("colour", Color(0.45, 0.5, 0.5))
 			"foam":
 				made.foam = m
-			"glow":
-				var corners: PackedVector3Array = made.node.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
-				for k in range(0, corners.size(), 4):
-					lamps.append(corners[k])
 		made.node.set_surface_override_material(i, m)
 		made.materials.append(m)
 	while lamps.size() < 3:
-		lamps.append(lamps[-1] if lamps else Vector3(0, 0, 1000))
+		lamps.append(lamps[-1])
 	made.set_all("lamps", lamps)
 	_view.add_child(made.node)
 	return made
@@ -369,10 +392,24 @@ func forget() -> void:
 
 
 func _process(delta: float) -> void:
-	_smoke.take_ready()
-	for file: String in _coming.keys():
-		if ResourceLoader.load_threaded_get_status("res://data/ships/" + file) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			_take(file)
+	if _hidden < 0 and _files.is_ready() and _smoke.is_ready():
+		_hidden = AHEAD
+		_first = [_make(0)]
+		_eye.cull_mask = 0
+		_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	elif _hidden > 0:
+		_hidden -= 1
+		if _hidden == AHEAD - 1:
+			_first.append(_make(BOAT))
+			_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+		elif _hidden == 0:
+			for ship in _first:
+				ship.node.queue_free()
+			_first.clear()
+			_eye.cull_mask = 0xfffff
+	_rests = 0.0 if _on else _rests + delta
+	if _rests > REST and _view.size != SMALL:
+		_view.size = SMALL
 	if _on:
 		for id in _ships:
 			if _ships[id].rowing:

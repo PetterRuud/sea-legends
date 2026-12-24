@@ -79,8 +79,7 @@ var _front := TextureRect.new()
 var _covered: ImageTexture
 var _numbers := PackedInt32Array()  # the newest, as View in native/duel.h
 var _on := false
-var _coming: Array[String] = []
-var _files := {}
+var _files: Files
 var _left := 0.0  # seconds since the last fight
 var _clock := 0.0  # of the game, but even
 var _heard := 0.0
@@ -189,9 +188,9 @@ func _begin() -> void:
 	for way: Way in [_camera] + _ways:
 		way.now = null
 		way.next = null
-	_wish([PANEL, BARS] + _places())
-	for part: String in ["shape", "sun_0", "sun_1", "sun_2"]:
-		_wish(["res://data/sky/%s_%s.webp" % [_weather(), part]])
+	if _files == null:
+		_files = Files.new()
+	_files.want([PANEL, BARS] + _places() + NewSky.clouds_of(_weather()), true)
 	if _sea.is_empty():
 		_sea = _make_sea()
 	if _sky == null:
@@ -221,32 +220,15 @@ func _weather() -> String:
 	return NewSky.WEATHERS[4 if _numbers[SKY] == STORM else clampi(_numbers[WEATHER], 0, 3)]
 
 
-func _wish(paths: Array) -> void:
-	for path: String in paths:
-		if not _files.has(path) and not _coming.has(path):
-			_coming.append(path)
-			ResourceLoader.load_threaded_request(path)
-
-
 func _is_ready() -> bool:
-	for path: String in _coming.duplicate():
-		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return false
-		_files[path] = ResourceLoader.load_threaded_get(path)
-		_coming.erase(path)
-	return men.is_good() and men.is_ready()
+	return _files.is_ready() and men.is_good() and men.is_ready()
 
 
 ## Gives everything back.
 func _forget() -> void:
 	_game.duel_ready(false)
 	men.close()
-	for path in _coming:
-		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return  # next time
-		ResourceLoader.load_threaded_get(path)
-	_coming.clear()
-	_files.clear()
+	_files = null
 	if _sky:
 		_sky.queue_free()
 		_sky = null
@@ -272,7 +254,7 @@ static func _camera_at(place: int, slide: int, way: int) -> int:
 func _process(delta: float) -> void:
 	if not _on:
 		_left += delta
-		if _left > 5.0 and (_files or _coming or _sky):
+		if _left > 5.0 and (_files or _sky):
 			_forget()
 		return
 	if _numbers[OUT] == 0:  # the library forgets it with every fight and every state that is loaded
@@ -396,8 +378,8 @@ func _draw_place() -> void:
 	var middle := size.x / 2 - 320
 	var scroll := -c * 136 / 2700  # as the original's
 	if _numbers[PLACE] == SHIP:
-		if _files.has(DECK):
-			var deck: Texture2D = _files[DECK]
+		if _files and _files.has(DECK):
+			var deck: Texture2D = _files.take(DECK)
 			var pixel := Vector2(2, 2.4) / DECK_PIXEL
 			# As in the first pictures, but where the window is so wide that it would end.
 			var left := maxf(DECK_LEFT - 72 * DECK_PIXEL.x, middle / 2 * DECK_PIXEL.x)
@@ -409,7 +391,7 @@ func _draw_place() -> void:
 
 
 func _draw_land(path: String, x: float) -> void:
-	var picture: Texture2D = _files.get(path)
+	var picture: Texture2D = _files.take(path) if _files and _files.has(path) else null
 	if picture == null:
 		return
 	var wide := Vector2(picture.get_size()) * Vector2(2, 2.4) / LAND_PIXEL
@@ -429,11 +411,10 @@ func _take_face(name_: String) -> void:
 	var w := sprite.width if sprite else data.decode_u16(0)
 	var pixels := sprite.pixels if sprite else data.slice(4)
 	var h := pixels.size() / w
-	var row := men.colours.get_image()
 	var image := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
 	for y in h:
 		for x in w:
-			image.set_pixel(x, y, row.get_pixel(pixels[y * w + x], 0))
+			image.set_pixel(x, y, men.row.get_pixel(pixels[y * w + x], 0))
 	_faces[name_] = ImageTexture.create_from_image(image)
 	if _painter:
 		var job := _painter.paint(image, 100)
@@ -443,7 +424,7 @@ func _take_face(name_: String) -> void:
 
 
 func _draw_panel() -> void:
-	if not _files.has(PANEL) or _numbers.is_empty():
+	if _files == null or not _files.has(PANEL) or _numbers.is_empty():
 		return
 	var n := _numbers
 	var middle := size.x / 2 - 320
@@ -452,7 +433,7 @@ func _draw_panel() -> void:
 		var face: Texture2D = _faces.get("face.0%d" % (n[ENEMY + KIND] if i == 0 else 4))
 		if face:
 			_panel.draw_texture_rect(face, Rect2(FACES[i].position * pixel + Vector2(middle, 0), FACES[i].size * pixel), false)
-	_panel.draw_texture_rect(_files[PANEL], Rect2(size.x / 2 - PANEL_WIDTH, 0, PANEL_WIDTH * 2, 96), false)
+	_panel.draw_texture_rect(_files.take(PANEL), Rect2(size.x / 2 - PANEL_WIDTH, 0, PANEL_WIDTH * 2, 96), false)
 	for i in 2:
 		var at := ENEMY if i == 0 else HERO
 		_draw_bar(0, 39 if i == 0 else 281, 6.1, mini(n[at + STRENGTH] * 29 / 100 + 1, 30), i == 1)
@@ -487,4 +468,4 @@ func _draw_bar(kind: int, x: float, y: float, long: float, to_left: bool) -> voi
 		if part == 1:
 			from.position.x = full.end.x - half
 			to.x = at.x + half * scale_.x
-		_panel.draw_texture_rect_region(_files[BARS], Rect2(to, from.size * scale_), from)
+		_panel.draw_texture_rect_region(_files.take(BARS), Rect2(to, from.size * scale_), from)
