@@ -580,6 +580,7 @@ func _run() -> void:
 			await wait(1.5)
 			check("no days when it is off", "Indian treasure." in scene._icons.text.texts(), scene._icons.text.texts())
 			data.save_setting("deadlines", true)
+		await _films_and_credits(game, data, args[4])
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
 		await wait(0.3)
@@ -664,6 +665,65 @@ func people() -> Array:
 
 func all_painted() -> bool:
 	return Array(scene._people._cast).all(func(one: String) -> bool: return one in scene._people._pictures and scene._people._pictures[one].texture != null)
+
+
+## The introduction and the credits, from the main menu.
+func _films_and_credits(game: Object, data: Node, menu: String) -> void:
+	data.save_setting("skip_intro", false)
+	data.save_setting("subtitles", true)
+	scene._close_menu()
+	check("loads the main menu for the films", game.load_state(FileAccess.get_file_as_bytes(menu)) == "")
+	await wait(0.7)
+	await click(game, Vector2i(345, 165))
+	await wait(1.5)
+	await click(game, Vector2i(345, 165))
+	await wait_for(func() -> bool: return scene._films.film.begins_with("START"))
+	check("the introduction is known", scene._films.film.begins_with("START"), game.picture_film())
+	var book: Control = scene._films._book
+	await wait_for(func() -> bool: return scene._films.count() > 0)
+	check("its times are read", scene._films.count() > 2000, scene._films.count())
+	var pages: Array = load("res://src/book_page.gd").words
+	check("and the words of its pages", pages.size() == 7 and pages.all(func(lines: Array) -> bool: return lines.size() >= 5), pages.map(func(lines: Array) -> int: return lines.size()))
+	check("the new book is shown", book.visible and scene._films.covers())
+	await wait_for(func() -> bool: return scene._films.number >= 130, 20)
+	await wait_for(func() -> bool: return book._sea._tried == book._sea.TRIALS.size() if book._sea else false)
+	check("words appear as they are written", book._sides[0]._count > 0 and book._sides[0]._count < 200, book._sides[0]._count)
+	check("the ships of the second page are ready", book._sea != null and book._sea._tried == book._sea.TRIALS.size())
+	await shot("14_book")
+	scene._open_menu()
+	await wait(0.1)
+	var time: float = scene._films.time
+	await wait(0.5)
+	check("the menu stops the film", scene._films.time == time and scene._films.paused)
+	scene._close_menu()
+	await wait(0.5)
+	check("and it goes on", scene._films.time > time)
+	await press(KEY_ESCAPE)
+	await wait_for(func() -> bool: return scene._films.film == "")
+	check("Escape ends it as always", scene._films.film == "" and not scene._films.covers() and not book.visible, game.picture_film())
+	check("loads the main menu for the credits", game.load_state(FileAccess.get_file_as_bytes(menu)) == "")
+	await wait(0.7)
+	await click(game, Vector2i(345, 276))
+	await wait_for(func() -> bool: return scene._films.covers())
+	check("the new credits roll", scene._films._credits.visible and scene._films._credits._lines.size() > 30, scene._films._credits._lines.size())
+	await wait(4)
+	await shot("14_credits")
+	await press(KEY_ESCAPE)
+	await wait_for(func() -> bool: return not scene._films.covers())
+	check("until one ends them", not scene._films.covers(), game.picture_film())
+	game.open_film("STONE0", PackedByteArray())
+	var facts := {"said": ""}
+	await wait_for(func() -> bool:
+		facts.said = game.film_facts()
+		return facts.said != "")
+	game.close_film()
+	var titles: Control = scene._films._titles
+	titles.prepare(JSON.parse_string(facts.said).cues)
+	check("subtitles of a cartoon", titles._cues.size() > 5 and titles.at(titles._cues[0].first) != "" and titles.at(0) == "", titles._cues.size())
+	var spelling: GDScript = load("res://src/spelling.gd")
+	check("wrong words are corrected", spelling.correct("nehmem") == "nehmen" and spelling.correct_line("duvon", [1, 2, 3, 4, 5]) == ["du von", [1, 1, 2, 3, 4, 5]], spelling.correct_line("duvon", [1, 2, 3, 4, 5]))
+	data.save_setting("subtitles", false)
+	data.save_setting("skip_intro", true)
 
 
 func key(game: Object, code: int) -> void:

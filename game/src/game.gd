@@ -52,6 +52,7 @@ var _sky: NewSky
 var _land: NewLand
 var _ships: NewShips
 var _rain: Array[NewRain] = []  # the veil and the drops
+var _films: NewFilms  # with "New graphics" or subtitles
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -114,6 +115,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_drop_repaint()
+	_drop_films()
 	if _game:
 		_game.stop()
 		_game.free()
@@ -140,6 +142,8 @@ func _process(delta: float) -> void:
 		_prepare_icons()
 	var pixels: PackedByteArray = _game.take_picture()
 	if pixels:
+		if _films:
+			_films.show_film(_game.picture_film())
 		show_picture(pixels, _game.picture_width(), _game.picture_height(), _game.picture_changes() if _repaint else PackedVector2Array())
 		if _people:
 			_people.show_people(_game.picture_people())
@@ -156,7 +160,7 @@ func _process(delta: float) -> void:
 			_ships.show_ships(ships, effects, _sky)
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
-	elif _repaint and _stale:
+	elif _repaint and _stale and not (_films and _films.covers()):
 		_repaint_rest()
 	_play(_game.take_sound())
 	_autosave.update(_game)
@@ -167,6 +171,7 @@ func _process(delta: float) -> void:
 			return
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_fail("The game stopped unexpectedly:\n" + error)
+		_drop_films()
 		_game.free()
 		_game = null
 
@@ -271,6 +276,7 @@ func _close_menu() -> void:
 	_prepare_icons()
 	_prepare_people()
 	_prepare_deck()
+	_prepare_films()
 	_prepare_repaint()
 	_choose_shader()
 	_fill_sides = GameData.setting("sides", false)
@@ -280,6 +286,8 @@ func _close_menu() -> void:
 
 func _update_pause() -> void:
 	_game.set_paused(menu.visible or not _focused)
+	if _films:
+		_films.paused = menu.visible or not _focused
 
 
 ## Makes sea battles as wide as the window. A picture is 200 pixels high and a pixel 1.2 times as high as wide, so 320 is 4:3.
@@ -305,7 +313,10 @@ func show_picture(pixels: PackedByteArray, width: int, height: int, changes := P
 		_choose_shader()
 	if _repaint:
 		_pixels = pixels
-		_repaint_changes(changes)
+		if _films and _films.covers():
+			_stale = true  # nobody sees it
+		else:
+			_repaint_changes(changes)
 	if _fill_sides:
 		# A few blurred pixels of the picture, stretched over the window behind it.
 		image.resize(16, 12, Image.INTERPOLATE_TRILINEAR)
@@ -414,6 +425,26 @@ func _prepare_deck() -> void:
 		for rain in _rain:
 			rain.queue_free()
 		_rain.clear()
+
+
+func _prepare_films() -> void:
+	var on: bool = GameData.setting("new_graphics", false)
+	var titles: bool = GameData.setting("subtitles", false)
+	if _films and _films.is_for(on, titles):
+		return
+	_drop_films()
+	if on or titles:
+		_films = NewFilms.new(_game, on, titles)
+		picture.add_child(_films)
+		_films.show_film(_game.picture_film())
+
+
+func _drop_films() -> void:
+	if _films:
+		_films.close()
+		picture.remove_child(_films)
+		_films.queue_free()
+		_films = null
 
 
 func _light_ships(light: Color) -> void:

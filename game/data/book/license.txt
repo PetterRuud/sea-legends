@@ -1,0 +1,7 @@
+The book of the introduction, its maps and the marks on them are made by art/book.py and art/book_maps.py. They use, all in the public domain:
+the textures "Paper001" and "Paper003" of ambientCG (https://ambientcg.com) and "Brown Leather" by Poly Haven (https://polyhaven.com),
+CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/; and the coasts of Natural Earth (https://www.naturalearthdata.com).
+The title on the cover is drawn with the font Lobster, (c) 2010 The Lobster Project Authors, SIL Open Font License 1.1. It is not included.
+The script on the pages and of the credits is Felipa, see felipa_license.txt.
+letters.bin and moves.bin are made by tools/film_letters.py and art/film_moves.py: numbers by which the letters of the original are known, and how the ground moves while the camera of two cartoons goes along.
+Neither has words or pictures of the original in it.

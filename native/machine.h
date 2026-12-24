@@ -143,6 +143,19 @@ public:
 		sea = mode_ == 0x13 && !planar_ ? wide_.sea(vram_.data(), px, w) : Sea();
 		if (sea.on) { int sum = 0; for (int i = 72; i < 600; i++) sum += pal_[i]; const int full[] = { 15394, 15394, 8538, 9892, 8538 }; sea.bright = std::min(256, sum * 256 / full[std::clamp(sea.kind, 0, 4)] + 1); light(rgba, px, w); } return true;
 	}
+	// The film or the credits that are shown, for "New graphics", which draws them anew; see films.h. The game goes on as always.
+	struct FilmView { std::string name; int picture = 0; bool credits = false; }; // as "START0"; the number of the picture from 1, 0 before the first; or how many rows the credits have rolled up
+	FilmView film() {
+		if (!planar_ || rd<u16>(SHIFT + 0xf36a6) != 320 || rd<u16>(SHIFT + 0xf36a8) != 400) { film_ = {}; old_picture_ = -1; return film_; }
+		if (rd<u32>(SHIFT + 0x1bc858)) { // it is set while a film runs
+			const int n = (int)rd<u32>(SHIFT + 0x1bc864); std::string name = upper(text(rd<u32>(SHIFT + 0x1bc64c))); name = name.substr(name.rfind('\\') + 1); name = name.substr(0, name.find('.'));
+			if (name != film_.name) film_ = { name, 0, false }, old_picture_ = n; // one may follow another at once
+			if (n < old_picture_) old_picture_ = -1; if (n != old_picture_) film_.picture = n, old_picture_ = -1; // at first it is still the number of the film before
+		} else if (film_.name.empty() && rd<u32>(SHIFT + 0x12956c)) { // the credits: they roll over 401 rows of the screen again and again
+			const int row = (crtc_[12] << 8 | crtc_[13]) / 80, from = (int)rd<u32>(SHIFT + 0x129574), r = std::max(film_.credits ? film_.picture : 0, from); film_ = { "", row || r ? r + ((row - 1 - r) % 401 + 401) % 401 : 0, true };
+		}
+		return film_; // after its end the last picture is still seen for a moment
+	}
 	// The sky and sea that were left out of the last picture, see wide.h; set_deck_art(16) for that, and the ships with 32 more.
 	using Sea = Wide<Machine>::Sea; Sea sea;
 	void set_light(float r, float g, float b) { light_[0] = r; light_[1] = g; light_[2] = b; } // on the ships, while the sky is left out: 1 for as they are
@@ -164,7 +177,7 @@ private:
 	struct Vector { u16 sel; u32 off; } vec_[256] = {};
 	double us_ = 0; u32 top_ = HEAP, low_ = LOWDOS; u16 next_sel_ = 0x80; u32 dta_ = 0; int depth_ = 0;
 	std::map<int, std::unique_ptr<Drives::File>> open_; std::vector<Drives::Found> found_;
-	float light_[3] = { 1, 1, 1 }; std::vector<u8> day_; // the game's colours of the day, from its file
+	FilmView film_; int old_picture_ = -1; float light_[3] = { 1, 1, 1 }; std::vector<u8> day_; // the game's colours of the day, from its file
 	// The ships in the colours of the day times the light: those of the game for dawn, dusk and night would be darkened twice, and are too violet for the new sky.
 	void light(std::vector<u8> &rgba, const std::vector<u8> &px, int w) {
 		if (day_.empty()) { // the palettes of battles lie one after the other, the day's first; 18 and 45 are grey

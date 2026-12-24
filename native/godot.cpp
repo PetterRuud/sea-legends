@@ -1,5 +1,5 @@
 // Makes the player available to Godot as the class OriginalGame. Uses Godot's plain C interface, so nothing else is needed to build.
-#include "player.h"
+#include "films.h"
 #include "land.h"
 #include "third_party/gdextension_interface.h"
 
@@ -43,13 +43,13 @@ template <int TYPE> void *give_array(GDExtensionVariantPtr r, s64 size) {
 	else { API(GDExtensionInterfacePackedVector2ArrayOperatorIndex, packed_vector2_array_operator_index); return packed_vector2_array_operator_index(p, 0); }
 }
 
-struct Game { std::unique_ptr<Player> p = std::make_unique<Player>(); std::vector<u8> px, before; std::vector<s16> pcm; Ground land; int w = 0, h = 0, old_w = 0, old_h = 0; };
+struct Game { std::unique_ptr<Player> p = std::make_unique<Player>(); std::vector<u8> px, before; std::vector<s16> pcm; Ground land; Films films; int w = 0, h = 0, old_w = 0, old_h = 0; };
 using Args = const GDExtensionConstVariantPtr *; using Ret = GDExtensionVariantPtr;
 struct Method { const char *name; std::vector<int> args; int result; void (*call)(Game &, Args, Ret); };
 enum { NIL = GDEXTENSION_VARIANT_TYPE_NIL, BOOL = GDEXTENSION_VARIANT_TYPE_BOOL, INT = GDEXTENSION_VARIANT_TYPE_INT, FLOAT = GDEXTENSION_VARIANT_TYPE_FLOAT, STRING = GDEXTENSION_VARIANT_TYPE_STRING, BYTES = GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, VECTORS = GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR2_ARRAY };
 const Method METHODS[] = {
 	{ "start", { STRING, STRING, STRING, BOOL, INT }, STRING, [](Game &g, Args a, Ret r) { bool on = as_int(a[3]); give_text(r, g.p->start(as_text(a[0]), as_text(a[1]), as_text(a[2]), on, (int)as_int(a[4]))); } },
-	{ "stop", {}, NIL, [](Game &g, Args, Ret) { g.p->stop(); } },
+	{ "stop", {}, NIL, [](Game &g, Args, Ret) { g.films.close(); g.p->stop(); } },
 	{ "is_running", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.p->running); } },
 	{ "set_paused", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->paused = as_int(a[0]) != 0; } },
 	{ "set_speed", { FLOAT }, NIL, [](Game &g, Args a, Ret) { if (!g.p->running) g.p->machine->speed = std::max(1.0, as_double(a[0])) * 1e6; } },
@@ -150,6 +150,26 @@ const Method METHODS[] = {
 	{ "picture_land", {}, BYTES, [](Game &g, Args, Ret r) {
 		const auto *s = g.p->sea.get(); const size_t n = s && s->on && s->map_of_land >= 0 ? s->things.size() : 0; static_assert(sizeof(decltype(s->things)::value_type) == 28); const bool on = s && s->on && s->map_of_land >= 0;
 		u8 *p = (u8 *)give_array<BYTES>(r, on ? 4 + (s64)n * 28 : 0); if (!on) return; memcpy(p, &s->map_of_land, 4); if (n) memcpy(p + 4, s->things.data(), n * 28);
+	} },
+	// The film the newest picture is from, as "START0 12" with the number of its picture from 1 (0 before the first), or "credits 533" with the rows they have rolled; or nothing.
+	{ "picture_film", {}, STRING, [](Game &g, Args, Ret r) { const auto &f = g.p->film; give_text(r, f.credits ? "credits " + std::to_string(f.picture) : f.name.empty() ? "" : f.name + " " + std::to_string(f.picture)); } },
+	// Reading films ahead of the game, see films.h. set_letters: the table of the shapes of the letters; returns whether the data was right. open_film: the name of a
+	// film and Films::Part in 32-bit numbers. film_facts: JSON, nothing until it is read. film_now: the picture that is shown; it and those behind it are prepared.
+	// film_has: whether a picture is ready. film_picture: RGBA. film_changes: like picture_changes, from the picture before it.
+	{ "set_letters", { BYTES }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.films.letters.read(as_bytes(a[0]))); } },
+	{ "open_film", { STRING, BYTES }, NIL, [](Game &g, Args a, Ret) { const auto d = as_bytes(a[1]); std::vector<Films::Part> parts(d.size() / sizeof(Films::Part)); if (!parts.empty()) memcpy(parts.data(), d.data(), parts.size() * sizeof(Films::Part)); g.films.open(g.p->machine->drives, g.p->cd_place, as_text(a[0]), std::move(parts)); } },
+	{ "close_film", {}, NIL, [](Game &g, Args, Ret) { g.films.close(); } },
+	{ "film_facts", {}, STRING, [](Game &g, Args, Ret r) { give_text(r, g.films.facts()); } },
+	{ "film_now", { INT }, NIL, [](Game &g, Args a, Ret) { g.films.now((int)as_int(a[0])); } },
+	{ "film_has", { INT }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.films.ready((int)as_int(a[0]))); } },
+	{ "film_picture", { INT }, BYTES, [](Game &g, Args a, Ret r) { const auto d = g.films.picture((int)as_int(a[0])); void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size()); } },
+	{ "film_changes", { INT }, VECTORS, [](Game &g, Args a, Ret r) { const auto c = g.films.changes((int)as_int(a[0])); float *d = (float *)give_array<VECTORS>(r, (s64)c.size() / 2); for (size_t i = 0; i < c.size(); i++) d[i] = (float)c[i]; } },
+	// The words of the credits: their six pictures under each other, as colour numbers 0 to 4 with this width. JSON: for each line x, y of the foot, the text, and where each
+	// letter begins and its word ends.
+	{ "read_credits", { BYTES, INT }, STRING, [](Game &g, Args a, Ret r) {
+		auto d = as_bytes(a[0]); const int w = (int)as_int(a[1]); std::string s = "["; if (w > 0) { for (u8 &c : d) c = (c >= 2) + (c >= 4);
+			for (auto &l : g.films.letters.lines(d, w, (int)(d.size() / w), g.films.letters.credits, true)) { s += (s.size() > 1 ? ",[" : "[") + std::to_string(l.x) + "," + std::to_string(l.y) + "," + Films::quoted(l.text, true); for (auto *v : { &l.places, &l.ends }) { s += ",["; for (size_t i = 0; i < v->size(); i++) s += (i ? "," : "") + std::to_string((*v)[i]); s += "]"; } s += "]"; } }
+		give_text(r, s + "]");
 	} },
 	// The new ground, see land.h; these may be called by another thread than the rest. make_land: an entry of LAND.RES, a Ground::Look and any number of Ground::Spot
 	// as 32-bit numbers; land_part: 0 the heights as 16-bit numbers, 1 the slopes, 2 the cover; land_plants: column, row and a Ground::Sowing.

@@ -85,6 +85,7 @@ func _ready() -> void:
 	volume.value_changed.connect(func(v: float) -> void: _change("volume", v))
 	_row(rows, "Volume", volume)
 	_toggle(rows, "Speech and effects without hiss (off: as in the original)", "smooth_sound", false)
+	_toggle(rows, "Subtitles in the cartoons (Untertitel, sous-titres)", "subtitles", false)
 	_toggle(rows, "Full screen (Alt+Enter)", "fullscreen", false)
 	var look := OptionButton.new()
 	for text in ["Sharp", "Smooth", "Enhanced", "Repainted"]:  # in the order of Look
@@ -93,7 +94,7 @@ func _ready() -> void:
 	look.select(GameData.setting("look", Look.SHARP))
 	look.item_selected.connect(func(index: int) -> void: _change("look", index))
 	_row(rows, "Picture", look)
-	_toggle(rows, "New graphics (menu icons, text, and nearly everything in sea battles so far)", "new_graphics", false)
+	_toggle(rows, "New graphics (menu icons, text, people, cartoons, and nearly everything in sea battles so far)", "new_graphics", false)
 	_toggle(rows, "Wide sea battles on a wide screen", "wide_battles", true)
 	_toggle(rows, "Fill the sides of a wide screen", "sides", false)
 

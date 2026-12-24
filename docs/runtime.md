@@ -15,6 +15,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `wide.h` | wide sea battles, and what "New graphics" leaves out of the world |
 | `land.h` | the ground of the new land |
 | `icons.h`, `texts.h`, `people.h` | take the menu icons, the text and the people out of the picture for "New graphics" |
+| `films.h` | reads the cartoons ahead, for new pictures and subtitles |
 | `notes.h` | the price notebook |
 | `crew.h` | the page "Crew and Pay" |
 | `deadline.h` | the days left for the Indian treasure |
@@ -211,7 +212,34 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
 - Everything needed is prepared in the background, on the start screen already if the setting is on. With the setting off none of this runs.
 - The words of the book at the start (New Game, Load Game, Quit, also in German and French) are pictures. They are found at their fixed
   places and drawn in Quintessential (`game/src/new_words.gd`), below everything else, so that a dialog covers them.
-- Not replaced: words that are part of other pictures (the introduction, the credits) and pictures of other sizes (battles, fencing).
+- Not replaced: words that are part of other pictures and pictures of other sizes (fencing).
+
+### Cartoons, the book of the introduction, credits
+
+The original plays them as always, with its clock, sound and keys. `Machine::film()` says which picture of which film it shows (flag 0x1bc858,
+number 0x1bc864, name at 0x1bc64c) or how far the credits have rolled (0x12956c, 0x129574). `game/src/new_films.gd` draws over it what belongs there.
+
+- `native/films.h` reads the same film from the player's files once more, in a thread, up to 24 pictures ahead. It takes out the dots of the 256
+  colours, says what differs from the picture before, when each picture is due, and gives the subtitles. Numbers of pictures are the game's, from 1.
+- The network of `repaint.gd` then redraws what changed, a few layers for each picture of the screen and at most half of its time. What is not
+  ready when it is due is shown without the network. If four pictures of a film came too late, only those that stay longer are redrawn.
+  On an M1 Pro a whole picture (320x400) takes 54 ms of the graphics card; most cartoons change 1 to 24% of it. They run at the full 120 pictures a second.
+- The drawings stay as they are, and so does the time each is shown. Only where the camera moves and nothing goes in front of it there are pictures
+  in between: along the forest in TEMPLE and DWARF after the leaf is gone, and the zoom at the end of UNCLE (`MOVES`, `film_move.gdshader`). How each
+  place moves was worked out by `art/film_moves.py`; the other move of UNCLE is left out, because two people walk in front of it.
+- The book (START, and the end of DEATH, TRUM, TURMA and DWARF) is our own: `new_book.gd` has the pages and when they are turned, all by the numbers
+  of the pictures of the film. `book_model.gd` is the closed and opening book in three dimensions, `book_page.gd` two open pages, `book_map.gd` the
+  maps with flags, ships and smoke. Pages 2 and 7 show a small sea of our own ships, sky, sea, smoke and land (`book_sea.gd`), first as an engraving. The
+  pictures with people are the player's own, made sharp. Paper, covers, ornaments and maps are made by `art/book.py` and `art/book_maps.py`.
+- The words of the book and the credits are nowhere in this repository. In the films they are painted, but each letter always has the same shape. `films.h` reads
+  them from the player's own files when the film begins: from a page that is empty and the same page when it is full, with `game/data/book/letters.bin`, a
+  table from hashes of shapes to letters (`tools/film_letters.py`). It also finds in which picture each letter appears. All 335 lines of the 21 films with a book are
+  read right. They are written in Felipa.
+- The credits are six pictures in BOXES.RES. `new_credits.gd` reads them in the same way and rolls the lines smoothly.
+- Wrong German and French words are corrected by the short rules in `game/src/spelling.gd`.
+- Subtitles (`subtitles.gd`): the words the original shows on a computer without digital sound. They need no "New graphics".
+- Everything is made for the size of the window. Files are loaded in threads, and what the small sea needs is drawn little by little during the first page, so that
+  no picture of the screen comes late.
 
 ### The people
 

@@ -22,9 +22,10 @@ The port adds these. The game itself plays as in the original, except for the ch
 | Ctrl+S, Ctrl+L | | quick save and load, anywhere. Off until you turn on "Save anywhere": the original only saves in a church |
 | Alt+Enter | | full screen |
 
-The settings also have the volume, the picture (sharp, smooth, enhanced or repainted), a fill for the sides of a wide screen, skipping the
-introduction, and other keys. The picture keeps its shape, 4:3, and is as large as the screen allows; only sea battles use the whole width
-of a wide screen. Moving a letter key also affects typing the name of a saved game.
+The settings also have the volume, subtitles for the cartoons (the words the original shows on a computer without digital sound), the
+picture (sharp, smooth, enhanced or repainted), a fill for the sides of a wide screen, skipping the introduction, and other keys. The
+picture keeps its shape, 4:3, and is as large as the screen allows; only sea battles use the whole width of a wide screen. Moving a letter
+key also affects typing the name of a saved game.
 
 "Repainted" redraws every picture at four times its size with a small neural network, on your own graphics card. It needs Metal, Vulkan
 or Direct3D 12 and a reasonably fast card; otherwise the port says so and shows "Enhanced". While most of the picture moves in a scene, as in
@@ -48,6 +49,8 @@ Changes to the game. Each can be turned off in the settings:
   rowing boats have a crew that rows.
   Guns flash and smoke, shots throw up water or splinters, and ships burn and blow up, all in the light of the hour. What
   is where, and when, is as in the original; smoke goes with its wind.
+  The cartoons are your own, made sharp by your graphics card. The book of the introduction has new paper, covers, maps and ships, and
+  its words and the credits are written in a real script, Felipa. A few spelling mistakes in the German and French words are corrected.
 - **Wide sea battles.** On a wide screen or window you see more sky, sea, land and ships to the left and right. The middle is as in the
   original, with the instruments where they were. Towns, menus, maps and fencing stay 4:3.
 - **Price notebook.** The game remembers the prices you have seen in each town and when. The list of towns for one kind of goods (the eye on

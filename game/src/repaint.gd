@@ -142,6 +142,14 @@ func _drop_pictures() -> void:
 			_rd.free_rid(rid)
 	_sets.clear()
 	_features.clear()
+	_picture = RID()
+	_result = RID()
+	size = Vector2i.ZERO
+
+
+## The next picture is a new one. Frees much memory.
+func free_pictures() -> void:
+	_drop_pictures()
 
 
 func _resize(new_size: Vector2i) -> void:
