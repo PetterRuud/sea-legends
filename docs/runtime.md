@@ -14,6 +14,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `godot.cpp` | the Godot class |
 | `wide.h` | wide sea battles, and what "New graphics" leaves out of the world |
 | `land.h` | the ground of the new land |
+| `battle_map.h` | the map of a battle, for "New graphics" |
 | `icons.h`, `texts.h`, `people.h` | take the menu icons, the text and the people out of the picture for "New graphics" |
 | `pages.h` | finds the wooden pages and boxes of the menus in it |
 | `duel.h` | the numbers of a sword fight instead of its picture, for "New graphics" |
@@ -249,6 +250,31 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
 - The words of the book at the start (New Game, Load Game, Quit, also in German and French) are pictures. They are found at their fixed
   places and drawn in Quintessential (`game/src/new_words.gd`), below everything else, so that a dialog covers them.
 - Not replaced: words that are part of other pictures.
+
+### The map of a battle
+
+The map of F8 (0x690b0 opens it, 0x65170 draws it, 0x673f0 has its keys and mouse) is drawn anew on the whole window: `game/src/new_battle_map.gd`.
+
+- The original goes on drawing its own underneath. So saved games, fades and turning the setting off need nothing, and whatever the port does not know, such as a
+  dialog over the map, is seen as the original draws it: then the new map is not shown at all.
+- `native/battle_map.h` sees by the frame round the map (`border`) and by whose turn it is to get keys (0x1bc56a, 0x1bc56e) that the map is open. `picture_battle_map`
+  tells what is on it: its centre (0x153270) and scale (0xce2d8, units of the world for each pixel), the 45 bytes the game has there for each ship, fort, boat and house
+  (0x15326c), the wind, the limits of the battle, the chosen ship, the square being drawn, the scrolls with text, the states of the buttons and the pointer.
+- A place of the world is at 239 + (x - centre) / scale of the original's picture, and 2048 units are one place of `LAND.RES`.
+- On a wide window the map has more of the world on both sides, and the panel stands further to the right. `BattleMap::mouse` moves the mouse to where the original has
+  the same thing. For what only the new map shows the original has no place: there the functions that look for what is under the pointer, draw the square and
+  blink the chosen ship ask with `int 0xf1` how far away it really is. The menu of
+  orders is opened where all of its lines fit and shown beside the ship; as long as it is open, the mouse is kept away from where the original has it. Without a
+  wide window the program is not changed at all.
+- The colours of the ground are the original's for each height (`shaders/battle_map.gdshader`), and so are the hills and the coast: they come from its own 800x800
+  heights (`Ground::map`), not from the finer ones of `land.h`, whose ridges and sandbanks belong to the view from the deck. The original's map has each height at the
+  upper left corner of its place. The sea ends at a height of 39; the four blues change at 10, 21 and 31. The original shows them on the small map only, the new one
+  on both. The hills are smoothed more than the coast and the depths, where islands and ponds of a single place have to stay as large as they are. Colours,
+  sizes and places are constants in `new_battle_map.gd`, measured in the original's pictures.
+- The map moves smoothly to a new place or scale. The game's own steps are the same.
+- Ships, forts and houses are our own models from above, rendered once with their surface and the direction it looks in (`art/battle_map_things.py`), so that
+  the light comes from the upper left however they turn. `art/battle_map_frame.py` makes the golden chain, `art/battle_map.py` wood, scroll, flags and the
+  grain, and puts everything together in `game/data/map`.
 
 ### Cartoons, the book of the introduction, credits
 

@@ -181,6 +181,12 @@ static func _numbers(to: PackedByteArray, numbers: Array) -> void:
 		to.append(n >> 8)
 
 
+## The new picture of an icon or button, by the name of the original's, for others that draw it themselves.
+static func picture_of(icon: String, state: int) -> Texture2D:
+	var button := BUTTONS.find(icon)
+	return _textures[NAMES.size() * 2 + button * 3 + state if button >= 0 else NAMES.find(icon) * 2 + int(state == 1)]
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

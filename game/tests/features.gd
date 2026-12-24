@@ -344,6 +344,7 @@ func _run() -> void:
 			check("with hills", highest > 20, highest)
 			await wait(1)
 			await shot("11_land")
+			await _map_of_battle(game, data)
 			var boat := PackedFloat32Array([0.0, 1.0]).to_byte_array()
 			boat = PackedInt32Array([77, NewShips.BOAT, 0, 5, 0, 100, 300, 3000, 300]).to_byte_array() + boat
 			scene.set_process(false)
@@ -926,6 +927,66 @@ func _panels_and_pointers(game: Object, data: Node, battle: String) -> void:
 		game.key(code | 0x80)
 	await wait_for(func() -> bool: return not scene._panels.visible)
 	check("gone when the keys are let go", not scene._panels.visible, kinds.call())
+
+
+## The map of F8 in a battle near land: like the original's, which is still drawn underneath, but as wide as the window.
+func _map_of_battle(game: Object, data: Node) -> void:
+	var m: Variant = scene._battle_map
+	for i in 3:
+		if game.picture_battle_map().is_empty():
+			game.key(0x42)
+			await wait(0.4)  # the game asks for it once in a picture, and may miss a short one
+			game.key(0xc2)
+			await wait_for(func() -> bool: return m.visible, 10)
+	await wait(1)
+	check("the map of a battle is new", m.visible and not scene._icons.visible and m._things.size() >= 9 and m._told[m.N.LAND] >= 0, [game.picture_battle_map().size(), m._files.size(), m._told])
+	if not m.visible:
+		await shot("11_battle_map")
+		return
+	var its: Image = scene._texture.get_image()
+	var heights: PackedByteArray = game.land_part(3)
+	var same := 0
+	var seen := 0
+	for y in range(40, 440, 4):
+		for x in range(40, 440, 4):
+			var place := Vector2(m._told[m.N.X] + (x + 0.5 - 240) * m._scale, m._told[m.N.Y] - (y + 0.5 - 240) * m._scale) / 2048
+			var colour := its.get_pixel(x, y)
+			seen += 1
+			same += int((colour.b > colour.r + 0.05) == (heights[int(400.5 - place.y) * 800 + int(place.x + 400.5)] < 40))
+	check("land and sea are where the original has them", same > seen * 0.95, [same, seen])
+	await _point_at_things(game, m, 40)
+	await shot("11_battle_map")
+	var before: int = m._told[m.N.X]
+	await click(game, Vector2i(584 + m.more, 387))
+	await wait(1)
+	check("the panel's buttons are where they are drawn", m._told[m.N.X] > before, [before, m._told[m.N.X]])
+	await _point_at_things(game, m, 40 - m.more)  # some are beyond the original's map now
+	before = m._told[m.N.SCALE]
+	data.save_setting("new_graphics", false)
+	scene._close_menu()
+	await wait(0.3)
+	check("the original's map is whole without it", scene._battle_map == null and scene._icons == null and game.picture_battle_map().is_empty())
+	await shot("11_battle_map_original")
+	data.save_setting("new_graphics", true)
+	scene._close_menu()
+	await wait_for(func() -> bool: return scene._battle_map.visible, 20)
+	check("and new again", scene._battle_map.visible and scene._battle_map._told[scene._battle_map.N.SCALE] == before)
+	await key(game, 0x01)
+	await wait_for(func() -> bool: return not scene._battle_map.visible, 5)
+	check("and closes", not scene._battle_map.visible and scene._icons.visible)
+	await wait_for(func() -> bool: return scene._land.visible, 10)
+
+
+func _point_at_things(game: Object, m: Variant, left: int) -> void:
+	var both := []
+	for i in m._sizes.size():
+		var at: Vector2 = m._on_screen(i * m.EACH)
+		if m._things[i * m.EACH + 2] != 14 and at.y > 60 and at.y < 420 and at.x > left and at.x < 440 + m.more:  # nothing is told about houses
+			game.mouse(floori(at.x), int(at.y), 0)
+			await wait(0.3)
+			both.append([floori(at.x), m._told[m.N.HOVER] == i, scene._pointers._now[0].y if scene._pointers._now else -1000.0])
+	check("the pointer is on what one sees", both.size() > 1 and both.all(func(b: Array) -> bool: return b[1]), both)
+	check("and drawn there", both.all(func(b: Array) -> bool: return absf(b[0] - b[2]) < 25), both)
 
 
 func key(game: Object, code: int) -> void:

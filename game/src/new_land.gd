@@ -254,6 +254,14 @@ func show_land(data: PackedByteArray, sky: NewSky, behind: bool) -> void:
 	_look_from(Vector2(2.0 * n[0], 480), n[18] / 65536.0 * 2.4, n[7] * 2.4 / 320, behind)
 
 
+## For the map of a battle, which can be opened before the land was ever seen: the original's heights in this one of the game's maps ("map").
+## Empty until they are there. things: those that stand on it, NUMBERS for each.
+func ground_of(map: int, things: PackedInt32Array) -> Dictionary:
+	if map != _map:
+		_begin(PackedInt32Array([map]) + things)
+	return _made if _ready_to_show and map == _map else {}
+
+
 func _look_from(canvas: Vector2, horizon: float, roll: float, behind: bool) -> void:
 	var values := {eye_place = _eye_place, forward = _forward, horizon = horizon, roll = roll, canvas = canvas, sun = Vector3(_sky.sun.x, maxf(_sky.sun.y, 0.02), -_sky.sun.z)}
 	values.merge(NewShips.light_of(_sky))
@@ -306,7 +314,7 @@ func _make(map: PackedByteArray, spots: PackedByteArray) -> void:
 	var made := {}
 	var look := PackedFloat32Array(GROUND.values())
 	if _game.make_land(map, look.to_byte_array(), spots):
-		var pictures := [Image.create_from_data(POINTS, POINTS, false, Image.FORMAT_RH, _game.land_part(0)), Image.create_from_data(POINTS, POINTS, false, Image.FORMAT_RG8, _game.land_part(1)), Image.create_from_data(POINTS / 2, POINTS / 2, false, Image.FORMAT_RGB8, _game.land_part(2))]
+		var pictures := [Image.create_from_data(POINTS, POINTS, false, Image.FORMAT_RH, _game.land_part(0)), Image.create_from_data(POINTS, POINTS, false, Image.FORMAT_RG8, _game.land_part(1)), Image.create_from_data(POINTS / 2, POINTS / 2, false, Image.FORMAT_RGB8, _game.land_part(2)), Image.create_from_data(800, 800, false, Image.FORMAT_R8, _game.land_part(3))]
 		for picture: Image in pictures:
 			picture.generate_mipmaps()
 		made["pictures"] = pictures
@@ -324,6 +332,7 @@ func _process(delta: float) -> void:
 		_made["heights"] = ImageTexture.create_from_image(_made["pictures"][0])
 		var slopes := ImageTexture.create_from_image(_made["pictures"][1])
 		var cover := ImageTexture.create_from_image(_made["pictures"][2])
+		_made["map"] = ImageTexture.create_from_image(_made["pictures"][3])
 		_made.erase("pictures")
 		for m in _materials:
 			if m.shader.resource_path.contains("land_ground"):

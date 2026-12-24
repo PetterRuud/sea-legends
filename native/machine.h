@@ -13,6 +13,7 @@
 #include "le.h"
 #include "sound.h"
 #include "moments.h"
+#include "battle_map.h"
 #include "scripts.h"
 #include "crew.h"
 #include "deadline.h"
@@ -47,7 +48,7 @@ public:
 		mem[IDLE] = 0xcf; memcpy(&mem[IDLE + 16], "\xcd\xfe\xeb\xfc", 4); // default handler: iretd. Then the return from the mouse callback.
 		mem[REAL] = 0xcf; mem[REAL + 16] = 0xf4;                          // the same two for real mode
 		for (int i = 0; i < 256; i++) { wr<u16>(i * 4, 0); wr<u16>(i * 4 + 2, REAL >> 4); vec_[i] = { CODE_SEL, IDLE }; }
-		vram_.assign(0x100000, 0); window = vram_.data(); dta_ = PSP + 0x80; fix(RECRUITS, recruits); fix_bugs(); wide_.insert(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); duel_.insert();
+		vram_.assign(0x100000, 0); window = vram_.data(); dta_ = PSP + 0x80; fix(RECRUITS, recruits); fix_bugs(); wide_.insert(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); duel_.insert(); battle_map.insert();
 	}
 	// 0 English, 1 or 2 as on the CD. It is part of the settings the game keeps inside SL.COM; the changed copy goes to the user folder.
 	// Call before boot(). The files of the other languages are read from the CD.
@@ -67,15 +68,15 @@ public:
 	std::vector<u8> snapshot() {
 		for (int i = 0; wide_.active() && !quit && i < 20000; i++) run_ms(0.25); // not while the code is changed for a wide picture; that takes a moment
 		wide_.stop(); const bool duel = duel_.save_begins(); duel_.remove();
-		wide_.remove(); notes_.remove(); crew_.remove(); deadline.remove(); repairs.remove(); moments.remove(); scripts_.remove(); State s; state(s); wide_.insert(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); duel_.insert(); if (duel) duel_.save_ends(vram_.data()); return std::move(s.data);
+		wide_.remove(); notes_.remove(); crew_.remove(); deadline.remove(); repairs.remove(); moments.remove(); scripts_.remove(); battle_map.remove(); State s; state(s); wide_.insert(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); duel_.insert(); if (duel) duel_.save_ends(vram_.data()); battle_map.insert(); return std::move(s.data);
 	}
 	// Continues from a snapshot. When it cannot be used, this throws and nothing has changed.
 	void resume(std::vector<u8> d) {
 		std::vector<u8> before = snapshot(); auto files = std::move(open_); open_.clear();
 		try { State s(std::move(d)); state(s); if (!s.finished()) throw std::runtime_error("The quick save is damaged."); }
-		catch (...) { State s(std::move(before)); state(s); open_ = std::move(files); wide_.reset(); notes_.reset(); crew_.reset(); deadline.reset(); repairs.reset(); moments.reset(); scripts_.reset(); duel_.reset(); throw; }
+		catch (...) { State s(std::move(before)); state(s); open_ = std::move(files); wide_.reset(); notes_.reset(); crew_.reset(); deadline.reset(); repairs.reset(); moments.reset(); scripts_.reset(); duel_.reset(); battle_map.reset(); throw; }
 		for (int i = 0; i < 128; i++) if (down_[i]) key((u8)(i | 0x80)); // nobody holds these keys any more
-		wide_.reset(); notes_.reset(); crew_.reset(); deadline.reset(); repairs.reset(); moments.reset(); scripts_.reset(); before_box_.clear(); duel_.reset(); fix(RECRUITS, recruits); fix_bugs(); // the snapshot has the code as it was then
+		wide_.reset(); notes_.reset(); crew_.reset(); deadline.reset(); repairs.reset(); moments.reset(); scripts_.reset(); before_box_.clear(); duel_.reset(); battle_map.reset(); fix(RECRUITS, recruits); fix_bugs(); // the snapshot has the code as it was then
 	}
 	enum Mode { SCENE, BATTLE, FENCING };
 	Mode playing() const { u32 fence, battle; memcpy(&fence, &mem[SHIFT + 0x1561cc], 4); memcpy(&battle, &mem[SHIFT + 0x14e408], 4); return fence ? FENCING : battle ? BATTLE : SCENE; }
@@ -105,9 +106,9 @@ public:
 
 	void key(u8 scancode) { if (scancode != 0xe0) down_[scancode & 127] = !(scancode & 128); keys_.push_back(scancode); }
 	void mouse(int x, int y, int buttons) {
-		int ev = x != mx_ || y != my_; for (int i = 0; i < 2; i++) if ((buttons ^ mb_) >> i & 1) { bool down = buttons >> i & 1; ev |= (down ? 2 : 4) << 2 * i; (down ? press_ : release_)[i]++; }
+		int by; x = battle_map.mouse(x, y, buttons, by); int ev = x != mx_ || y != my_ || by != (mouse_.empty() ? battle_map.by() : mouse_.back().ev >> 16); for (int i = 0; i < 2; i++) if ((buttons ^ mb_) >> i & 1) { bool down = buttons >> i & 1; ev |= (down ? 2 : 4) << 2 * i; (down ? press_ : release_)[i]++; }
 		mx_ = x; my_ = y; mb_ = buttons; if (!ev) return;
-		if (ev == 1 && !mouse_.empty() && mouse_.back().ev == 1) mouse_.pop_back(); mouse_.push_back({ ev, x, y, buttons });
+		if (ev == 1 && !mouse_.empty() && (u16)mouse_.back().ev == 1) mouse_.pop_back(); mouse_.push_back({ ev | by * 65536, x, y, buttons });
 	}
 	int mouse_buttons() const { return mb_; }
 	// Lets the game call one of its own functions (documented address) with a text and a number, between two instructions. For tests.
@@ -125,12 +126,13 @@ public:
 	// A text where the game can read it.
 	u32 scratch(const std::string &text, u32 offset = 0) { memcpy(ptr(SCRATCH + offset, text.size() + 1), text.c_str(), text.size() + 1); return SCRATCH + offset; }
 
+	BattleMap<Machine> battle_map{ *this }; // see battle_map.h
 	Moments<Machine> moments{ *this }; Deadline<Machine> deadline{ *this }; Repairs<Machine> repairs{ *this }; Scripts<Machine> scripts_{ *this };
 	Icons icons; std::vector<Icons::Hit> taken; Texts texts; std::vector<Written> written; People people; People::Room room; Pages pages; Pages::View page; Places places; Places::View place; // what was taken out of the last picture
 	// Takes the icons, the text and the people out of a picture. Without the pointer, which the game draws over them, nothing is hidden, and nothing changes while it moves.
 	void replace(std::vector<u8> &px, int w, int h) {
-		taken.clear(); written.clear(); room = {}; page = {}; place = {}; if (w != 640 || h != 480 || (!icons.on() && !texts.on() && !people.on && !pages.on() && !places.on)) return;
-		std::vector<Covered> pointer = lift(px, w, h);
+		taken.clear(); written.clear(); room = {}; page = {}; place = {}; const bool other = icons.on() || texts.on() || people.on || pages.on() || places.on; if (battle_map.view.on && (w != 640 || h != 480)) battle_map.take(px, w, h, std::vector<Covered>(), pal_); if (w != 640 || h != 480 || (!other && !battle_map.wanted())) return;
+		std::vector<Covered> pointer = lift(px, w, h); battle_map.take(px, w, h, pointer, pal_);
 		const u64 mark = people.on ? people.mark(mem, SHIFT) : 0;
 		if (px != seen_ || memcmp(seen_pal_, pal_, 768) || icons.changed || texts.changed || people.changed || pages.changed || places.changed || mark != seen_mark_) {
 			seen_ = px; memcpy(seen_pal_, pal_, 768); icons.changed = texts.changed = false; seen_taken_ = icons.take(px, w, h, pal_); seen_written_ = texts.take(px, w, h, icons, pal_);
@@ -156,7 +158,7 @@ public:
 	}
 	// The picture as RGBA. Returns false while the screen is in text mode.
 	bool picture(std::vector<u8> &rgba, int &w, int &h) {
-		std::vector<u8> px; if (!indices(px, w, h)) return false; point(px, w, h); replace(px, w, h); if (mode_ == 0x13 && !planar_) wide_.blue(vram_.data(), px, w);
+		std::vector<u8> px; if (!indices(px, w, h)) return false; point(px, w, h); replace(px, w, h); if (battle_map.view.on) pointer.x += battle_map.by(); if (mode_ == 0x13 && !planar_) wide_.blue(vram_.data(), px, w);
 		rgba.resize((size_t)w * h * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
 		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4);
 		sea = mode_ == 0x13 && !planar_ ? wide_.sea(vram_.data(), px, w) : Sea();
@@ -271,7 +273,7 @@ private:
 		if (real) return;
 		if (tick_) { tick_ = false; irq(8); return; }
 		if (!keys_.empty()) { scan_ = keys_.front(); keys_.pop_front(); irq(9); return; }
-		if (mouse_.empty() || in_mouse_) return; MouseEvent m = mouse_.front(); mouse_.pop_front(); if (!(m.ev & mouse_mask_) || !callback_) return;
+		if (mouse_.empty() || in_mouse_) return; MouseEvent m = mouse_.front(); mouse_.pop_front(); if (!(m.ev & mouse_mask_) || !callback_) return; battle_map.sent(m.x, m.y, m.ev >> 16);
 		u32 v[8] = { 0, 0, 0, 0, (u32)m.b, (u32)m.y, (u32)m.x, (u32)(m.ev & mouse_mask_) }; memset(ptr(callback_regs_, 50), 0, 50); memcpy(ptr(callback_regs_, 32), v, 32);
 		// The DOS extender keeps the interrupted program's registers safe around this call.
 		in_mouse_ = true; saved_.push_back(save()); enter({ CODE_SEL, callback_ }); wr<u32>(r[ESP], IDLE + 16); r[ESI] = 0x7800; r[EDI] = callback_regs_;
@@ -315,7 +317,7 @@ private:
 			return;
 		}
 		switch (n) {
-			case 0x10: return int10(); case 0x21: return int21(); case 0x2f: return int2f(); case 0x31: return int31(); case 0x33: return int33(); case 0xf4: return duel_.hook(); case 0xf7: return repairs.hook(); case 0xf8: return deadline.hook(); case 0xf9: return crew_.hook(); case 0xfa: return scripts_.hook(); case 0xfb: return moments.hook(); case 0xfc: return notes_.hook(); case 0xfd: return wide_.hook(); case 0xfe: in_mouse_ = false; restore(saved_.back()); saved_.pop_back(); stop = true; return;
+			case 0x10: return int10(); case 0x21: return int21(); case 0x2f: return int2f(); case 0x31: return int31(); case 0x33: return int33(); case 0xf4: return duel_.hook(); case 0xf1: return battle_map.hook(); case 0xf7: return repairs.hook(); case 0xf8: return deadline.hook(); case 0xf9: return crew_.hook(); case 0xfa: return scripts_.hook(); case 0xfb: return moments.hook(); case 0xfc: return notes_.hook(); case 0xfd: return wide_.hook(); case 0xfe: in_mouse_ = false; restore(saved_.back()); saved_.pop_back(); stop = true; return;
 			case 0x1a: { u32 t = rd<u32>(0x46c); lo(ECX, t >> 16); lo(EDX, t); lo(EAX, 0); return; }
 		}
 		if (vec_[n].off != IDLE) { enter(vec_[n]); return; }

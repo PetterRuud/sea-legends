@@ -6,6 +6,7 @@ const FONTS: Array[String] = ["fnt08x16.fnt", "vad.fnt", "font0816.fnt", "vgathi
 const LARGER := 1.15  # the small letters of Josefin Slab are lower than the original's
 const MARGIN := 2  # around the pixels that say what is covered
 const SIZE := 32  # the size the letters are measured in
+const LEAVE_OUT := Vector2.INF
 
 ## For each font, how high its capitals are and where they stand.
 var _capital: Array[float] = []
@@ -81,15 +82,19 @@ func texts() -> Array:
 	return _runs.map(func(run: Dictionary) -> String: return run.text)
 
 
-func draw(on: CanvasItem) -> void:
+## `moved` can say for the place of each line how far it is moved, or LEAVE_OUT.
+func draw(on: CanvasItem, moved := Callable()) -> void:
 	if _font_capital == 0:
 		_font_capital = _capital_of(_font)
 	for run in _runs:
 		var high: float = _capital[run.font] * LARGER
+		var by: Vector2 = moved.call(Rect2(run.at, Vector2(run.width, _ground[run.font]))) if moved.is_valid() else Vector2.ZERO
+		if by == LEAVE_OUT:
+			continue
 		var scale := high / _font_capital / SIZE
 		var width := _font.get_string_size(run.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x * scale
 		var squeeze := minf(1, run.width / width)
-		var at: Vector2 = run.at + Vector2(0, _ground[run.font] + (high - _capital[run.font]) / 2)
+		var at: Vector2 = run.at + by + Vector2(0, _ground[run.font] + (high - _capital[run.font]) / 2)
 		var size := ceili(scale * SIZE)  # sizes are whole numbers, so it is made a little smaller
 		var small := scale * SIZE / size
 		for layer in 2:
