@@ -147,6 +147,14 @@ func show_people(data: PackedByteArray) -> void:
 		_wish()
 
 
+## Whether this person belongs to the place that is shown. Their pictures have a digit after the name.
+func has(person: String) -> bool:
+	for name_ in _cast:
+		if name_.begins_with(person):
+			return true
+	return false
+
+
 func _place(i: int, data: PackedByteArray, at: int) -> void:
 	if i == _layers.size():
 		var made := Layer.new(_frame, _front)

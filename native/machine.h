@@ -7,6 +7,7 @@
 #include "icons.h"
 #include "texts.h"
 #include "people.h"
+#include "papers.h"
 #include "le.h"
 #include "sound.h"
 #include "moments.h"
@@ -63,15 +64,15 @@ public:
 	std::vector<u8> snapshot() {
 		for (int i = 0; wide_.active() && !quit && i < 20000; i++) run_ms(0.25); // not while the code is changed for a wide picture; that takes a moment
 		wide_.stop();
-		wide_.remove(); notes_.remove(); crew_.remove(); deadline.remove(); repairs.remove(); moments.remove(); scripts_.remove(); State s; state(s); wide_.insert(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); return std::move(s.data);
+		wide_.remove(); notes_.remove(); crew_.remove(); deadline.remove(); repairs.remove(); moments.remove(); scripts_.remove(); papers.remove(); State s; state(s); wide_.insert(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); papers.insert(); return std::move(s.data);
 	}
 	// Continues from a snapshot. When it cannot be used, this throws and nothing has changed.
 	void resume(std::vector<u8> d) {
 		std::vector<u8> before = snapshot(); auto files = std::move(open_); open_.clear();
 		try { State s(std::move(d)); state(s); if (!s.finished()) throw std::runtime_error("The quick save is damaged."); }
-		catch (...) { State s(std::move(before)); state(s); open_ = std::move(files); wide_.reset(); notes_.reset(); crew_.reset(); deadline.reset(); repairs.reset(); moments.reset(); scripts_.reset(); throw; }
+		catch (...) { State s(std::move(before)); state(s); open_ = std::move(files); wide_.reset(); notes_.reset(); crew_.reset(); deadline.reset(); repairs.reset(); moments.reset(); scripts_.reset(); papers.reset(); throw; }
 		for (int i = 0; i < 128; i++) if (down_[i]) key((u8)(i | 0x80)); // nobody holds these keys any more
-		wide_.reset(); notes_.reset(); crew_.reset(); deadline.reset(); repairs.reset(); moments.reset(); scripts_.reset(); fix(RECRUITS, recruits); fix_bugs(); // the snapshot has the code as it was then
+		wide_.reset(); notes_.reset(); crew_.reset(); deadline.reset(); repairs.reset(); moments.reset(); scripts_.reset(); papers.reset(); fix(RECRUITS, recruits); fix_bugs(); // the snapshot has the code as it was then
 	}
 	enum Mode { SCENE, BATTLE, FENCING };
 	Mode playing() const { u32 fence, battle; memcpy(&fence, &mem[SHIFT + 0x1561cc], 4); memcpy(&battle, &mem[SHIFT + 0x14e408], 4); return fence ? FENCING : battle ? BATTLE : SCENE; }
@@ -118,29 +119,32 @@ public:
 	u32 scratch(const std::string &text, u32 offset = 0) { memcpy(ptr(SCRATCH + offset, text.size() + 1), text.c_str(), text.size() + 1); return SCRATCH + offset; }
 
 	Moments<Machine> moments{ *this }; Deadline<Machine> deadline{ *this }; Repairs<Machine> repairs{ *this }; Scripts<Machine> scripts_{ *this };
-	Icons icons; std::vector<Icons::Hit> taken; Texts texts; std::vector<Written> written; People people; People::Room room; // what was taken out of the last picture
+	Icons icons; std::vector<Icons::Hit> taken; Texts texts; std::vector<Written> written; People people; People::Room room; Papers<Machine> papers{ *this }; // what was taken out of the last picture
 	// Takes the icons, the text and the people out of a picture. Without the pointer, which the game draws over them, nothing is hidden, and nothing changes while it moves.
 	void replace(std::vector<u8> &px, int w, int h) {
-		taken.clear(); written.clear(); room = {}; if (w != 640 || h != 480 || (!icons.on() && !texts.on() && !people.on)) return;
+		taken.clear(); written.clear(); room = {}; papers.page = nullptr; if (w != 640 || h != 480 || (!icons.on() && !texts.on() && !people.on)) return;
 		std::vector<Covered> pointer = lift(px, w, h);
 		const u64 mark = people.on ? people.mark(mem, SHIFT) : 0;
-		if (px != seen_ || memcmp(seen_pal_, pal_, 768) || icons.changed || texts.changed || people.changed || mark != seen_mark_) {
+		if (px != seen_ || memcmp(seen_pal_, pal_, 768) || icons.changed || texts.changed || people.changed || papers.changed || mark != seen_mark_) {
+			const bool all = icons.on() && texts.on(); papers.changed |= icons.changed; if (all) papers.find(px, icons); papers.changed = false; std::vector<Icons::Hit> icons_before; std::vector<Written> texts_before; if (seen_page_) icons_before = seen_taken_, texts_before = seen_written_; papers.page = seen_page_;
 			seen_ = px; memcpy(seen_pal_, pal_, 768); icons.changed = texts.changed = false; seen_taken_ = icons.take(px, w, h, pal_); seen_written_ = texts.take(px, w, h, icons, pal_);
-			seen_mark_ = mark; people.changed = false; people.take(px, seen_, texts.ink(), mem, SHIFT, pal_, seen_room_); rest_ = px;
+			seen_mark_ = mark; people.changed = false; people.take(px, seen_, texts.ink(), mem, SHIFT, pal_, seen_room_);
+			if (all && !papers.take(px, pal_)) seen_.clear(), seen_taken_ = std::move(icons_before), seen_written_ = std::move(texts_before); else rest_ = px; // the picture before stays a moment
+			seen_page_ = all ? papers.page : nullptr;
 		}
 		px = rest_; taken = seen_taken_; written = seen_written_; room = seen_room_;
 		auto cover = [&](std::vector<u8> &front, int x, int y, int pw, int ph) { for (auto &c : pointer) if (c.x >= x && c.y >= y && c.x < x + pw && c.y < y + ph) front[(c.y - y) * pw + c.x - x] = 1; };
 		for (auto &t : taken) cover(t.front, t.x, t.y, t.w, t.h);
 		for (auto &t : written) cover(t.front, t.x - Texts::M, t.y - Texts::M, t.w + 2 * Texts::M, t.h + 2 * Texts::M);
 		for (size_t i = 0; i < room.layers.size(); i++) { const auto &l = room.layers[i]; for (auto &c : pointer) if (c.x >= l.x && c.y >= l.y && c.x < l.x + l.w && c.y < l.y + l.h) room.front[c.y * w + c.x] |= 1 << i; }
-		for (auto &c : pointer) px[c.y * w + c.x] = c.colour;
+		papers.page = seen_page_; papers.cover(pointer); for (auto &c : pointer) px[c.y * w + c.x] = c.colour;
 	}
 	// The picture as RGBA. Returns false while the screen is in text mode.
 	bool picture(std::vector<u8> &rgba, int &w, int &h) {
-		std::vector<u8> px; if (!indices(px, w, h)) return false; replace(px, w, h); if (mode_ == 0x13 && !planar_) wide_.blue(vram_.data(), px, w);
+		std::vector<u8> px; if (!indices(px, w, h)) return false; replace(px, w, h); if (mode_ == 0x13 && !planar_) wide_.blue(screen(), px, w), papers.voyage(vram_.data(), pal_);
 		rgba.resize((size_t)w * h * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
 		for (int i = 0; i < w * h; i++) memcpy(&rgba[4 * i], &pal[px[i]], 4);
-		sea = mode_ == 0x13 && !planar_ ? wide_.sea(vram_.data(), px, w) : Sea();
+		sea = mode_ == 0x13 && !planar_ ? wide_.sea(screen(), px, w) : Sea();
 		if (sea.on) { int sum = 0; for (int i = 72; i < 600; i++) sum += pal_[i]; const int full[] = { 15394, 15394, 8538, 9892, 8538 }; sea.bright = std::min(256, sum * 256 / full[std::clamp(sea.kind, 0, 4)] + 1); light(rgba, px, w); } return true;
 	}
 	// The film or the credits that are shown, for "New graphics", which draws them anew; see films.h. The game goes on as always.
@@ -163,11 +167,11 @@ public:
 	const u8 *palette() const { return pal_; }
 	bool indices(std::vector<u8> &px, int &w, int &h) {
 		if (mode_ == 3) return false;
-		if (mode_ == 0x13 && !planar_ && wide_.picture(vram_.data(), px, w)) h = 200;
+		if (mode_ == 0x13 && !planar_ && wide_.picture(screen(), px, w)) h = 200;
 		else if (planar_) {
 			w = rd<u16>(SHIFT + 0xf36a6); h = rd<u16>(SHIFT + 0xf36a8); u32 start = crtc_[12] << 8 | crtc_[13]; if (w < 1 || h < 1 || w > 640 || h > 480) return false; px.resize(w * h);
 			for (int i = 0; i < w * h; i++) px[i] = planes_[i & 3][(start + i / 4) & 0xffff];
-		} else { w = mode_ == 0x13 ? 320 : 640; h = mode_ == 0x13 ? 200 : mode_ == 0x100 ? 400 : 480; if (mode_ == 0x103) w = 800, h = 600; px.assign(vram_.begin(), vram_.begin() + w * h); }
+		} else { w = mode_ == 0x13 ? 320 : 640; h = mode_ == 0x13 ? 200 : mode_ == 0x100 ? 400 : 480; if (mode_ == 0x103) w = 800, h = 600; px.assign(vram_.begin(), vram_.begin() + w * h); if (h == 200) if (const u8 *own = screen(); own != vram_.data()) px.assign(own, own + 64000); }
 		return true;
 	}
 
@@ -193,6 +197,7 @@ private:
 			}
 		}
 	}
+	const u8 *screen() { return papers.without(vram_.data()); } // in mode 13h, without the chart of a voyage
 	Wide<Machine> wide_{ *this }; Notes<Machine> notes_{ *this }; Crew<Machine> crew_{ *this };
 	std::map<std::string, int> odd_; bool down_[128] = {}; double skip_at_ = 0;
 
@@ -231,7 +236,7 @@ private:
 	void enter(Vector v) {
 		push(flags()); push(sel[CS]); push(eip); intf = false; load_seg(CS, v.sel); eip = v.off;
 	}
-	std::vector<u8> seen_, rest_; u8 seen_pal_[768] = {}; std::vector<Icons::Hit> seen_taken_; std::vector<Written> seen_written_; People::Room seen_room_; u64 seen_mark_ = 0; // the last picture without the pointer, and what came of it
+	std::vector<u8> seen_, rest_; u8 seen_pal_[768] = {}; std::vector<Icons::Hit> seen_taken_; std::vector<Written> seen_written_; People::Room seen_room_; std::shared_ptr<const Papers<Machine>::Page> seen_page_; u64 seen_mark_ = 0; // the last picture without the pointer, and what came of it
 	// Puts back what is behind the pointer. The game keeps its place, its picture and the part of the screen it covers. Nothing is done when they do not fit the picture.
 	struct Covered { int x, y; u8 colour; };
 	std::vector<Covered> lift(std::vector<u8> &px, int w, int h) {
@@ -296,7 +301,7 @@ private:
 			return;
 		}
 		switch (n) {
-			case 0x10: return int10(); case 0x21: return int21(); case 0x2f: return int2f(); case 0x31: return int31(); case 0x33: return int33(); case 0xf7: return repairs.hook(); case 0xf8: return deadline.hook(); case 0xf9: return crew_.hook(); case 0xfa: return scripts_.hook(); case 0xfb: return moments.hook(); case 0xfc: return notes_.hook(); case 0xfd: return wide_.hook(); case 0xfe: in_mouse_ = false; restore(saved_.back()); saved_.pop_back(); stop = true; return;
+			case 0x10: return int10(); case 0x21: return int21(); case 0x2f: return int2f(); case 0x31: return int31(); case 0x33: return int33(); case 0xf0: return papers.hook(); case 0xf7: return repairs.hook(); case 0xf8: return deadline.hook(); case 0xf9: return crew_.hook(); case 0xfa: return scripts_.hook(); case 0xfb: return moments.hook(); case 0xfc: return notes_.hook(); case 0xfd: return wide_.hook(); case 0xfe: in_mouse_ = false; restore(saved_.back()); saved_.pop_back(); stop = true; return;
 			case 0x1a: { u32 t = rd<u32>(0x46c); lo(ECX, t >> 16); lo(EDX, t); lo(EAX, 0); return; }
 		}
 		if (vec_[n].off != IDLE) { enter(vec_[n]); return; }
@@ -427,7 +432,7 @@ private:
 	void graphics(int i, u8 v) { gc_[i] = v; if (i == 4) read_plane_ = v & 3; else if (i == 5) { latch_copy_ = (v & 3) == 1; if (v & 2 && planar_) odd("vga write mode"); } else if (i == 8 && v != 255 && planar_) odd("vga bit mask"); }
 	int video(u16 ax, u16 bx, u16 dx) {
 		if (ax == 0x4f05) { if (!(bx >> 8)) { bank_ = dx & 15; if (!planar_) window = &vram_[bank_ << 16]; } return 0x4f; }
-		if (ax == 0x4f02 || ax >> 8 == 0) { mode_ = ax == 0x4f02 ? bx & 0x3fff : ax & 0x7f; wide_.hide(); log("video mode " + hex(mode_)); if (mode_ > 0x100) skip_intro = false, skip_at_ = 0; else if (skip_intro && mode_ == 0x13) skip_at_ = now() + 300e3; std::fill(vram_.begin(), vram_.end(), 0); bank_ = 0; crtc_[12] = crtc_[13] = 0; set_planar(false); return ax == 0x4f02 ? 0x4f : ax; }
+		if (ax == 0x4f02 || ax >> 8 == 0) { mode_ = ax == 0x4f02 ? bx & 0x3fff : ax & 0x7f; wide_.hide(); papers.hide(); log("video mode " + hex(mode_)); if (mode_ > 0x100) skip_intro = false, skip_at_ = 0; else if (skip_intro && mode_ == 0x13) skip_at_ = now() + 300e3; std::fill(vram_.begin(), vram_.end(), 0); bank_ = 0; crtc_[12] = crtc_[13] = 0; set_planar(false); return ax == 0x4f02 ? 0x4f : ax; }
 		if (ax == 0x4f03 || ax == 0x4f07) return 0x4f;
 		odd("int 10 ax=" + hex(ax) + " bx=" + hex(bx)); return -1;
 	}

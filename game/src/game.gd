@@ -53,6 +53,7 @@ var _land: NewLand
 var _ships: NewShips
 var _rain: Array[NewRain] = []  # the veil and the drops
 var _films: NewFilms  # with "New graphics" or subtitles
+var _papers: NewPapers  # with "New graphics"
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -160,6 +161,8 @@ func _process(delta: float) -> void:
 			_ships.show_ships(ships, effects, _sky)
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
+		if _papers:
+			_papers.show_paper(_game.picture_paper(), _sky, _icons, _people)
 	elif _repaint and _stale and not (_films and _films.covers()):
 		_repaint_rest()
 	_play(_game.take_sound())
@@ -276,6 +279,7 @@ func _close_menu() -> void:
 	_prepare_icons()
 	_prepare_people()
 	_prepare_deck()
+	_prepare_papers()
 	_prepare_films()
 	_prepare_repaint()
 	_choose_shader()
@@ -425,6 +429,20 @@ func _prepare_deck() -> void:
 		for rain in _rain:
 			rain.queue_free()
 		_rain.clear()
+
+
+## Over the ships and the sky, under the people, the icons and the text.
+func _prepare_papers() -> void:
+	var on: bool = GameData.setting("new_graphics", false)
+	if on == (_papers != null):
+		return
+	if on:
+		_papers = NewPapers.new(_game)
+		picture.add_child(_papers)
+		picture.move_child(_papers, _people.get_index())
+	else:
+		_papers.queue_free()
+		_papers = null
 
 
 func _prepare_films() -> void:

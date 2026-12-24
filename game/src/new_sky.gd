@@ -284,6 +284,10 @@ func _update() -> void:
 	light_changed.emit(light)
 
 
+func is_sailing() -> bool:
+	return _sailing
+
+
 ## How bright the lanterns of the ships burn: from dusk till dawn.
 func lamp_light() -> float:
 	return (1 - smoothstep(5.6, 6.0, hour) if hour < 12 else smoothstep(19.6, 20.0, hour)) * bright

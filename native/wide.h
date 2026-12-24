@@ -29,7 +29,7 @@ template <class M> class Wide {
 	struct { bool on = false; u32 r[8], right, corner, at, x; } sky_;
 	// A picture of the game: u16 0x400, u32 size, u16 width, height, then runs (0x40 | n, colour) and n colours (n, ...). 0 is transparent.
 	struct Sprite { int w = 0, h = 0; std::vector<u8> px; u8 at(int x, int y) const { return x < 0 || y < 0 || x >= w || y >= h ? 0 : px[w * y + x]; } };
-	std::vector<u8> shown_; Sprite gun_; int view_ = 0;
+	std::vector<u8> shown_; Sprite gun_; int view_ = 0; const u8 *under_ = nullptr; // under_: a voyage without its chart, see papers.h
 	// New art instead of the deck and its guns: they are left out here and painted by whoever shows the picture. What the game draws
 	// after them (instruments, messages, smoke) has to lie on top, so it goes to an empty picture first.
 	struct Deck { int view = -1, damage = 0, guns = 0; }; Deck deck_now_, deck_shown_; std::vector<u8> world_, front_, both_; u32 art_ = 0; bool copying_ = false; // art_: a bit for each view that has some; copying_: the new picture is on its way to the screen
@@ -147,7 +147,7 @@ private:
 	}
 	u8 beyond(int i, int w) const { return (int)behind_.size() != 200 * w ? WORLD_PIXEL : behind_[i] == ON_TOP ? ON_TOP : WORLD_PIXEL - behind_[i]; }
 	void sea_ends() { // the picture is finished
-		if (!sea_now_.on) return; sea_shown_ = std::move(sea_now_); sea_now_ = {}; Sea &s = sea_shown_; const u8 *own = m.ptr(surface(), 64000); s.rest.assign(200 * s.width, WORLD_PIXEL);
+		if (!sea_now_.on) return; sea_shown_ = std::move(sea_now_); sea_now_ = {}; Sea &s = sea_shown_; const u8 *own = under_ ? under_ : m.ptr(surface(), 64000); s.rest.assign(200 * s.width, WORLD_PIXEL);
 		if (s.width > 320) for (int i = 0; i < 200 * s.width; i++) s.rest[i] = is_key(m.mem[PICTURE + i]) ? 0 : beyond(i, s.width);
 		const bool front = both_.size() == 64000 && deck_shown_.view >= 0; const int d = (s.width - 320) / 2;
 		for (int i = 0; i < 64000; i++) { const int at = i / 320 * s.width + d + i % 320; s.rest[at] = front && front_[i] ? 255 : is_key(own[i]) ? 0 : beyond(at, s.width); }
@@ -281,7 +281,7 @@ private:
 		for (int i = 0; i < 64000; i++) if (!p[i]) p[i] = world_[i]; both_.assign(p, p + 64000); deck_now_ = {};
 	}
 	void show() {
-		const bool battle = m.template rd<u32>(m.r[4]) == S + SHOWN; shown_.clear(); if (!battle || !drawn_ || !w_) return;
+		const bool battle = m.template rd<u32>(m.r[4]) == S + SHOWN || under_; shown_.clear(); if (!battle || !drawn_ || !w_) return;
 		shown_.assign(&m.mem[PICTURE], &m.mem[PICTURE] + w_ * 200);
 	}
 
@@ -339,7 +339,7 @@ public:
 			case GUN1_RIGHT: case GUN1_LEFT: if (leave_out()) { deck_now_.guns = (int)m.r[7]; m.eip += 3; return; } call(DRAW, m.eip - 2 - S + 5); return;
 			case GUN2_RIGHT: case GUN2_LEFT: if (leave_out()) { m.eip += 3; return; } if (deck_) gun_ = sprite(m.r[3]); call(DRAW, m.eip - 2 - S + 5); return;
 			case GUN3: if (leave_out()) { m.eip = S + GUN3 + 5; return; } if (!deck_ || !gun_.w) { call(DRAW, GUN3 + 5); return; } whole_guns(view_, (int)m.r[7]); m.eip = S + GUN3 + 5; return;
-			case SHOW: end(); if (m.template rd<u32>(m.r[4]) == S + SHOWN) { end_front(); copying_ = true; } sea_ends(); show(); push(m.r[3]); push(m.r[2]); return;
+			case SHOW: end(); if (m.template rd<u32>(m.r[4]) == S + SHOWN) { end_front(); copying_ = true; } under_ = m.papers.finished(m.template rd<u32>(m.r[4])); sea_ends(); show(); under_ = nullptr; push(m.r[3]); push(m.r[2]); return;
 			case SKY_END: if (art_ & SEA) sea_begins(m.template rd<u32>(m.r[5] - 4)); m.r[4] = m.r[5]; return;
 			case STRIP: strip(m.r[0], (int)m.r[2]); push(m.r[5]); m.r[5] = m.r[4]; m.eip++; return;
 			case THING: if (ship(m.r[6]) || boat(m.r[6]) || effect(m.r[6]) || land(m.r[6])) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, THING + 5); return;
