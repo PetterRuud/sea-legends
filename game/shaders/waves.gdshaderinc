@@ -6,26 +6,34 @@ uniform float height_scale = 255.0;  // 1 when the map has the heights themselve
 const float METRES = 16.2;  // in a place of the map, as large as it looks
 const float RISE = 0.571;  // metres in one step of a height
 
-float height_at(ivec2 p) {
-	return texelFetch(heights, ((p % 80) + 80) % 80, 0).r * height_scale;
-}
-
 // Smooth between the 16 places around p: value, and how it changes to the right and down.
 vec3 surface(vec2 p) {
 	vec2 o = floor(p);
 	vec2 f = p - o;
-	ivec2 i = ivec2(o);
 	vec2 g = 1.0 - f;
 	vec4 wx = vec4(g.x * g.x * g.x, 4.0 - 3.0 * f.x * f.x * (2.0 - f.x), 4.0 - 3.0 * g.x * g.x * (2.0 - g.x), f.x * f.x * f.x) / 6.0;
 	vec4 wy = vec4(g.y * g.y * g.y, 4.0 - 3.0 * f.y * f.y * (2.0 - f.y), 4.0 - 3.0 * g.y * g.y * (2.0 - g.y), f.y * f.y * f.y) / 6.0;
 	vec4 dx = vec4(-0.5 * g.x * g.x, f.x * (1.5 * f.x - 2.0), g.x * (2.0 - 1.5 * g.x), 0.5 * f.x * f.x);
 	vec4 dy = vec4(-0.5 * g.y * g.y, f.y * (1.5 * f.y - 2.0), g.y * (2.0 - 1.5 * g.y), 0.5 * f.y * f.y);
-	vec3 r = vec3(0.0);
+	o -= 80.0 * floor(o / 80.0);
+	mat4 rows;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ivec2 i = ivec2(o) + 79;
 	for (int y = 0; y < 4; y++) {
-		vec4 row = vec4(height_at(i + ivec2(-1, y - 1)), height_at(i + ivec2(0, y - 1)), height_at(i + ivec2(1, y - 1)), height_at(i + ivec2(2, y - 1)));
-		r += vec3(dot(row, wx) * wy[y], dot(row, dx) * wy[y], dot(row, wx) * dy[y]);
+		for (int x = 0; x < 4; x++) {
+			rows[y][x] = texelFetch(heights, (i + ivec2(x, y)) % 80, 0).r;
+		}
 	}
-	return r;
+#else
+	// Four places at a time.
+	vec4 a = textureGather(heights, o / 80.0);
+	vec4 b = textureGather(heights, (o + vec2(2.0, 0.0)) / 80.0);
+	vec4 c = textureGather(heights, (o + vec2(0.0, 2.0)) / 80.0);
+	vec4 d = textureGather(heights, (o + 2.0) / 80.0);
+	rows = mat4(vec4(a.wz, b.wz), vec4(a.xy, b.xy), vec4(c.wz, d.wz), vec4(c.xy, d.xy));
+#endif
+	vec4 columns = rows * wy;
+	return vec3(dot(columns, wx), dot(columns, dx), dot(rows * dy, wx)) * height_scale;
 }
 
 // Near the shore the waves die down.

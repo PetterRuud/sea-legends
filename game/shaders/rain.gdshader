@@ -30,11 +30,15 @@ float drops(vec2 p, vec2 cell, float speed, float tall, float wide, float lean, 
 	float own = dots(vec2(column, seed));
 	float y = p.y / cell.y - TIME * speed * (0.85 + 0.3 * own) / cell.y + own * 37.0;
 	float row = floor(y);
-	vec2 where = vec2(dots(vec2(column + 0.5, row + seed)), dots(vec2(column + 7.5, row - seed)));
+	vec2 where = vec2(dots(vec2(column + 0.5, row + seed)), 0.0);
 	float x = (fract(p.x / cell.x) - 0.2 - 0.6 * where.x) * cell.x;
+	float thick = max(wide, 0.6 * pixel);
+	if (abs(x) >= thick) {
+		return 0.0;
+	}
+	where.y = dots(vec2(column + 7.5, row - seed));
 	float length_now = tall * (0.6 + 0.7 * where.y);
 	float v = (fract(y) - where.y * (1.0 - length_now / cell.y)) * cell.y;
-	float thick = max(wide, 0.6 * pixel);
 	return smoothstep(thick, 0.0, abs(x)) * wide / thick * smoothstep(0.0, length_now * 0.4, v) * smoothstep(length_now, length_now * 0.8, v) * (0.45 + 0.55 * where.x);
 }
 

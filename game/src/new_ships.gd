@@ -147,6 +147,19 @@ func _ready() -> void:
 	_material.set_shader_parameter("view", _view.get_texture())
 
 
+## How far away the last of them is, in metres, with some room; 0 without any. Land behind it need not be known.
+func farthest(data: PackedByteArray, effects: PackedByteArray) -> float:
+	var far := 0.0
+	var ships := data.to_int32_array()
+	for at in range(7, ships.size(), NUMBERS):
+		far = maxf(far, 2 * METRES * ships[at])
+	var things := effects.to_int32_array()
+	for at in range(5, things.size(), NewSmoke.NUMBERS):
+		far = maxf(far, 2 * METRES * things[at])
+	far = maxf(far, maxf(_smoke.farthest(), _pieces.farthest()))
+	return far + 150 if far > 0 else 0.0
+
+
 ## Waits if it is not there yet.
 func _take(file: String) -> Resource:
 	return _files.take(FOLDER + file)
@@ -295,7 +308,7 @@ func move(sky: NewSky, now: PackedFloat32Array) -> void:
 	var mirrored := PackedVector4Array()
 	var shared := {
 		eye = eye, horizon = horizon, roll = roll, canvas = canvas, picture = Vector2(n[0], 200), rest = sky.rest, heights = sky.heights, height_scale = sky.height_scale, eye_at = eye_at,
-		rightward = rightward, forward = forward, ships = float(maxi(count, 1)),
+		rightward = rightward, forward = forward, ships = float(maxi(count, 1)), all_free = sky.all_free, highest = float(sky.highest),
 	}
 	shared.merge(sky.land)
 	var fleet: Array[Ship] = []
@@ -386,13 +399,23 @@ func move(sky: NewSky, now: PackedFloat32Array) -> void:
 	if not _on:
 		_on = true
 		show()
-	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any or _smoke.busy() or _pieces.busy() else SubViewport.UPDATE_ONCE
+	_sun.shadow_enabled = any
 	_fit()
 	if _new_step:
 		_light(sky)
 		_smoke.move(0)
 		_pieces.move(0)
 	_new_step = false
+	_switch()
+
+
+## Draws the view only while something in it is in sight.
+func _switch() -> void:
+	var seen := _smoke.in_sight() or _pieces.in_sight()
+	for id in _ships:
+		seen = seen or _ships[id].node.visible
+	_over.visible = seen
+	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE if seen else SubViewport.UPDATE_DISABLED
 
 
 func _drop(id: int) -> void:
@@ -440,6 +463,7 @@ func _process(delta: float) -> void:
 		_smoke.move(delta)
 		_pieces.move(delta)
 		_light(_sky)
+		_switch()
 
 
 ## The heights of the sea between the places of its map, as in waves.gdshaderinc.

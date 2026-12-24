@@ -141,8 +141,22 @@ func clear() -> void:
 		_foam.multimesh.visible_instance_count = 0
 
 
+func farthest() -> float:
+	var far := 0.0
+	for id in pieces:
+		far = maxf(far, _from_eye(pieces[id].world).y)
+	return far
+
+
 func busy() -> bool:
 	return not pieces.is_empty()
+
+
+func in_sight() -> bool:
+	for node in _shown:
+		if node.multimesh.visible_instance_count:
+			return true
+	return not _shown.is_empty() and _foam.multimesh.visible_instance_count > 0
 
 
 ## The same number for the same piece every time.

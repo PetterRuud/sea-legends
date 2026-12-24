@@ -195,7 +195,7 @@ func _process(delta: float) -> void:
 			sides.visible = _fill_sides and not _sky.visible  # the new sea is not in the picture of the library
 			var ships: PackedByteArray = _game.picture_ships()
 			var effects: PackedByteArray = _game.picture_effects()
-			_land.show_land(_game.picture_land(), _sky, not (ships.is_empty() and effects.is_empty()))
+			_land.show_land(_game.picture_land(), _sky, _ships.farthest(ships, effects))
 			_ships.show_ships(ships, effects, _sky, moved.slice(SHIPS_AT))
 			for rain in _rain:
 				rain.show_rain(_sky, _deck, not deck.is_empty())
@@ -549,9 +549,11 @@ func _open_sea() -> void:
 	_rain = [NewRain.new(false), NewRain.new(true)]
 	_deck = NewDeck.new()
 	var at := _pages.get_index() + 1
-	for node: Control in [_rain[1], _deck, _rain[0], _ships, _land, _sky]:
+	for node: Control in [_land, _ships, _sky, _rain[0], _deck, _rain[1]]:  # the pictures are drawn in this order; the ships and the sea ask that of the land
 		picture.add_child(node)
+	for node: Control in [_rain[1], _deck, _rain[0], _ships, _land, _sky]:
 		picture.move_child(node, at)
+	_deck.below = _sky.materials() + _land.materials()
 	_game.change_deck_art(SEA, true)
 
 

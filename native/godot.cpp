@@ -245,13 +245,14 @@ const Method METHODS[] = {
 		give_text(r, s + "]");
 	} },
 	// The new ground, see land.h; these may be called by another thread than the rest. make_land: an entry of LAND.RES, a Ground::Look and any number of Ground::Spot
-	// as 32-bit numbers; land_part: 0 the heights as 16-bit numbers, 1 the slopes, 2 the cover, 3 the original's heights; land_plants: column, row and a Ground::Sowing.
+	// as 32-bit numbers; land_part: 0 the heights as 16-bit numbers, 1 the slopes, 2 the cover, 3 the original's heights, 4 how high each square is as 32-bit numbers; land_plants: column, row and a Ground::Sowing.
 	{ "make_land", { BYTES, BYTES, BYTES }, INT, [](Game &g, Args a, Ret r) {
 		const auto map = as_bytes(a[0]), look = as_bytes(a[1]), spots = as_bytes(a[2]); Ground::Look l; std::vector<Ground::Spot> s(spots.size() / sizeof(Ground::Spot)); if (look.size() == sizeof l) memcpy(&l, look.data(), sizeof l); if (!s.empty()) memcpy(s.data(), spots.data(), s.size() * sizeof(Ground::Spot));
 		give_int(r, look.size() == sizeof l && g.land.make(map.data(), map.size(), l, s));
 	} },
 	{ "land_part", { INT }, BYTES, [](Game &g, Args a, Ret r) {
 		if (as_int(a[0]) == 0) { const auto &h = g.land.height; auto *p = (u16 *)give_array<BYTES>(r, (s64)h.size() * 2); for (size_t i = 0; i < h.size(); i++) p[i] = Ground::half(h[i]); return; }
+		if (as_int(a[0]) == 4) { const auto h = g.land.highest(); void *p = give_array<BYTES>(r, (s64)h.size() * 4); if (!h.empty()) memcpy(p, h.data(), h.size() * 4); return; }
 		const auto &v = as_int(a[0]) == 1 ? g.land.slope : as_int(a[0]) == 3 ? g.land.map : g.land.cover; void *p = give_array<BYTES>(r, (s64)v.size()); if (!v.empty()) memcpy(p, v.data(), v.size());
 	} },
 	{ "land_plants", { INT, INT, BYTES }, BYTES, [](Game &g, Args a, Ret r) {

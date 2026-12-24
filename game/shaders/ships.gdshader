@@ -37,7 +37,7 @@ float ripple(vec2 p) {
 void fragment() {
 	vec4 c = ship_at(UV);
 	c = vec4(c.rgb * c.a, c.a);
-	if (c.a < 0.99 && count > 0 && !(land_on && textureLod(land_far, UV, 0.0).r > 0.0)) {
+	if (c.a < 0.99 && count > 0) {
 		vec2 at = UV * canvas - vec2(canvas.x * 0.5, 0.0);
 		float level = at.y + roll * at.x;
 		vec4 below = vec4(0.0);
@@ -45,7 +45,7 @@ void fragment() {
 			vec4 m = mirrored[i];
 			float down = level - m.y;
 			float tall = m.z * 0.8;
-			if (down > 0.0 && down < tall && abs(at.x - m.x) < m.z * 2.0 && texture(rest, UV).r < 0.1) {
+			if (down > 0.0 && down < tall && abs(at.x - m.x) < m.z * 2.0 && texture(rest, UV).r < 0.1 && !(land_on && textureLod(land_far, UV, 0.0).r > 0.0)) {
 				float t = down / tall;
 				// The ripples are as large as they look from here: larger when the ship is near.
 				float big = max(m.z / 60.0, 0.5);

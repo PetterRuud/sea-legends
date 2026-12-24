@@ -22,6 +22,9 @@ vec3 ground_at(vec2 grid, vec4 piece) {
 	at -= mod(grid, 2.0) * cell * over;
 	float level = log2(cell / STEP) + over;
 	vec3 r = vec3(at.x, textureLod(heights, at / ACROSS, level).r, at.y);
-	r.y += textureLod(cover, at / ACROSS, max(level - 1.0, 0.0)).r * crowns * (0.35 + 1.3 * cloudy(at / 23.0)) * smoothstep(200.0, 1500.0, away);
+	float wooded = away > 200.0 ? textureLod(cover, at / ACROSS, max(level - 1.0, 0.0)).r : 0.0;
+	if (wooded > 0.0) {
+		r.y += wooded * crowns * (0.35 + 1.3 * cloudy(at / 23.0)) * smoothstep(200.0, 1500.0, away);
+	}
 	return r;
 }

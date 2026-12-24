@@ -204,6 +204,19 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     own `LAND.RES`.
 - Rain (`new_rain.gd`) falls when the original has a storm: a veil under the deck and drops over it, but not over instruments and messages.
   The lanterns at the stern (`shaders/deck.gdshader`) burn from about 19:45 to 5:45, as long as they are whole in the painting.
+- With "New graphics", all of this is drawn anew for every picture of the screen, so nothing is worked out that one does not see. Nothing here changes how it looks:
+  - The sea is drawn in a view of its own (`_sea_view` in `new_sky.gd`) with all lines of the screen, but only half or a third of the pixels across (`SEA_ACROSS`), and laid
+    over the sky (`shaders/sea_over.gdshader`). One looks along the water, so what is as high as a line is many pixels wide. Only the farthest rows (`SEA_ROWS`), where the edge
+    of the waves against the sky is seen, are drawn with every pixel.
+  - The sky works out the slow parts, its direction and colour without clouds, at the corners of a grid. The clouds, stars and noise are for each pixel.
+  - What the deck hides: `game/data/deck/covers.png` says for each painting where it is solid (made from the paintings by `art/deck_covers.py`; run it again after a new painting). `NewDeck.below` are the shaders that
+    ask it, by `hidden()` in `shaders/sky.gdshaderinc`. In the picture of the land the deck comes first and nearest (`shaders/land_deck.gdshader`), so all behind it is left out by the depth.
+    Sky and sea are left out behind solid land as well, once it has come out of the haze.
+  - Pieces of the ground that lie wholly deep in the sea are not drawn (`Ground::highest`, `land_part(4)`). The picture of the distance only has the pieces up to the last ship or smoke (`NewShips.farthest`).
+  - The small world of the ships is drawn only while a ship, smoke or a piece is in sight (`NewShips._switch`), and has shadows only with a ship.
+  - The ground asks only for the textures that have a part in the pixel. The waves are read four heights at a time.
+  - The land costs as much as it has triangles, not pixels. Fewer of them for a smaller picture was tried: far hills change their shape.
+  - After a change to a shader, compare pictures of the same moment with the time stopped (`TIME` too), between two steps of the game as well.
 - With "New graphics", the instruments (keys 1 to 4) and the messages are left out too (`Panel` in `native/wide.h`), bit 256 of `set_deck_art`. Four functions of the game
   draw them, 0x478b0, 0x482e0, 0x49300 and 0x49ff0. They do nothing else, but that the first asks to be taken away when there is no ship; that is kept. The hook is the
   second instruction of each, `mov ebp, esp`, so that nothing takes longer with "New graphics" off. `picture_panels` tells what is on them, from the same places in memory
