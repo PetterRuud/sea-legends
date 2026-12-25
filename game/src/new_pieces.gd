@@ -95,11 +95,8 @@ static func _many(node: MultiMeshInstance3D, mesh: Mesh, most: int, material: Ma
 	return node
 
 
-## The models and their materials, in the background.
+## The models, in the background. No shaders, see files.gd.
 func _make() -> void:
-	_wood.shader = load("res://shaders/pieces.gdshader")
-	_below.shader = load("res://shaders/pieces_below.gdshader")
-	_flat.shader = load("res://shaders/pieces_foam.gdshader")
 	var scene := (load("res://data/pieces/pieces.glb") as PackedScene).instantiate()
 	for kind in KINDS:
 		_made.append(_many(MultiMeshInstance3D.new(), (scene.find_child("piece_%d" % kind) as MeshInstance3D).mesh, MOST, _wood))
@@ -124,6 +121,9 @@ func _ready_to_show(wood: Texture2D) -> bool:
 			add_child(node)
 		_shown = _made.slice(0, KINDS)
 		_made.clear()
+		_wood.shader = load("res://shaders/pieces.gdshader")
+		_below.shader = load("res://shaders/pieces_below.gdshader")
+		_flat.shader = load("res://shaders/pieces_foam.gdshader")
 		_wood.set_shader_parameter("colours", wood)
 		_below.set_shader_parameter("colours", wood)
 	return true

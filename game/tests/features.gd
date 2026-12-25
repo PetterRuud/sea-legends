@@ -1236,6 +1236,10 @@ func _pieces_and_end_guns(game: Object) -> void:
 		var deck: PackedByteArray = game.picture_deck()
 		check("%s has places for two guns" % view[0], deck.size() == 64003 and deck[0] == view[2] and deck[2] >> 4 == 2 and scene._deck._guns == deck[2], deck.slice(0, 3))
 	scene.set_process(false)
+	var others := NewPieces.new()
+	await wait_for(func() -> bool: return WorkerThreadPool.is_task_completed(others._task))
+	check("their thread reads no shaders", others._made.size() > NewPieces.KINDS and others._wood.shader == null)  # that waits for the main thread, which may wait for this one
+	others.free()
 	var swimming: NewPieces = scene._ships._pieces
 	scene._ships.forget()
 	check("nothing swims after loading", not swimming.busy())
