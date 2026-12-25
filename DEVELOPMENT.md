@@ -4,7 +4,8 @@ The player's own `SL.COD` runs in an x86 interpreter written in C++ (`native/`),
 just enough of a DOS PC. What the port adds or corrects is put on top while the game runs; the original's files are only read. How all of it works:
 [docs/runtime.md](docs/runtime.md).
 
-What is left to do is in the [issues](../../issues).
+What is left to do is in the [issues](../../issues). The licence of the port is the GNU General Public License, version 3 ([LICENSE](LICENSE)); every
+download has it as `SeaLegends-LICENSE.txt`.
 
 ## No files of the original
 

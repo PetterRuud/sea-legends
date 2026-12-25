@@ -22,7 +22,7 @@ const HEADERS: PackedStringArray = ["User-Agent: SeaLegends-updater", "Accept: a
 const FILES := {"macOS": "-macOS-universal.zip", "Windows": "-Windows-x64.zip", "Linux": "-Linux-x64.tar.gz"}  # how the names in a release end
 const PROGRAMS := {"macOS": "Sea Legends.app", "Windows": "SeaLegends.exe", "Linux": "SeaLegends.x86_64"}  # what is in them
 const WORK := ".sealegends-update"  # the download, the new files ("new") and the replaced ones ("old")
-const LAUNCHERS := "recomplauncher.json"  # in a release for launchers of games
+const EXTRAS: PackedStringArray = ["recomplauncher.json", "SeaLegends-LICENSE.txt"]  # in a release too, and not needed to play
 const MOST_LINES := 6
 const LONGEST := 1800  # seconds for a download
 
@@ -280,7 +280,7 @@ static func swap(work: String, folder: String, program: String, name_in_release:
 	for name in fresh.get_files() + fresh.get_directories():
 		var target := program if name == name_in_release else folder.path_join(name)
 		var had := _exists(target)
-		if name == LAUNCHERS and not had:
+		if name in EXTRAS and not had:
 			continue  # it would lie among other programs, as in the folder for them on a Mac
 		if had and DirAccess.rename_absolute(target, old.path_join(name)) != OK:
 			_undo(done)

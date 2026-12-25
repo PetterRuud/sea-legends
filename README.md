@@ -144,5 +144,9 @@ Moving a letter key in the settings also affects typing the name of a saved game
 - [docs/changes.md](docs/changes.md): everything that is different from the original
 - [docs/bugs.md](docs/bugs.md): mistakes in the original's code and what was done about them
 
-Sea Legends and its files belong to their owners. This port is made by a player and has nothing to do with them. The parts by others that are in the
-app, and their licences, are listed under "Licences" in the start window.
+## Licence
+
+The port is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)). Parts by others keep their own licences, which are
+listed under "Licences" in the start window and in the `license.txt` beside the pictures, models and fonts.
+
+Sea Legends and its files belong to their owners and are not covered by this. The port is made by a player and has nothing to do with them.

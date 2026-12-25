@@ -2,6 +2,14 @@ extends Control
 ## Start screen: asks for the original game once, then offers to play it in one of the languages on the CD.
 ## With `-- --browse` it shows the backgrounds instead: Left/Right change picture, P swaps palette.
 
+const LICENCE := """This port of Sea Legends is free software: you can pass it on and change it under the terms of the GNU General Public License, version 3, as published by the Free Software Foundation (https://www.gnu.org/licenses/gpl-3.0.html).
+
+It comes without any warranty, not even that it is fit for a particular purpose. The licence has the details.
+
+Its source is at https://github.com/PetterRuud/sea-legends.
+
+Parts by others have their own licences, which follow. The original game belongs to its owners, and none of its files are in the port."""
+
 @onready var picture: TextureRect = $Picture
 @onready var caption: Label = $Caption
 @onready var start: Control = $Start
@@ -111,8 +119,8 @@ func _show_licences() -> void:
 	text.focus_mode = Control.FOCUS_ALL  # the arrows move it
 	text.selection_enabled = true
 	text.add_theme_font_size_override("normal_font_size", 12)
-	text.text = _unwrapped("Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s\n\nPicture filters\n\n%s\n%s\nRepainted pictures (Real-ESRGAN)\n\n%s\n\nLettering (Josefin Slab)\n\n%s\n\nLettering of the book (Quintessential)\n\n%s\n\nThis window\n\n%s\n\nNew ships\n\n%s\n\nThe book of the introduction\n\n%s\n\nIts script (Felipa)\n\n%s" % [
-		Engine.get_license_text(), FileAccess.get_file_as_string("res://data/ymfm_license.txt"),
+	text.text = _unwrapped("This port\n\n%s\n\nGodot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s\n\nPicture filters\n\n%s\n%s\nRepainted pictures (Real-ESRGAN)\n\n%s\n\nLettering (Josefin Slab)\n\n%s\n\nLettering of the book (Quintessential)\n\n%s\n\nThis window\n\n%s\n\nNew ships\n\n%s\n\nThe book of the introduction\n\n%s\n\nIts script (Felipa)\n\n%s" % [
+		LICENCE, Engine.get_license_text(), FileAccess.get_file_as_string("res://data/ymfm_license.txt"),
 		_notice("res://shaders/painted.gdshader"), _notice("res://shaders/outlines.gdshader"),
 		FileAccess.get_file_as_string("res://data/repaint_license.txt"),
 		FileAccess.get_file_as_string("res://data/josefin_slab_license.txt"), FileAccess.get_file_as_string("res://data/quintessential_license.txt"),

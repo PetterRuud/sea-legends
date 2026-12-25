@@ -73,10 +73,12 @@ func _init() -> void:
 
 	Updater.remove(work)
 	write(work.path_join("new/recomplauncher.json"), "new")
+	write(work.path_join("new/SeaLegends-LICENSE.txt"), "new")
 	check("the file for launchers comes only where there was one", Updater.swap(work, game, game.path_join("My game.exe"), "SeaLegends.exe") == "" and not FileAccess.file_exists(game.path_join("recomplauncher.json")))
 	write(game.path_join("recomplauncher.json"), "old")
 	Updater.swap(work, game, game.path_join("My game.exe"), "SeaLegends.exe")
 	check("and there it is new", read(game.path_join("recomplauncher.json")) == "new")
+	check("nor does the licence", not FileAccess.file_exists(game.path_join("SeaLegends-LICENSE.txt")))
 
 	Updater.remove(work)
 	write(work.path_join("new/SeaLegends.exe"), "newer")
