@@ -66,7 +66,7 @@ var _files: Files  # that are the same on all maps
 var _built := false  # what is made of them
 var _task := -1
 var _made: Dictionary = {}  # by the task
-var _much := 0.0  # how much of it is seen: it comes out of the haze when it is ready
+var _much := 0.0  # how much of it is seen: it comes out of the haze if the curtain did not wait until it was ready
 var _ready_to_show := false
 var _wanted := false  # whether the game has it in its picture
 static var first_time := false  # see NewShips
@@ -124,7 +124,7 @@ func _init(game: Object) -> void:
 	_sowing = numbers.to_byte_array()
 
 
-## Reads the files in the background.
+## Reads the files in the background: so that they are there when a battle begins at a coast, after all that every sea needs.
 func prepare() -> void:
 	if _files == null:
 		_files = Files.new([FLAGS] + FILES.map(func(file: String) -> String: return FOLDER + file))
@@ -251,6 +251,21 @@ static func _make_flag() -> ArrayMesh:
 	return tool.commit()
 
 
+## The land of the first picture of a sea, before that is shown: whether its ground is there. If there is none, or it cannot be made, too.
+func expect(data: PackedByteArray) -> bool:
+	if data.is_empty():
+		return true
+	var numbers := data.to_int32_array()
+	if numbers[0] != _map:
+		_begin(numbers)
+	return numbers[0] == _map and _task < 0
+
+
+## Whether the land that belongs into the picture is still missing there. The game waits as well, and so what has to be got ready stays the same.
+func waits() -> bool:
+	return _wanted and not visible and _sky.visible and (_ready_to_show or _task >= 0)
+
+
 ## What `picture_land` of the library returned with the newest picture, after `sky` has got the sea of the same one. behind: how far away the last thing is
 ## that the land could hide, in metres; 0 if there is none.
 func show_land(data: PackedByteArray, sky: NewSky, behind: float) -> void:
@@ -283,7 +298,10 @@ func look() -> void:
 	var n := _sky.numbers
 	var heading := n[5] / 1000.0 * TAU
 	_forward = Vector2(sin(heading), -cos(heading))
+	var before := _eye_place
 	_eye_place = Vector3((n[13] / 65536.0 + n[15]) * PLACE, 1.8 * n[17] * NewShips.METRES, (n[14] / 65536.0 + n[16]) * PLACE)
+	if _eye_place.distance_to(before) > SQUARE:
+		hide()  # another moment was loaded: then all plants there come at once, and it is back in this picture
 	if not visible and (_hidden < 0 or _hidden > UNSEEN):
 		return _sky.set_land({})
 	_look_from(Vector2(2.0 * n[0], 480), n[18] / 65536.0 * 2.4, n[7] * 2.4 / 320, _behind)
@@ -319,8 +337,10 @@ func _look_from(canvas: Vector2, horizon: float, roll: float, behind: float) -> 
 		_sky.set_land({})
 	else:
 		var land := {land_on = true, ground_heights = _made["heights"], land_eye = Vector2(_eye_place.x, _eye_place.z) / PLACE, land_far = _far.get_texture()}
+		if not visible:
+			show()
+			_come_out(1.0 if Curtain.closed else _much)
 		_sky.set_land(land, _game.land_height, _view.get_texture() if _much >= 1 else null)
-		show()
 	_deck.set_shader_parameter("picture", canvas / Vector2(2, 2.4))
 	var real := (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale() * size
 	var wanted := Vector2i((real * minf(1.0, 1600 / maxf(real.y, 1))).round())
@@ -344,6 +364,8 @@ func _begin(numbers: PackedInt32Array) -> void:
 	_ready_to_show = false
 	_much = 0
 	hide()
+	if _sky:
+		_sky.set_land({})  # the ground is no longer to be asked for
 	var archive := GameData.archive("LAND.RES")
 	if archive == null or _map + 1 >= archive.entries.size():
 		return
@@ -398,14 +420,14 @@ func _is_deep(p: Vector3) -> bool:
 
 
 func _process(delta: float) -> void:
-	if _task >= 0 and _files.is_ready() and WorkerThreadPool.is_task_completed(_task):
+	if not _built and _files and _files.is_ready():
+		_built = true
+		_build()
+	if _task >= 0 and _built and WorkerThreadPool.is_task_completed(_task):
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
 		if _made.is_empty():
 			return
-		if not _built:
-			_built = true
-			_build()
 		for m in _materials:
 			if m.shader.resource_path.contains("land_ground"):
 				m.set_shader_parameter("heights", _made["heights"])
@@ -425,15 +447,19 @@ func _process(delta: float) -> void:
 		_view.size = NewShips.SMALL
 		_far.size = NewShips.SMALL
 	if visible and _much < 1:
-		_much = minf(_much + delta * 1.5, 1)
-		_over_material.set_shader_parameter("much", _much)
+		_come_out(minf(_much + delta * 1.5, 1))
+
+
+func _come_out(much: float) -> void:
+	_much = much
+	_over_material.set_shader_parameter("much", much)
 
 
 ## A step of that for each picture of the screen. The last ones draw it already: small first, then as it will be. What the graphics card has never used takes it
 ## longer, and so that is not all in one picture.
 func _get_ready() -> void:
 	if _hidden > 0:
-		if _hidden == NewShips.AHEAD - 1 and Time.get_ticks_msec() < _until:
+		if _hidden == NewShips.AHEAD - 1 and Time.get_ticks_msec() < _until and not Curtain.closed:
 			return
 		_hidden -= 1
 		if _hidden == UNSEEN:

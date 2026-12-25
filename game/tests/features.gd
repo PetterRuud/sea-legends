@@ -415,7 +415,13 @@ func _run() -> void:
 		check("no land on the open sea", game.picture_land().is_empty() and not scene._land.visible)
 		if args.size() > 10:
 			check("loads a battle near land", game.load_state(FileAccess.get_file_as_bytes(args[10])) == "")
+			var bare := [0]  # pictures of the screen with the sea of that battle, but without its land or with only a part of it
+			var watch := func() -> void: bare[0] += int(scene._land._wanted and not Curtain.closed and (not scene._land.visible or scene._land._much < 1))
+			RenderingServer.frame_post_draw.connect(watch)
 			await wait_for(func() -> bool: return scene._land.visible, 20)
+			await wait(0.3)
+			RenderingServer.frame_post_draw.disconnect(watch)
+			check("the land is there from the first picture on", scene._land.visible and bare[0] == 0 and not scene._land_waits, bare)
 			var land: PackedInt32Array = game.picture_land().to_int32_array()
 			check("the land and what stands on it are told", land.size() > 1 and land.size() % scene._land.NUMBERS == 1 and land[0] >= 0, land.size())
 			check("and are new", scene._land.visible and scene._land._standing.size() > 0 and scene._land._plants.size() > 0, [scene._land._standing.size(), scene._land._plants.size()])
@@ -1216,6 +1222,7 @@ func _saves_at_sea(game: Object) -> void:
 	scene.set_process(false)
 	for part: CanvasItem in parts:
 		part.hide()
+	scene._curtain.self_modulate.a = 0  # it would keep the last picture when the sea is hidden
 	sky.set_land({})
 	sky._set_all("all_free", true)
 	var deck_at: Variant = sky._materials[1].get_shader_parameter("deck_at")
@@ -1237,6 +1244,7 @@ func _saves_at_sea(game: Object) -> void:
 		await shot("11_low_%d" % (eye / under))
 	for part: CanvasItem in parts:
 		part.show()
+	scene._curtain.self_modulate.a = 1
 	sky.show()
 	sky._set_all("all_free", sky.all_free)
 	sky._set_all("deck_at", deck_at if deck_at else Vector4.ZERO)

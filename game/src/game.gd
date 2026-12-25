@@ -69,6 +69,7 @@ var _sea_ready := false  # what these need has been read
 var _sea_left := 0.0  # seconds since the sea was near
 var _leaving: Array = []  # what was there for it
 var _waiting: PackedByteArray  # the first picture of the sea, until then
+var _land_waits := false  # then what stands on the land is got ready
 var _loaded := -UNKNOWN_LOADED  # when a game was loaded
 var _unknown := 0  # when a picture began that nothing new was found for, see _original_seen()
 var _pages: NewPages  # the menus, also with "New graphics"
@@ -229,6 +230,9 @@ func _process(delta: float) -> void:
 			_ships.move(_sky, moved.slice(SHIPS_AT))
 			for rain in _rain:
 				rain.look(_sky)
+	if _land_waits != (_land != null and _land.waits()):
+		_land_waits = not _land_waits
+		_update_pause()
 	_play(_game.take_sound())
 	_autosave.update(_game)
 	if not _game.is_running():
@@ -366,7 +370,7 @@ func _close_menu() -> void:
 
 
 func _update_pause() -> void:
-	_game.set_paused(menu.visible or not _focused or not _waiting.is_empty())
+	_game.set_paused(menu.visible or not _focused or not _waiting.is_empty() or _land_waits)
 	if _films:
 		_films.paused = menu.visible or not _focused
 
@@ -586,6 +590,8 @@ func _look_after_sea(delta: float) -> void:
 		_sky.expect(_places.weather())
 	if _ships and _panels:
 		_panels.expect(_ships.kinds())
+	if _ships and _ships.is_ready():
+		_land.prepare()
 	if _panels:
 		_panels.soon = _deck != null
 
@@ -627,7 +633,7 @@ func _take_picture() -> PackedByteArray:
 			var weather := NewSky.weather_of(sea)
 			_sky.expect(weather)
 			_deck.expect(_game.picture_deck())
-			_sea_ready = _sky.has(weather) and _deck.is_ready() and _ships.is_ready() and _papers.has_chart()
+			_sea_ready = _land.expect(_game.picture_land()) and _sky.has(weather) and _deck.is_ready() and _ships.is_ready() and _papers.has_chart()
 			if not _sea_ready:
 				_waiting = pixels
 				_ships.hurry()
@@ -769,6 +775,8 @@ func _original_seen() -> String:
 	for one: Array in [["map of a battle", _battle_map], ["paper", _papers], ["page", _pages], ["place", _places], ["people", _people], ["panels", _panels]]:
 		if one[1].waits():
 			return one[0]
+	if _land_waits:
+		return "land"
 	if NewFrames.waits():
 		return "frame"
 	# Straight after a change of the screen the original's picture may be there in parts, and is not known yet.

@@ -207,8 +207,11 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   heights of the ground near by (0x11c56, 0x1190d), and the stones, trees, houses and forts. `picture_land` tells which of the maps in `LAND.RES`
   it is and what stands on it, with the turn of each thing, and how whole a fort is and whose. Voyages have no such map, and so no land.
   - `native/land.h` makes the ground from the map, which has 800 x 800 places of 32.4 m: heights every 8.1 m, with beaches, a sea floor, hills and
-    mountains. The game itself goes on with its own map, so ships run aground where they always did. That takes 0.3 to 0.9 s, in the
-    background; then the land comes out of the haze.
+    mountains. The game itself goes on with its own map, so ships run aground where they always did. That takes 0.1 to 0.3 s, in the
+    background. Most of it is `carve`, for each point of the land: so that has no branches or calls inside, and does four at a time.
+  - It is there from the first picture on. Before a battle the ground is made (`expect`) while the sea waits for its paintings anyway, and then what stands on it is planted and drawn unseen (`waits`): so long
+    the curtain is closed and the game stands still. The files are read as soon as the ships are ready, near every sea. Only where that takes longer than the curtain waits does the land come out of the haze.
+    When another moment of the same battle is loaded, all plants around the new place come in one picture (`look`).
   - `new_land.gd` shows it in pieces, small ones near by and larger ones far away, whose edges move into each other without steps. The woods are
     planted in squares around the eye, by number, always the same ones. Stones, houses, forts and the trees that stand alone are where the
     original has them, and on the forts is the flag of their country. Below 100 a fort is a ruin. They are as large as the original's pictures of them:
@@ -228,7 +231,7 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     The shader puts the corners in their place itself, so whoever uses it needs the grid and `pixel_size`: in towns and rooms a pixel of its picture is larger than in battles.
   - What the deck hides: `game/data/deck/covers.png` says for each painting where it is solid (made from the paintings by `art/deck_covers.py`; run it again after a new painting). `NewDeck.below` are the shaders that
     ask it, by `hidden()` in `shaders/sky.gdshaderinc`. In the picture of the land the deck comes first and nearest (`shaders/land_deck.gdshader`), so all behind it is left out by the depth.
-    Sky and sea are left out behind solid land as well, once it has come out of the haze.
+    Sky and sea are left out behind solid land as well, unless it is still coming out of the haze.
   - Pieces of the ground that lie wholly deep in the sea are not drawn (`Ground::highest`, `land_part(4)`). The picture of the distance only has the pieces up to the last ship or smoke (`NewShips.farthest`).
   - The small world of the ships is drawn only while a ship, smoke or a piece is in sight (`NewShips._switch`), and has shadows only with a ship.
   - The ground asks only for the textures that have a part in the pixel. The waves are read four heights at a time.
@@ -356,7 +359,7 @@ is made before anybody can know what is on it. So:
   about 65 MB. The name of a file has a version, and a hash of what it was made from. What is not there yet is painted ahead in quiet moments, with 40% of a frame's time: first what is near the place
   one is in, then the men of the sword fights, then everything else. After 6 or 7 minutes in towns (M1 Pro) nothing is left. At sea, in
   fights and during films nothing is painted ahead (`Painter.resting`), but for the two of the fight that is on.
-- Usual waits: 50 to 150 ms for a place, a page or a film whose pictures are kept, 1.3 s for a place that nobody has painted yet, up to 1.2 s for the first battle or voyage.
+- Usual waits: 50 to 150 ms for a place, a page or a film whose pictures are kept, 1.3 s for a place that nobody has painted yet, up to 1.2 s for the first battle or voyage (2 s at a coast), 0.6 to 0.9 s for a later battle at another coast.
 - The game draws on the screen itself, line by line. A 640x480 picture that is not that of the look before, 8 ms ago, may be from the middle of that. It is only taken when it is the same twice, or after 6 looks
   (`Machine::drawing`, only in the port, not in the headless player). A menu page with squares that are nothing known is left out for up to 8 looks (`Pages::unfinished`), as papers are.
 - To test it: let everything that is the original's have one colour (give `show_picture` other pixels) and look at every frame that is drawn.

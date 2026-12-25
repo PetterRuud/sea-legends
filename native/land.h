@@ -27,9 +27,9 @@ public:
 		std::vector<float> h; if (!read(d, size, h)) return false; map.assign(h.begin(), h.end());
 		// Steps of the heights are smoothed away, more where one step is a high one.
 		std::vector<float> soft = blurred(h, 1.2f), softer = blurred(h, 3.0f); for (size_t i = 0; i < soft.size(); i++) soft[i] += (softer[i] - soft[i]) * clip((soft[i] - 135) / 30);
-		std::vector<float> first((size_t)N * N); height.assign((size_t)N * N, 0);
+		std::vector<float> first((size_t)N * N); const std::vector<Stripes> stripes = all_stripes(); height.assign((size_t)N * N, 0);
 		rows(N, [&](int y) { for (int x = 0; x < N; x++) first[(size_t)y * N + x] = rise(between(soft, (x + 0.5f) / FINE - 0.5f, (y + 0.5f) / FINE - 0.5f), x, y, look); });
-		rows(N, [&](int y) { for (int x = 0; x < N; x++) height[(size_t)y * N + x] = carve(first, x, y, look); });
+		rows(N, [&](int y) { for (int x = 0; x < N; x++) height[(size_t)y * N + x] = carve(first, stripes, x, y, look); });
 		std::vector<float>().swap(first); std::vector<u8> free((size_t)N * N, 255); for (const Spot &s : spots) level(s, free);
 		slope.assign((size_t)N * N * 2, 128); cover.assign((size_t)COVER * COVER * 3, 0);
 		rows(N, [&](int y) { for (int x = 0; x < N; x++) {
@@ -135,17 +135,38 @@ private:
 		float r = 0, a = 1, t = 0, w = 1; for (int k = 0; k < 5; k++, a *= 0.5f) { float v = clip(1 - std::fabs(noise(x, y, 170.0f / (1 << k), 131 + k) * 1.6f)); v *= v; r += a * v * w; w = clip(v * 1.6f); t += a; }
 		return z + (r / t - 0.36f) * (10 + 0.62f * z) * tall * look.peaks;
 	}
+	static float falls(float x) { // e to the power of -x, for x from 0 to 40: a power of two in the exponent of the number, and the rest of it
+		x *= -1.44269504f; const int whole = (int)x; x = (x - whole) * 0.69314718f; const float rest = 1 + x * (1 + x * (0.5f + x * (1 / 6.0f + x * (1 / 24.0f + x * (1 / 120.0f + x / 720))))); u32 b; memcpy(&b, &rest, 4); b += (u32)whole << 23; float r; memcpy(&r, &b, 4); return r;
+	}
+	// Where the stripes of `carve` begin, one in every cell of each of its sizes.
+	struct Stripes { int wide = 0; std::vector<float> x, y; };
+	static std::vector<Stripes> all_stripes() {
+		std::vector<Stripes> all(5); int cell = 80;
+		for (int o = 0; o < 5; o++, cell /= 2) {
+			Stripes &s = all[o]; s.wide = N / cell + 4; s.x.resize((size_t)s.wide * s.wide); s.y.resize(s.x.size());
+			for (int j = 0; j < s.wide; j++) for (int i = 0; i < s.wide; i++) s.x[(size_t)j * s.wide + i] = (chance(i - 1, j - 1, o * 2 + 11) - 0.5f) * 0.9f, s.y[(size_t)j * s.wide + i] = (chance(i - 1, j - 1, o * 2 + 12) - 0.5f) * 0.9f;
+		}
+		return all;
+	}
 	// Stripes that run down the slopes, after the eroded noise of Clay John; then small unevenness, cliffs and beaches.
-	static float carve(const std::vector<float> &v, int x, int y, const Look &look) {
+	static float carve(const std::vector<float> &v, const std::vector<Stripes> &stripes, int x, int y, const Look &look) {
 		float z = v[(size_t)y * N + x]; if (z <= 0) return z;
 		const float gx = (at(v, x + 2, y) - at(v, x - 2, y)) / (4 * STEP), gy = (at(v, x, y + 2) - at(v, x, y - 2)) / (4 * STEP), s = std::sqrt(gx * gx + gy * gy), low = clip(z / 12), high = clip(z / 90);
 		if (s > 0.01f && z > 4) {
 			float hx = 0, hy = 0, total = 0, a = 1, cell = 80;
 			for (int o = 0; o < 5; o++, a *= 0.5f, cell *= 0.5f) {
 				float wx = gy / s + hx, wy = -gx / s + hy; const float l = std::sqrt(wx * wx + wy * wy); if (l > 1) wx /= l, wy /= l;
-				const float px = x / cell, py = y / cell; const int ix = (int)px, iy = (int)py; const float fx = px - ix, fy = py - iy; float va = 0, vb = 0, all = 0;
-				for (int q = -1; q < 3; q++) for (int p = -1; p < 3; p++) { const float ox = p - fx + (chance(ix + p, iy + q, o * 2 + 11) - 0.5f) * 0.9f, oy = q - fy + (chance(ix + p, iy + q, o * 2 + 12) - 0.5f) * 0.9f, w = std::exp(-2 * (ox * ox + oy * oy)), m = (ox * wx + oy * wy) * 6.2831853f; va += std::cos(m) * w; vb += std::sin(m) * w; all += w; }
-				total += a * va / all; hx += vb / all * wx * a * 1.2f; hy += vb / all * wy * a * 1.2f;
+				const float px = x / cell, py = y / cell; const int ix = (int)px, iy = (int)py; const float fx = px - ix, fy = py - iy; float wave[4] = {}, slant[4] = {}, weight[4] = {};
+				for (int q = 0; q < 4; q++) { // four at a time, without calls or branches: this is most of the work for a map
+					const float *jx = stripes[o].x.data() + (size_t)(iy + q) * stripes[o].wide + ix, *jy = stripes[o].y.data() + (size_t)(iy + q) * stripes[o].wide + ix;
+					for (int p = 0; p < 4; p++) {
+						const float ox = jx[p] + p - 1 - fx, oy = jy[p] + q - 1 - fy, w = falls(2 * (ox * ox + oy * oy)); float m = ox * wx + oy * wy; m = (m - (float)((int)(m + 64.5f) - 64)) * 3.14159265f;
+						const float n = m * m, sine = m * (1 + n * (-1 / 6.0f + n * (1 / 120.0f + n * (-1 / 5040.0f + n / 362880)))), cosine = 1 + n * (-0.5f + n * (1 / 24.0f + n * (-1 / 720.0f + n * (1 / 40320.0f - n / 3628800))));
+						wave[p] += (1 - 2 * sine * sine) * w; slant[p] += 2 * sine * cosine * w; weight[p] += w;
+					}
+				}
+				const float all = weight[0] + weight[1] + weight[2] + weight[3], va = (wave[0] + wave[1] + wave[2] + wave[3]) / all, vb = (slant[0] + slant[1] + slant[2] + slant[3]) / all;
+				total += a * va; hx += vb * wx * a * 1.2f; hy += vb * wy * a * 1.2f;
 			}
 			z += total * s / std::sqrt(1 + s * s / 0.49f) * 0.13f * look.rough * 80 * STEP * clip((z - 4) / 30);
 		}
