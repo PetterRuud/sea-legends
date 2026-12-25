@@ -29,7 +29,7 @@ The game folder is enough to play. Speech, cutscenes, German and French are on t
 2. Start it and choose the folder that holds your copy. It only asks the first time, and it only reads there: saved games go to a folder of their own.
 3. Press Play.
 
-The apps are not signed by a known developer, so a Mac that downloaded one wants you to allow it once, in System Settings, Privacy & Security.
+The Mac app of a release is signed and checked by Apple. One from the workflow runs is not: allow it once, in System Settings, Privacy & Security.
 
 When there is a newer version the start window says so, and can put it in and start again. For this it asks GitHub when it opens; you can turn that off
 in the settings.
