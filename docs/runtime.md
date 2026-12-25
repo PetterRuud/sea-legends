@@ -561,6 +561,8 @@ The letter, the ship's log, the book at the start, the treasure maps, the two ma
 - `game/tests/library.gd`: the library loads; needs no original files.
 - `game/tests/updater.gd`: versions, releases and the exchange of the files; needs no original files and no network.
 - `game/tests/features.gd`: everything the port adds.
+- `game/tests/pictures.gd`: every shader, the painter, and battles at sea with made-up numbers, drawn without the original game. For trying another system or graphics card; before a
+  release GitHub Actions runs it on Windows (Direct3D 12) and Linux (Vulkan), and opens the app there. Also by hand: `gh workflow run build.yml`.
 - The other files in `game/tests/`: loaders and the script interpreter against the original files, and a run of the game in Godot.
 - `tools/anr.py`, `tools/land.py`, `tools/save.py`: check whole files.
 - `tools/dosbox_capture.sh` and `tools/compare_picture.py`: compare the port with the original in DOSBox-X.
