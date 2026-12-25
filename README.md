@@ -24,12 +24,11 @@ The game folder is enough to play. Speech, cutscenes, German and French are on t
 
 ## Play
 
-1. Get the app for your system. There is no release yet: every push builds the apps, as `SeaLegends-macos`, `-windows` and `-linux` in the
-   [workflow runs](../../actions/workflows/build.yml), for those signed in to GitHub. Or [build it yourself](DEVELOPMENT.md).
+1. Download the file for your system from the [releases](../../releases) and unpack it. Or [build it yourself](DEVELOPMENT.md).
 2. Start it and choose the folder that holds your copy. It only asks the first time, and it only reads there: saved games go to a folder of their own.
 3. Press Play.
 
-The Mac app of a release is signed and checked by Apple. One from the workflow runs is not: allow it once, in System Settings, Privacy & Security.
+Windows may say that it does not know the program: choose "More info", then "Run anyway". The Mac app is signed and checked by Apple.
 
 When there is a newer version the start window says so, and can put it in and start again. For this it asks GitHub when it opens; you can turn that off
 in the settings.
