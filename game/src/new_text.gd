@@ -84,6 +84,11 @@ func texts() -> Array:
 	return _runs.map(func(run: Dictionary) -> String: return run.text)
 
 
+## What is written in this part of the picture.
+func words(within: Rect2) -> String:
+	return " ".join(_runs.filter(func(run: Dictionary) -> bool: return within.has_point(run.at + Vector2(run.width, _ground[run.font]) / 2)).map(func(run: Dictionary) -> String: return run.text))
+
+
 ## `moved` can say for the place of each line how far it is moved, or LEAVE_OUT.
 func draw(on: CanvasItem, moved := Callable()) -> void:
 	if _font_capital == 0:
@@ -100,11 +105,12 @@ func draw(on: CanvasItem, moved := Callable()) -> void:
 		var size := ceili(scale * SIZE)  # sizes are whole numbers, so it is made a little smaller
 		var small := scale * SIZE / size
 		var on_scroll := scrolls.any(func(scroll: Rect2) -> bool: return scroll.has_point(run.at))
+		var lit := NewHover.at(Rect2(run.at, Vector2(run.width, _ground[run.font])))
 		for layer in 2:
-			if layer == 0 and (on_scroll or not run.shaded):
+			if layer == 0 and (on_scroll or not run.shaded and lit == 0):
 				continue
 			on.draw_set_transform(at + (Vector2(0.75, 0.9) if layer == 0 else Vector2.ZERO), 0, Vector2(small * squeeze, small))
-			on.draw_string(_font, Vector2.ZERO, run.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(run.shade, 0.8) if layer == 0 else ink if on_scroll else run.colour)
+			on.draw_string(_font, Vector2.ZERO, run.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(run.shade, 0.8 if run.shaded else 0.0).lerp(NewHover.BEHIND, lit) if layer == 0 else ink if on_scroll else run.colour.lerp(NewHover.LETTERS, lit))
 	on.draw_set_transform(Vector2.ZERO)
 
 

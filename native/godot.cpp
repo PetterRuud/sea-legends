@@ -216,6 +216,8 @@ const Method METHODS[] = {
 		const auto &p = g.p->pointer; float *d = (float *)give_array<VECTORS>(r, p.shape >= 0 ? 4 : 0); if (p.shape < 0) return;
 		int i = 0; for (int v : { p.shape, p.x, p.y, p.w, p.h }) d[i++] = (float)v; for (float t : p.tint) d[i++] = t * 256;
 	} },
+	// What this pointer is over, if a click there hits text, see hover.h: a Hover::Kind, x, y, width, height, 0. Empty when nothing.
+	{ "picture_target", {}, VECTORS, [](Game &g, Args, Ret r) { const auto &t = g.p->target; float *d = (float *)give_array<VECTORS>(r, t.kind ? 3 : 0); if (t.kind) for (int v : { t.kind, t.x, t.y, t.w, t.h, 0 }) *d++ = (float)v; } },
 	// The map of a battle, see battle_map.h: how many pixels of the original wider the new one is at each side, or -1 when there is none.
 	{ "set_battle_map", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_map((int)as_int(a[0])); } },
 	// What it shows in the newest picture; empty while it is closed. 43 numbers of 32 bits: those of View in their order and how many things; 9 for each thing; then the

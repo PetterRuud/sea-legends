@@ -72,6 +72,7 @@ var _films: NewFilms  # with "New graphics" or subtitles
 var _panels: NewPanels  # with "New graphics", and so is this
 var _pointers: NewPointers
 var _papers: NewPapers  # with "New graphics"
+var _hover: NewHover  # and this
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -185,6 +186,8 @@ func _process(delta: float) -> void:
 			_people.show_people(_game.picture_people())
 		if _icons:
 			_icons.show_picture(_game.picture_icons(), _game.picture_texts())
+		if _hover:
+			_hover.show_target(_game.picture_target(), _icons.text if _icons else null)
 		if _deck:
 			var deck: PackedByteArray = _game.picture_deck()
 			_deck.show_deck(deck)
@@ -337,6 +340,7 @@ func _close_menu() -> void:
 	_prepare_papers()
 	_prepare_deck()
 	_prepare_pages()
+	_prepare_hover()
 	_prepare_duel()
 	_prepare_panels()
 	_prepare_battle_map()
@@ -488,7 +492,7 @@ func _prepare_places() -> void:
 		_places = null
 
 
-## Under everything else that lies over the picture. Until its pictures are read, the original's pages stay.
+## Over the towns and rooms, where boxes lie too, and under everything else. Until its pictures are read, the original's pages stay.
 func _prepare_pages() -> void:
 	var on: bool = GameData.setting("new_graphics", false)
 	if on == (_pages != null):
@@ -496,11 +500,27 @@ func _prepare_pages() -> void:
 	if on:
 		_pages = NewPages.new(_game, _painter)
 		picture.add_child(_pages)
-		picture.move_child(_pages, 0)
+		picture.move_child(_pages, _places.get_index() + 1)
 	else:
 		_game.set_pages(PackedByteArray())
 		_pages.queue_free()
 		_pages = null
+
+
+func _prepare_hover() -> void:
+	if (_people != null) == (_hover != null):
+		return
+	if _people:
+		_hover = NewHover.new()
+		_hover.changed.connect(func() -> void:
+			if _icons:
+				_icons.queue_redraw()
+			if _pages:
+				_pages.redraw_words())
+		add_child(_hover)
+	else:
+		_hover.queue_free()
+		_hover = null
 
 
 func _prepare_deck() -> void:

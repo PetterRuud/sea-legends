@@ -1,12 +1,13 @@
 # The mouse pointers for "New graphics": game/data/panels/pointers.webp, the original's 31 signs in its colours, drawn new. Two steps:
-#   blender -b --factory-startup -P art/pointers.py -- <folder for the parts>        makes the 22 that are different, all in one picture
+#   blender -b --factory-startup -P art/pointers.py -- <folder for the parts>        makes those that are different, most in one picture
 #   uv run --with numpy,pillow,scipy python art/pointers.py <folder of the parts>     gives them their dark edge, and nine of them once more a white one for dark places
 # In pointers.webp the 31 are in the order of the original's files, as the library counts them: 8 in a row, each in 45x35 of the original's pixels (640x480), one of which is
-# EACH pixels here. Every shape fills the original's width and height, so that the point that counts stays where it was: 2 pixels from the upper left corner of its cell begins its picture.
-# A pixel is .1 units in the models. Everything is made here by number, partly by art/icons.py; nothing is from the original but the sizes.
+# EACH pixels here. Every shape fills the original's width and height, so that the point that counts stays where it was: FROM the upper left corner of its cell begins its picture.
+# A pixel is .1 units in the models. All but the hand is made here by number, partly by art/icons.py; nothing is from the original but the sizes.
+# The hand (art/hand.webp) is a picture of a model that was made with Tripo for this port: from above, as the original's, only turned, cut at the wrist and made lighter.
 import math, os, random, sys
 
-CELL, COLS, PER = (5.4, 3.6), 6, 90; HERE = os.path.dirname(os.path.abspath(__file__)); EACH = 5; pi = math.pi
+CELL, COLS, PER = (5.4, 3.6), 6, 90; HERE = os.path.dirname(os.path.abspath(__file__)); EACH = 5; FROM = (5, 2); pi = math.pi
 SIZE = dict(normal=(14, 22), take=(18, 27), lens=(24, 17), speech=(23, 18), exit=(26, 22), pen=(23, 23), view=(22, 14), disable=(14, 14), ship=(24, 19), bag=(21, 16), fight=(23, 13), fighta=(23, 22), follow=(39, 19), attack=(13, 16), arrup=(12, 22), arrdn=(12, 22),
 	pgup=(21, 22), pgdn=(21, 22), move=(22, 20), wait=(10, 20), textcur=(5, 20), inf=(21, 21))
 ORDER = list(SIZE); WHITE = 'view exit lens normal ship speech take wait disable'.split()  # these again, with a white edge, one pixel larger on all sides; they come before "inf"
@@ -16,16 +17,32 @@ def pack(folder):
 	import numpy as np
 	from PIL import Image
 	from scipy.ndimage import distance_transform_edt as edt
-	from io import BytesIO
-	grow = lambda a, r: Image.fromarray((np.clip(r + .5 - edt(np.asarray(a) < 128), 0, 1) * 255).astype('u1')); parts = Image.open(folder + '/pointers.png').convert('RGBA'); E = 9
+	grow = lambda a, r: Image.fromarray((np.clip(r + .5 - edt(np.asarray(a) < 128), 0, 1) * 255).astype('u1')); parts = Image.open(folder + '/pointers.png').convert('RGBA'); E = 20
+	own = dict(take=Image.open(os.path.join(HERE, 'hand.webp')).convert('RGBA'), attack=Image.open(folder + '/attack.png'), inf=Image.open(folder + '/inf.png'), textcur=stroke(40))
 	out = Image.new('RGBA', (8 * 45 * EACH, 4 * 35 * EACH)); names = [(n, False) for n in ORDER[:-1]] + [(n, True) for n in WHITE] + [('inf', False)]
 	for k, (n, white) in enumerate(names):
-		w, h = SIZE[n]; c = ORDER.index(n); x, y = c % COLS * 486 + 45, c // COLS * 324 + 45; i = parts.crop((x - 24, y - 24, x + w * E + 24, y + h * E + 24)); i = i.crop(i.getchannel('A').point(lambda q: 255 * (q > 100)).getbbox())
-		s = min((w * E - 2 * E) / i.width, (h * E - 2 * E) / i.height); i = i.resize((max(1, round(i.width * s)), max(1, round(i.height * s))), Image.LANCZOS); corner = n in ('normal', 'pen', 'attack'); at = 2 + white  # these three have their point in the corner
-		p = Image.new('RGBA', (45 * E, 35 * E)); p.paste(i, (at * E + (E if corner else (w * E - i.width) // 2), at * E + (E if corner else (h * E - i.height) // 2))); b = Image.new('RGBA', p.size); a = p.getchannel('A')
-		if white: b.paste((236, 236, 236, 255), (0, 0), grow(a, 2 * E))
-		dark = Image.new('RGBA', p.size, (12, 8, 6, 255)); dark.putalpha(grow(a, E)); b.alpha_composite(dark); b.alpha_composite(p); out.paste(b.resize((45 * EACH, 35 * EACH), Image.LANCZOS), (k % 8 * 45 * EACH, k // 8 * 35 * EACH))
+		w, h = SIZE[n]; c = ORDER.index(n); x, y = c % COLS * 486 + 45, c // COLS * 324 + 45; i = own.get(n) or parts.crop((x - 24, y - 24, x + w * 9 + 24, y + h * 9 + 24)); i = i.crop(i.getchannel('A').point(lambda q: 255 * (q > 100)).getbbox())
+		edge = .85 if n == 'take' else 0 if n == 'textcur' else 1; s = min((w - 2 * edge) * E / i.width, (h - 2 * edge) * E / i.height); i = i.resize((max(1, round(i.width * s)), max(1, round(i.height * s))), Image.LANCZOS)
+		dx = edge * E if n in ('normal', 'pen', 'attack') else (w * E - i.width) / 2; dy = (h * E - i.height) / 2  # these three have their point in the corner
+		if n == 'take': top = np.nonzero(np.asarray(i)[E // 2, :, 3] > 128)[0]; dx, dy = 5.7 * E - top.mean(), edge * E  # the tip of its finger is the point that counts
+		p = Image.new('RGBA', (45 * E, 35 * E)); p.paste(i, (round((FROM[0] + white) * E + dx), round((FROM[1] + white) * E + dy))); b = Image.new('RGBA', p.size); a = p.getchannel('A')
+		if white: b.paste((236, 236, 236, 255), (0, 0), grow(a, (1 + edge) * E))
+		if edge: dark = Image.new('RGBA', p.size, (12, 8, 6, 255)); dark.putalpha(grow(a, edge * E)); b.alpha_composite(dark)
+		b.alpha_composite(p); out.paste(b.resize((45 * EACH, 35 * EACH), Image.LANCZOS), (k % 8 * 45 * EACH, k // 8 * 35 * EACH))
 	f = os.path.join(HERE, '../game/data/panels/pointers.webp'); os.makedirs(os.path.dirname(f), exist_ok=True); out.save(f, quality=92, alpha_quality=100, method=6); print(out.size, os.path.getsize(f) // 1024, 'KB')
+
+
+def stroke(k):
+	"""The mark for writing: a thin line with open ends, white above and black below, as it must be seen on light and dark paper. k: pixels for one of the original's."""
+	import numpy as np
+	from PIL import Image, ImageDraw
+	m = Image.new('L', (5 * k, 20 * k)); d = ImageDraw.Draw(m); t = .95 * k
+	for a, b in (((2.5, 2.2), (2.5, 17.8)), ((2.5, 2.4), (.55, .5)), ((2.5, 2.4), (4.45, .5)), ((2.5, 17.6), (.55, 19.5)), ((2.5, 17.6), (4.45, 19.5))):
+		d.line([a[0] * k, a[1] * k, b[0] * k, b[1] * k], fill=255, width=round(t))
+		for x, y in (a, b): d.ellipse([x * k - t / 2, y * k - t / 2, x * k + t / 2, y * k + t / 2], fill=255)
+	q = np.clip((np.arange(m.height) / k - 3) / 13.5, 0, 1); a = np.zeros((m.height, m.width, 4), 'u1')
+	for c, v in enumerate(((214, 255, 8), (255, 236, 8), (255, 222, 8))): a[..., c] = np.interp(q, [0, .12, 1], v)[:, None]
+	a[..., 3] = np.asarray(m); return Image.fromarray(a)
 
 
 if 'bpy' not in sys.modules and not sys.argv[0].lower().endswith('blender'):
@@ -78,16 +95,6 @@ def tube(points, radii, mat, flat=1.0, steps=24, per=10):
 	o = finish(mesh('tube', v, f), mat, 0, True); o.modifiers.clear(); return o
 
 
-def melt(objects, mat, size=.03, soft=6):
-	"""Joins them to one skin."""
-	for o in bpy.data.objects: o.select_set(False)
-	for o in objects: o.select_set(True)
-	bpy.context.view_layer.objects.active = objects[0]; bpy.ops.object.join(); o = bpy.context.object
-	m = o.modifiers.new('r', 'REMESH'); m.mode, m.voxel_size, m.use_smooth_shade = 'VOXEL', size, True
-	s = o.modifiers.new('s', 'SMOOTH'); s.iterations, s.factor = soft, .6
-	o.data.materials.clear(); o.data.materials.append(mat); return o
-
-
 def field(x0, x1, y0, y1, height, colour, rough=.4, n=150, coat=.3):
 	"""A skin given as height(x, y) with colour(x, y), in pixels of the original; None: nothing there."""
 	nx, ny = n, int(n * (y1 - y0) / (x1 - x0)); at = {}; v, col, f = [], [], []
@@ -133,24 +140,6 @@ def move():
 		a = pi / 2 * k; u, w = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0)); L = 1.08 if k % 2 == 0 else .98
 		q += [c + u * .17 - w * .17, c + u * (L - .46) - w * .17, c + u * (L - .5) - w * .48, c + u * L, c + u * (L - .5) + w * .48, c + u * (L - .46) + w * .17]
 	slab([(p.x, p.y) for p in q], 0, .3, m, .08)
-
-
-def take():
-	def skin_(n, l, p):
-		x, y = noise(n, l, 3.5), noise(n, l, 16); r = ramp(n, [(.3, (.30, .115, .05)), (.55, (.46, .20, .095)), (.75, (.56, .27, .14))]); l.new(x.outputs[0], r.inputs[0]); l.new(r.outputs[0], p.inputs['Base Color'])
-		p.inputs['Roughness'].default_value = .5; p.inputs['Subsurface Weight'].default_value = .12; p.inputs['Subsurface Radius'].default_value = (.08, .03, .015); bump(n, l, y.outputs[0], p, .12)
-	skin = plain(c6(45, 29, 15), .55)
-	p, nails_ = [], []
-	# little finger to first finger: foot, first joint, second joint, tip (pixels), thickness
-	for f, r in (([(4.9, 13.2), (4.2, 9.6), (3.8, 6.8), (3.7, 4.3)], 1.42), ([(7.8, 12.6), (7.5, 8.0), (7.3, 4.8), (7.3, 1.9)], 1.62), ([(10.8, 12.6), (11.0, 8.2), (11.1, 5.2), (11.2, 2.4)], 1.66), ([(13.6, 13.4), (14.3, 9.8), (14.8, 7.2), (15.2, 4.9)], 1.52)):
-		k = [f[0], ((f[0][0] + f[1][0]) / 2, (f[0][1] + f[1][1]) / 2), f[1], ((f[1][0] + f[2][0]) / 2, (f[1][1] + f[2][1]) / 2), f[2], ((f[2][0] + f[3][0]) / 2, (f[2][1] + f[3][1]) / 2), f[3]]; z = (.34, .40, .45, .42, .41, .37, .31); w = (1.12, .96, 1.07, .92, 1.0, .92, .74)
-		p.append(tube([P(x, y, h) for (x, y), h in zip(k, z)], [r / 10 * q for q in w], skin)); d = Vector(P(*f[3])) - Vector(P(*f[2])); nails_.append((Vector(P(f[3][0], f[3][1] + .25, .31 + r / 10 * .52)), math.atan2(d.y, d.x) - pi / 2, r / 10 * .60))
-	p.append(tube([P(9.2, 11.6, .28), P(9.6, 14.5, .31), P(9.9, 18.5, .31), P(10.0, 22, .28), P(10.1, 25.8, .26)], [.52, .63, .61, .54, .52], skin, .52))
-	p.append(tube([P(10.4, 19.4, .20), P(8.2, 18.6, .32), P(5.4, 17.0, .40), P(3.4, 15.2, .41), P(2.0, 13.4, .38)], [.28, .27, .23, .20, .145], skin))
-	for x in (4.9, 7.8, 10.8, 13.6): p.append(tube([P(x + (9.6 - x) * .1, 13.4, .43), P(x + (9.6 - x) * .28, 17.0, .46)], [.13, .07], skin))  # sinews and knuckles
-	melt(p, skin, .022, 3); nail = plain(c6(58, 46, 34), .4)
-	nails_.append((Vector(P(2.35, 14.1, .50)), .72, .105))
-	for at, turn, w in nails_: lathe([(w * math.sin(q), .045 * math.cos(q)) for q in [pi / 2 * i / 8 for i in range(9)]], nail, at, (0, 0, turn), 24).scale = (.85, 1.25, 1)
 
 
 def lens():
@@ -309,13 +298,6 @@ def fighta():
 		a = pi / 2 * k; rod((.45 + .16 * math.cos(a), -.45 + .16 * math.sin(a), .3), (.45 + .46 * math.cos(a), -.45 + .46 * math.sin(a), .3), .05, m)
 
 
-def attack():
-	"""A sabre with a broad blade, as the original's."""
-	steel = plain(c6(54, 58, 60), .3, .2, .4); hilt = plain(c6(26, 26, 60), .35, 0, .4)
-	flat(bow_((.5, .5), (2.2, 6.4), (7.2, 11.4), 12) + bow_((9.4, 9.6), (4.6, 5.4), (.5, .5), 12), .06, .22, steel, .05)
-	flat([(5.6, 12.6), (10.6, 8.4), (11.6, 9.6), (6.6, 13.8)], .04, .34, hilt, .06); tube([P(8.8, 11.2, .2), P(10.4, 13, .2), P(12.2, 15.2, .2)], [.10, .09, .11], hilt)
-
-
 def wait():
 	m = wood_(); b = plain(c6(20, 20, 58), .3, 0, .6)
 	for y in (1.6, 18.4): slab([(p[0], p[1]) for p in (P(.5, y - 1.3), P(9.5, y - 1.3), P(9.5, y + 1.3), P(.5, y + 1.3))], 0, .5, m, .1)
@@ -323,27 +305,57 @@ def wait():
 	lathe([(max(.05, .36 * (1 - math.exp(-abs(t - .5) * 9)) * (1 if abs(t - .5) < .42 else .93)), t * 1.44) for t in [i / 48 for i in range(49)]], b, P(5, 17.2, .28), (-pi / 2, 0, 0), 40).rotation_euler = (-pi / 2, 0, 0)
 
 
-def textcur():
-	m = plain((.75, .82, .82), .4)
-	rod(P(2.5, 2.4, .2), P(2.5, 17.6, .2), .045, m)
-	for y, s in ((2.6, -1), (17.4, 1)):
-		for k in (-1, 1): rod(P(2.5, y, .2), P(2.5 + 2.0 * k, y + 2.0 * s, .2), .045, m)
+def attack():
+	"""A sabre with a blade that gets broader and an open guard, its point in the upper left corner."""
+	steel, blue, pale = plain((.92, .95, .95), .4, 0, .2), plain((.16, .16, .75), .35, 0, .5), plain((.45, .45, .95), .35, 0, .5); A, B, C = (1.3, .7), (2.0, 7.2), (9.0, 12.6); n = 40; v, f = [], []
+	for i in range(n + 1):
+		t = i / n; x, y = [(1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c for a, b, c in zip(A, B, C)]; dx, dy = [2 * (1 - t) * (b - a) + 2 * t * (c - b) for a, b, c in zip(A, B, C)]; l = math.hypot(dx, dy); nx, ny = -dy / l, dx / l; w = 1.2 * min(1, t / .22) ** .7 * (1 - .12 * t)
+		v += [P(x + nx * w * .75, y + ny * w * .75, .05), P(x - nx * w * .1, y - ny * w * .1, .05 + .16 * w), P(x - nx * w * 1.05, y - ny * w * 1.05, .05)]
+	for a in range(0, 3 * n, 3): f += [(a, a + 3, a + 4, a + 1), (a + 1, a + 4, a + 5, a + 2)]
+	finish(mesh('blade', v, f), steel, 0, False).modifiers.clear()
+	tube([P(7.0, 14.9, .25), P(8.3, 14.5, .3), P(9.6, 12.9, .34), P(11.0, 11.4, .3), P(11.6, 9.9, .25)], [.085, .075, .095, .075, .085], pale); tube([P(9.6, 12.9, .3), P(11.2, 14.3, .3), P(12.4, 15.4, .3)], [.09, .10, .125], blue)
 
 
-def inf(): group(I['info'], 10.5, 10.5, 17.0, tilt(12, .3).to_euler(), .3)
+def inf():
+	"""An open scroll that stands, with a question mark on it."""
+	paper, ink = plain((.70, .70, .98), .6), plain((.01, .10, .14), .6); r, H, W, n = 3.7, 9.0, 11.0, 60
+	def roll(cy, cz, a0): return [(cy + r * (1 - .62 * (i / n) ** .9) * math.cos(a0 - 2.7 * pi * i / n), cz + r * (1 - .62 * (i / n) ** .9) * math.sin(a0 - 2.7 * pi * i / n)) for i in range(n + 1)]  # from the outside in
+	line = roll(-r, 0, 0)[::-1] + [(0, H * k / 12) for k in range(1, 12)] + roll(r, H, pi); v = [p for y, z in line for p in ((-W / 20, y / 10, z / 10), (W / 20, y / 10, z / 10))]
+	o = finish(mesh('paper', v, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(line) - 1)]), paper, 0, True); o.modifiers.clear(); m = o.modifiers.new('s', 'SOLIDIFY'); m.thickness, m.offset = .045, 0
+	c = bpy.data.curves.new('q', 'FONT'); c.body, c.size, c.align_x, c.extrude, c.offset = '?', 1.15, 'CENTER', .01, .035; c.font = bpy.data.fonts.load(os.path.join(HERE, '../game/data/josefin_slab.ttf')); q = bpy.data.objects.new('q', c); q.data.materials.append(ink)
+	q.rotation_euler, q.location, q.scale = (pi / 2, 0, 0), (.06, -.05, .20), (1.25, 1, 1); bpy.context.collection.objects.link(q)
 
 
-clear(); bpy.ops.preferences.addon_enable(module='cycles'); random.seed(4)
+def ready(s, samples):
+	s.render.engine = 'CYCLES'; bpy.ops.preferences.addon_enable(module='cycles'); p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'METAL'; p.get_devices()
+	for d in p.devices: d.use = True
+	s.cycles.device, s.cycles.samples, s.cycles.use_denoising, s.render.film_transparent = 'GPU', samples, True, True
+
+
+def alone(name, view, sky):
+	"""A picture of its own for one, seen from there; light from the upper left."""
+	clear(); globals()[name](); bpy.context.view_layer.update(); s = bpy.context.scene; ready(s, 48); s.render.resolution_x = s.render.resolution_y = 800; s.view_settings.look, s.view_settings.exposure = 'None', 0; s.view_settings.view_transform = 'Standard'
+	g = bpy.context.evaluated_depsgraph_get(); p = []
+	for o in s.objects:
+		if o.type in ('MESH', 'FONT', 'CURVE'): e = o.evaluated_get(g); p += [o.matrix_world @ x.co for x in e.to_mesh().vertices]; e.to_mesh_clear()
+	d = Vector(view).normalized(); r = (-d).to_track_quat('-Z', 'Y').to_matrix().to_4x4() if abs(d.z) < .99 else Matrix.Identity(4); p = [r.inverted() @ x for x in p]; lo, hi = [min(x[i] for x in p) for i in range(3)], [max(x[i] for x in p) for i in range(3)]
+	c = bpy.data.cameras.new('c'); c.type, c.ortho_scale, c.clip_end = 'ORTHO', max(hi[0] - lo[0], hi[1] - lo[1]) * 1.05, 50; o = bpy.data.objects.new('c', c); o.matrix_world = r @ Matrix.Translation(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2] + 5)); bpy.context.collection.objects.link(o); s.camera = o
+	w = bpy.data.worlds.new('w'); w.use_nodes = True; b = w.node_tree.nodes['Background']; b.inputs[0].default_value, b.inputs[1].default_value = (*sky, 1), .5; s.world = w
+	for power, at, size in ((4.4, (-.75, .6, .8), .15), (.6, (1, -.2, .6), .3)):
+		l = bpy.data.lights.new('l', 'SUN'); l.energy, l.angle = power, size; o = bpy.data.objects.new('l', l); o.rotation_euler = (-(r.to_3x3() @ Vector(at))).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o)
+	s.render.filepath = os.path.abspath(ARGS[0]) + f'/{name}.png'; bpy.ops.render.render(write_still=True)
+
+
+clear(); random.seed(4)
 for k, name in enumerate(ORDER):
+	if name in ('take', 'attack', 'textcur', 'inf'): continue  # these have pictures of their own
 	old = set(bpy.data.objects); globals()[name](); bpy.context.view_layer.update(); at = Vector((k % COLS * CELL[0] + .5, -(k // COLS) * CELL[1] - .5, 0))
 	for o in set(bpy.data.objects) - old:
 		if o.parent is None: o.matrix_world = Matrix.Translation(at) @ o.matrix_world
-wide, high = COLS * CELL[0], 4 * CELL[1]; t = Vector((wide / 2, -high / 2, 0)); k = wide / 14; s = bpy.context.scene; s.render.engine = 'CYCLES'; pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'METAL'; pr.get_devices()
-for d in pr.devices: d.use = True
-s.cycles.device, s.cycles.samples, s.cycles.use_denoising = 'GPU', 96, True; s.render.film_transparent = True; s.render.resolution_x, s.render.resolution_y = round(wide * PER), round(high * PER); s.view_settings.view_transform, s.view_settings.look, s.view_settings.exposure = 'AgX', 'AgX - Medium High Contrast', .35
+wide, high = COLS * CELL[0], 4 * CELL[1]; t = Vector((wide / 2, -high / 2, 0)); k = wide / 14; s = bpy.context.scene; ready(s, 96); s.render.resolution_x, s.render.resolution_y = round(wide * PER), round(high * PER); s.view_settings.view_transform, s.view_settings.look, s.view_settings.exposure = 'AgX', 'AgX - Medium High Contrast', .35
 c = bpy.data.cameras.new('c'); c.type, c.ortho_scale, c.clip_end = 'ORTHO', wide, 500; o = bpy.data.objects.new('c', c); o.location = t + Vector((0, 0, 40)); bpy.context.collection.objects.link(o); s.camera = o
 for at, power, colour, size in [((-8, 10, 13), 3300, (1, .9, .76), 4), ((9, -4, 12), 500, (.75, .85, 1), 6), ((0, 16, 5), 900, (1, .88, .7), 4)]:
 	d = bpy.data.lights.new('l', 'AREA'); d.energy, d.color, d.size = power * k * k, colour, size * k; q = bpy.data.objects.new('l', d); q.location = t + Vector(at) * k; q.rotation_euler = (-Vector(at)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(q)
 wo = bpy.data.worlds.new('w'); wo.use_nodes = True; n, l = wo.node_tree.nodes, wo.node_tree.links; x, g = n.new('ShaderNodeTexCoord'), n.new('ShaderNodeTexNoise'); r = ramp(n, [(.35, (.05, .04, .035)), (.5, (.32, .27, .22)), (.66, (.95, .88, .75))])
 g.inputs['Scale'].default_value, g.inputs['Detail'].default_value = 1.3, 2; l.new(x.outputs['Generated'], g.inputs['Vector']); l.new(g.outputs[0], r.inputs[0]); l.new(r.outputs[0], n['Background'].inputs[0]); n['Background'].inputs[1].default_value = 1; s.world = wo
-s.render.filepath = os.path.abspath(ARGS[0]) + '/pointers.png'; bpy.ops.render.render(write_still=True); print('MADE pointers')
+s.render.filepath = os.path.abspath(ARGS[0]) + '/pointers.png'; bpy.ops.render.render(write_still=True); alone('attack', (0, 0, 1), (.5, .55, .65)); alone('inf', (-1, -1, .34), (.45, .5, .9)); print('MADE pointers')
