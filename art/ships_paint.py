@@ -1,22 +1,10 @@
-"""Makes the textures of the ships in game/data/ships: the wood of the hulls from the free ship models of Poly Haven (CC0), canvas and flags from scratch.
-usage: uv run --with numpy,pillow,scipy python ships_paint.py <folder with the Poly Haven models>"""
+"""Makes the canvas and the flags of the ships in game/data/ships, from scratch.
+usage: uv run --with numpy,pillow,scipy python ships_paint.py"""
 import sys,os,math,numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 from scipy.ndimage import gaussian_filter
-P=sys.argv[1]; O=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../game/data/ships/'); rng=np.random.default_rng(7)
+O=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../game/data/ships/'); rng=np.random.default_rng(7)
 def save(a,n,q=90): Image.fromarray((np.clip(a,0,1)*255+.5).astype(np.uint8)).save(O+n+'.webp',quality=q,method=6); print(n,a.shape,os.path.getsize(O+n+'.webp')//1024,'KB')
-def pics(model,part):
-    r=lambda k:np.asarray(Image.open(f'{P}/{model}/textures/{model}_{part}_{k}_2k.jpg').convert('RGB')).astype(np.float32)/255
-    c,n,a=r('diff'),r('nor_gl'),r('arm'); return c*(.35+.65*a[...,:1]),n   # the corners into which little light falls are darker already
-c,n=pics('dutch_ship_large_01','hull'); save(c,'dutch_colour'); save(n,'dutch_normal',94)
-# The five pictures of the pinnace in one, see atlas() in ships.py.
-C=np.zeros((2048,4096,3),np.float32); N=C.copy()
-for k,p in enumerate(['hull','aft','details','deck','interior']):
-    c,n=pics('ship_pinnace',p)
-    if not k: C[:,:2048],N[:,:2048]=c,n; continue
-    k-=1; h=lambda a:a.reshape(1024,2,1024,2,3).mean((1,3)); y,x=k//2*1024,2048+k%2*1024; C[y:y+1024,x:x+1024],N[y:y+1024,x:x+1024]=h(c),h(n)
-f=lambda a:np.asarray(Image.fromarray((a*255).astype(np.uint8)).resize((3072,1536),Image.LANCZOS)).astype(np.float32)/255
-save(f(C),'pinnace_colour'); save(f(N),'pinnace_normal',94)
 def noise(size,cells,seed):
     r=np.random.default_rng(seed); a=np.zeros((size,size),np.float32); much=1
     for c in cells:

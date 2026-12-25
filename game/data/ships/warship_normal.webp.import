@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b3hkmkm0lhrb2"
-path="res://.godot/imported/dutch_normal.webp-f0267d3f1b695480823a2ddb5198f31c.ctex"
+uid="uid://dijn7q8btlx2h"
+path="res://.godot/imported/warship_normal.webp-32d5ecbfe23bcf263eefaad171ec354b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://data/ships/dutch_normal.webp"
-dest_files=["res://.godot/imported/dutch_normal.webp-f0267d3f1b695480823a2ddb5198f31c.ctex"]
+source_file="res://data/ships/warship_normal.webp"
+dest_files=["res://.godot/imported/warship_normal.webp-32d5ecbfe23bcf263eefaad171ec354b.ctex"]
 
 [params]
 

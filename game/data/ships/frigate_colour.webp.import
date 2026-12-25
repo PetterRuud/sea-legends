@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://yo5gv404okgq"
-path="res://.godot/imported/dutch_colour.webp-dd94bfc3a91cfbb543fd80ef96c76ccc.ctex"
+uid="uid://dgngnj6ar3ivj"
+path="res://.godot/imported/frigate_colour.webp-f7e265d3877ba2e088f43527b86e262f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://data/ships/dutch_colour.webp"
-dest_files=["res://.godot/imported/dutch_colour.webp-dd94bfc3a91cfbb543fd80ef96c76ccc.ctex"]
+source_file="res://data/ships/frigate_colour.webp"
+dest_files=["res://.godot/imported/frigate_colour.webp-f7e265d3877ba2e088f43527b86e262f.ctex"]
 
 [params]
 

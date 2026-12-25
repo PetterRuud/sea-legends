@@ -9,7 +9,7 @@ const ART := 32  # for set_deck_art
 ## In the order of the game.
 const NAMES: Array[String] = ["warship", "hooker", "pinnace", "galleon", "fluyt", "pink", "batship", "brig", "frigate", "wargal"]
 const FOLDER := "res://data/ships/"
-const PICTURES: Array[String] = ["dutch_colour.webp", "dutch_normal.webp", "pinnace_colour.webp", "pinnace_normal.webp", "canvas.webp", "flags.webp", "boat_wood.webp", "boat_wood_normal.webp", "boat_crew.webp", "boat_crew_normal.webp"]
+const PICTURES: Array[String] = ["canvas.webp", "flags.webp", "boat_wood.webp", "boat_wood_normal.webp", "boat_crew.webp", "boat_crew_normal.webp"]
 const BOAT := 10  # the kind of the rowing boats
 const STROKE := 8.0  # steps of the game for one stroke of the oars, as the original's four pictures take
 const STEP := 0.125  # seconds
@@ -29,29 +29,29 @@ const FIRST_TIME := 5000  # milliseconds for it, when the system has never made 
 const REST := 3.0  # seconds without any until it is so small
 ## Where the lanterns hang: the middle of each glow in the models. To ask the mesh for it would make everything wait for the graphics card.
 const LAMPS: Dictionary[String, Array] = {
-	warship = [Vector3(-2.393856525, 13.960021973, 26.896337509), Vector3(-0.000036478, 14.79679966, 27.007137299), Vector3(2.393856525, 13.960021973, 26.896337509)],
-	hooker = [Vector3(0.367747515, 5.136501789, 17.967699051)],
-	pinnace = [Vector3(0.525941491, 12.643578529, 27.249214172)],
-	galleon = [Vector3(0.624815404, 17.722204208, 29.732757568)],
-	fluyt = [Vector3(0.507026672, 10.8642416, 23.77063179)],
-	pink = [Vector3(0.336154431, 4.873436451, 11.100708008)],
-	batship = [Vector3(-2.84570241, 18.155353546, 34.08757019), Vector3(-0.000043392, 19.206541061, 34.229969025), Vector3(2.84570241, 18.155353546, 34.08757019)],
-	brig = [Vector3(0.395283103, 6.347980022, 19.903953552)],
-	frigate = [Vector3(-1.81832087, 7.829623699, 23.927080154), Vector3(1.81832087, 7.829623699, 23.927080154)],
-	wargal = [Vector3(-2.570786953, 18.835027695, 27.418510437), Vector3(2.570786953, 18.835027695, 27.418510437)],
+	warship = [Vector3(-2.89, 11.8511, 26.53), Vector3(0, 13.7839, 25.8), Vector3(2.89, 11.8511, 26.53)],
+	hooker = [Vector3(0, 3.9298, 17.5)],
+	pinnace = [Vector3(1.65, 11.2311, 27.1)],
+	galleon = [Vector3(0, 15.6839, 28.98)],
+	fluyt = [Vector3(1.35, 9.5183, 23.85)],
+	pink = [Vector3(0.474, 4.2498, 11.15)],
+	batship = [Vector3(-1.6616, 17.9743, 36.1307), Vector3(0, 19.0255, 36.2731), Vector3(1.6616, 17.9743, 36.1307)],
+	brig = [Vector3(0.749, 4.9255, 19.6)],
+	frigate = [Vector3(-2.3, 7.0183, 23.9), Vector3(2.3, 7.0183, 23.9)],
+	wargal = [Vector3(-3.3, 15.1311, 26.88), Vector3(3.3, 15.1311, 26.88)],
 }
-## The colours of the original's ships: the stain of the wood, how much of it, how light; paint of the upper parts and where it is (1 is the rail); the rail.
+## How light the hull of each class is, and the colour of its pennants, as the original's ships have them.
 const COLOURS := {
-	warship = {stain = Color(0.52, 0.33, 0.14), stained = 0.6, strength = 0.72, edge = Color(0.85, 0.42, 0.10), edged = 0.85, pennant = Color(0.55, 0.85, 0.85)},
-	hooker = {stain = Color(0.78, 0.46, 0.18), stained = 0.65, strength = 1.25, edge = Color(0.72, 0.05, 0.04), edged = 0.95, pennant = Color(0.8, 0.2, 0.15)},
-	pinnace = {stain = Color(0.60, 0.36, 0.14), stained = 0.6, strength = 0.8, edge = Color(0.72, 0.36, 0.10), edged = 0.6, pennant = Color(0.8, 0.2, 0.15)},
-	galleon = {stain = Color(0.93, 0.58, 0.32), stained = 0.7, strength = 1.35, edge = Color(0.80, 0.55, 0.30), edged = 0.5, pennant = Color(0.50, 0.78, 0.88)},
-	fluyt = {stain = Color(0.90, 0.60, 0.38), stained = 0.65, strength = 1.6, upper = Color(0.50, 0.55, 0.55), upper_at = Vector2(0.80, 0.90), edge = Color(0.16, 0.42, 0.18), edged = 0.7, pennant = Color(0.18, 0.58, 0.16)},
-	pink = {stain = Color(0.88, 0.54, 0.26), stained = 0.7, strength = 1.5, edge = Color(0.90, 0.66, 0.42), edged = 0.5, pennant = Color(0.85, 0.16, 0.14)},
-	batship = {stain = Color(0.90, 0.56, 0.22), stained = 0.5, strength = 1.45, upper = Color(0.10, 0.62, 0.66), upper_at = Vector2(0.70, 0.86), edge = Color(0.95, 0.74, 0.18), edged = 0.9, pennant = Color(0.52, 0.80, 0.90)},
-	brig = {stain = Color(0.86, 0.54, 0.28), stained = 0.7, strength = 1.5, edge = Color(0.90, 0.68, 0.48), edged = 0.5, pennant = Color(0.22, 0.60, 0.18)},
-	frigate = {stain = Color(0.84, 0.50, 0.24), stained = 0.6, strength = 1.35, upper = Color(0.86, 0.46, 0.38), upper_at = Vector2(0.66, 0.84), edge = Color(0.88, 0.58, 0.36), edged = 0.6, pennant = Color(0.52, 0.78, 0.86)},
-	wargal = {stain = Color(0.80, 0.48, 0.22), stained = 0.6, strength = 1.25, upper = Color(0.10, 0.32, 0.56), upper_at = Vector2(0.86, 3.0), edge = Color(0.85, 0.50, 0.22), edged = 0.0, pennant = Color(0.18, 0.55, 0.16)},
+	warship = {strength = 1.2, pennant = Color(0.55, 0.85, 0.85)},
+	hooker = {strength = 1.2, pennant = Color(0.8, 0.2, 0.15)},
+	pinnace = {strength = 1.2, pennant = Color(0.8, 0.2, 0.15)},
+	galleon = {strength = 1.2, pennant = Color(0.50, 0.78, 0.88)},
+	fluyt = {strength = 1.2, pennant = Color(0.18, 0.58, 0.16)},
+	pink = {strength = 1.2, pennant = Color(0.85, 0.16, 0.14)},
+	batship = {strength = 1.2, pennant = Color(0.52, 0.80, 0.90)},
+	brig = {strength = 1.2, pennant = Color(0.22, 0.60, 0.18)},
+	frigate = {strength = 1.2, pennant = Color(0.52, 0.78, 0.86)},
+	wargal = {strength = 1.2, pennant = Color(0.18, 0.55, 0.16)},
 }
 
 class Ship:
@@ -142,7 +142,7 @@ func _init() -> void:
 			_shaders[SHADERS[part]] = load("res://shaders/%s.gdshader" % SHADERS[part])
 	var models: Array[String] = ["boat.glb"]
 	for model in NAMES:
-		models.append(model + ".glb")
+		models.append_array([model + ".glb", model + "_colour.webp", model + "_normal.webp"])
 	_files.want((models + PICTURES).map(func(file: String) -> String: return FOLDER + file))
 	_smoke.prepare()
 
@@ -232,18 +232,15 @@ func _make(kind: int) -> Ship:
 	scene.free()
 	var colours: Dictionary = COLOURS[NAMES[kind]]
 	var lamps := PackedVector3Array(LAMPS[NAMES[kind]])
-	var hull := "pinnace" if kind == 6 or kind == 8 else "dutch"
 	for i in made.node.mesh.get_surface_count():
 		var part := made.node.mesh.surface_get_material(i).resource_name
 		var m := ShaderMaterial.new()
 		m.shader = _shaders[SHADERS[part]]
 		match part:
 			"hull":
-				m.set_shader_parameter("colours", _take(hull + "_colour.webp"))
-				m.set_shader_parameter("bumps", _take(hull + "_normal.webp"))
-				for c: String in colours:
-					if c != "pennant":
-						m.set_shader_parameter(c, colours[c])
+				m.set_shader_parameter("colours", _take(NAMES[kind] + "_colour.webp"))
+				m.set_shader_parameter("bumps", _take(NAMES[kind] + "_normal.webp"))
+				m.set_shader_parameter("strength", colours["strength"])
 			"sail":
 				m.set_shader_parameter("canvas_cloth", _take("canvas.webp"))
 				m.set_shader_parameter("colour", Color(1.12, 1.12, 1.12))
