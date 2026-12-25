@@ -134,6 +134,9 @@ func _run() -> void:
 
 	# A damaged quick save must not harm the running game.
 	check("damaged save is refused", game.load_state(game.save_state().slice(0, 5000000)) != "", game.load_state(PackedByteArray([1, 2, 3])))
+	var damaged: PackedByteArray = game.save_state()
+	damaged[damaged.size() / 2] ^= 1
+	check("so is one with a single wrong bit", game.load_state(damaged) != "", game.load_state(damaged))
 	await wait_for(func() -> bool: return game.is_running() == 1, 5)
 	check("and the game goes on", game.is_running() == 1)
 

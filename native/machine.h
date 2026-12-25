@@ -66,16 +66,17 @@ public:
 	// Runs the game for this much of its own time.
 	void run_ms(double n) { double end = us_ + n * 1000; while (us_ < end && !quit) { try { slice(std::min(end, us_ + 250)); } catch (Quit &q) { quit = true; exit_code = q.code; } } catch_up(); }
 
+	static constexpr char ID[] = "Sea Legends quick save 2"; // 1 is the same without the number at the end, see State::seal
 	// Everything the game is doing at this moment. Only between calls of run_ms.
 	std::vector<u8> snapshot() {
 		for (int i = 0; wide_.active() && !quit && i < 20000; i++) run_ms(0.25); // not while the code is changed for a wide picture; that takes a moment
 		wide_.stop(); const bool duel = duel_.save_begins(); duel_.remove();
-		wide_.remove(); notes_.remove(); crew_.remove(); deadline.remove(); repairs.remove(); moments.remove(); scripts_.remove(); battle_map.remove(); papers.remove(); State s; state(s); wide_.insert(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); duel_.insert(); if (duel) duel_.save_ends(vram_.data()); battle_map.insert(); papers.insert(); return std::move(s.data);
+		wide_.remove(); notes_.remove(); crew_.remove(); deadline.remove(); repairs.remove(); moments.remove(); scripts_.remove(); battle_map.remove(); papers.remove(); State s; state(s); s.seal(); wide_.insert(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); duel_.insert(); if (duel) duel_.save_ends(vram_.data()); battle_map.insert(); papers.insert(); return std::move(s.data);
 	}
 	// Continues from a snapshot. When it cannot be used, this throws and nothing has changed.
 	void resume(std::vector<u8> d) {
 		std::vector<u8> before = snapshot(); auto files = std::move(open_); open_.clear();
-		try { State s(std::move(d)); state(s); if (!s.finished()) throw std::runtime_error("The quick save is damaged."); }
+		try { if (d.size() > sizeof ID && d[sizeof ID - 2] != '1' && !State::open(d)) throw std::runtime_error("The quick save is damaged."); State s(std::move(d)); state(s); if (!s.finished()) throw std::runtime_error("The quick save is damaged."); }
 		catch (...) { State s(std::move(before)); state(s); open_ = std::move(files); wide_.reset(); notes_.reset(); crew_.reset(); deadline.reset(); repairs.reset(); moments.reset(); scripts_.reset(); duel_.reset(); battle_map.reset(); papers.reset(); throw; }
 		for (int i = 0; i < 128; i++) if (down_[i]) key((u8)(i | 0x80)); // nobody holds these keys any more
 		wide_.reset(); notes_.reset(); crew_.reset(); deadline.reset(); repairs.reset(); moments.reset(); scripts_.reset(); before_box_.clear(); duel_.reset(); battle_map.reset(); papers.reset(); fix(RECRUITS, recruits); fix_bugs(); // the snapshot has the code as it was then
@@ -236,7 +237,7 @@ private:
 	std::map<std::string, int> odd_; bool down_[128] = {}; double skip_at_ = 0;
 
 	void state(State &s) {
-		static constexpr char ID[] = "Sea Legends quick save 1"; char id[sizeof ID]; memcpy(id, ID, sizeof ID); s(id); if (memcmp(id, ID, sizeof ID)) throw std::runtime_error("The quick save is from another version.");
+		char id[sizeof ID]; memcpy(id, ID, sizeof ID); s(id); if (id[sizeof ID - 2] == '1') id[sizeof ID - 2] = '2'; if (memcmp(id, ID, sizeof ID)) throw std::runtime_error("The quick save is from another version.");
 		u32 n = (u32)open_.size(); s(n);
 		if (s.saving) for (auto &[h, f] : open_) { int number = h; s(number, f->dos, f->pos); }
 		else for (u32 i = 0; i < n; i++) { int h; std::string dos; s64 pos; s(h, dos, pos); auto f = drives.open(dos); if (!f) throw std::runtime_error("A file the quick save needs is missing: " + dos); f->pos = pos; open_[h] = std::move(f); }

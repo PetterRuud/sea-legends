@@ -84,7 +84,8 @@ The game's thread must do little, above all while the game only waits, and still
 A quick save is a snapshot of the whole machine: memory, processor, screen, sound card and open files. It works in the middle of
 a battle or a sentence. Continuing from one gives exactly the same picture and sound as never having stopped; tested in the
 introduction, a church and a sea battle. A snapshot only fits the version of the port that made it when the list in `state()`
-is unchanged: change the number in its `ID` whenever that list changes. The game's own saves are not affected.
+is unchanged: change the number in its `ID` whenever that list changes. The game's own saves are not affected. At its end is a sum of all of it: a damaged file
+is refused before any of it is used. Those with `ID` 1 have none and are still read.
 
 Autosaves (`game/src/autosave.gd`) are the same, three files in turn, compressed and written on another thread. `moments.h` puts
 `int 0xfb` at the start of four functions of the original (`town_process_enter`, `start_battle`, `process_room` and `sl_start_screen`) to
