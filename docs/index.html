@@ -1,0 +1,232 @@
+<!doctype html>
+<!--
+	The web page of the port, https://petterruud.github.io/sea-legends/. .github/workflows/pages.yml publishes this file, images/ and fonts/ as they are.
+	It loads nothing from others. The script at the end asks GitHub for the latest release and puts in its version and files, so a release needs no
+	change here. Until there is one, the page says so.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sea Legends</title>
+<meta name="description" content="The pirate game of 1996, on the computers of today. For Windows, macOS and Linux, with your own copy of the original.">
+<meta name="theme-color" content="#04101f">
+<link rel="canonical" href="https://petterruud.github.io/sea-legends/">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sea Legends">
+<meta property="og:description" content="The pirate game of 1996, on the computers of today. For Windows, macOS and Linux, with your own copy of the original.">
+<meta property="og:url" content="https://petterruud.github.io/sea-legends/">
+<meta property="og:image" content="https://petterruud.github.io/sea-legends/images/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/josefin_slab.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* The start window of the port, as wide as the page: its painting, the golden words on the sea, and below them the page in the dark of the deep. */
+@font-face { font-family: "Josefin Slab"; src: url(fonts/josefin_slab.woff2) format("woff2"); font-weight: 100 700; font-display: swap; }
+:root { color-scheme: dark; --deep: #04101f; --ink: #d9dde0; --soft: #a3b3c1; --gold: #ffcf7a; --lit: #fff1cf; --diamond: #f0a63c; --line: rgba(255, 207, 122, .2); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--deep); color: var(--ink); font: 600 20px/1.42 "Josefin Slab", Rockwell, Georgia, serif; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, ol, figure { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--gold); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { color: var(--lit); }
+a:focus-visible { outline: 2px solid var(--lit); outline-offset: 5px; border-radius: 2px; }
+h2, h3, .new b { color: var(--gold); font-weight: 700; line-height: 1.2; }
+h2 { font-size: 34px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 23px; margin-bottom: 4px; }
+p + p { margin-top: 12px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
+
+.top { position: relative; isolation: isolate; display: flex; min-height: min(860px, 52vw); }
+.top picture { position: absolute; inset: 0; z-index: -2; }
+.top picture img { width: 100%; height: 100%; object-fit: cover; object-position: 60% 45%; }
+.top::after { content: ""; position: absolute; inset: auto 0 0; height: 46%; z-index: -1; background: linear-gradient(transparent, rgba(4, 16, 31, .55) 55%, var(--deep)); }
+.top .wrap { width: 100%; display: flex; flex-direction: column; padding-top: 34px; padding-bottom: 34px; }
+.logo { width: min(430px, 36vw); margin-left: -22px; }
+.say { max-width: 15em; margin: 4px 0 24px 22px; color: #14283d; font-size: clamp(19px, 2vw, 25px); font-weight: 700; line-height: 1.25; text-wrap: balance; }
+.top nav { margin-top: auto; padding-left: 22px; }
+.get { display: flex; flex-wrap: wrap; gap: 10px 48px; }
+.get a { position: relative; color: #ffd58c; font-size: 38px; font-weight: 700; line-height: 1.1; text-decoration: none; }
+.get small { display: block; margin-top: 2px; color: var(--soft); font-size: 17px; font-weight: 600; }
+.get a::before, .get a::after { content: ""; position: absolute; top: .45em; left: -23px; width: 9px; height: 9px; background: var(--diamond); transform: rotate(45deg); opacity: 0; }
+.get a::after { left: calc(var(--word, 100%) + 13px); }
+.get a[href]:is(:hover, :focus-visible, .mine) { color: var(--lit); }
+.get a[href]:is(:hover, :focus-visible)::before, .get a[href]:is(:hover, :focus-visible)::after, .get:not(:has(a:hover, a:focus-visible)) a.mine[href]::before, .get:not(:has(a:hover, a:focus-visible)) a.mine[href]::after { opacity: 1; }
+.get a:not([href]) { color: rgba(255, 213, 140, .6); }
+.version { margin-top: 18px; color: var(--soft); font-size: 18px; }
+.version a { display: inline-block; margin-left: 16px; }
+
+.intro { padding: 58px 0 54px; text-align: center; font-size: 24px; }
+.intro p { max-width: 35em; margin-inline: auto; text-wrap: pretty; }
+.pictures { display: grid; grid-template-columns: repeat(6, 1fr); gap: 26px 22px; }
+.pictures li { grid-column: span 2; }
+.pictures .half { grid-column: span 3; }
+.pictures .whole { grid-column: 1 / -1; }
+.pictures img { width: 100%; border-radius: 3px; }
+figcaption { margin-top: 8px; color: var(--soft); font-size: 18px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 54px 76px; padding-top: 74px; }
+.new li { padding: 9px 0; border-top: 1px solid var(--line); }
+.new li:first-child { border-top: 0; padding-top: 0; }
+.new b { display: block; font-size: 22px; }
+.shops { margin: 12px 0; }
+.shops li { position: relative; padding: 5px 0 5px 24px; }
+.shops li::before { content: ""; position: absolute; left: 3px; top: 14px; width: 8px; height: 8px; background: var(--diamond); transform: rotate(45deg); }
+.steps { margin-top: 12px; counter-reset: step; }
+.steps li { position: relative; padding: 5px 0 5px 34px; counter-increment: step; }
+.steps li::before { content: counter(step); position: absolute; left: 0; top: 0; color: var(--diamond); font-size: 29px; font-weight: 700; line-height: 1.3; }
+.install { padding-top: 66px; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 44px; }
+footer.wrap { padding-top: 84px; padding-bottom: 54px; text-align: center; color: var(--soft); font-size: 18px; }
+footer ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 32px; margin-bottom: 18px; font-size: 21px; }
+footer p { max-width: 44em; margin-inline: auto; text-wrap: balance; }
+
+@media (max-width: 860px) {
+	.two, .three { grid-template-columns: 1fr; }
+	.get { gap: 10px 44px; }
+	.get a { font-size: 30px; }
+}
+@media (max-width: 600px) { /* as the start window itself: the ship in the middle, the words below it on the sea */
+	body { font-size: 19px; }
+	.wrap { padding: 0 20px; }
+	.top picture { inset: 0 0 auto; }
+	.top picture img { height: auto; aspect-ratio: 882 / 1314; }
+	.top::after { inset: 0; height: auto; background: linear-gradient(transparent 85vw, rgba(4, 16, 31, .4) 120vw, var(--deep) 148vw); }
+	.top .wrap { align-items: center; padding-top: 4.5vw; padding-bottom: 10px; text-align: center; }
+	.logo { width: 48vw; margin: 0; }
+	.say { max-width: 14em; margin: 82vw 0 0; color: var(--ink); font-size: 23px; }
+	.top nav { margin-top: 24px; padding: 0; }
+	.get { justify-content: center; gap: 10px 32px; }
+	.get a { font-size: 27px; }
+	.get a::before { left: -17px; }
+	.get a::after { left: auto; right: -17px; }
+	.get a::before, .get a::after { width: 7px; height: 7px; }
+	.get small { font-size: 15px; }
+	.intro { padding: 44px 0; font-size: 21px; }
+	.pictures li, .pictures .half { grid-column: 1 / -1; }
+	.two { padding-top: 58px; }
+	h2 { font-size: 30px; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+	<picture>
+		<source media="(max-width: 600px)" srcset="images/painting_tall.webp">
+		<img src="images/painting.webp" width="2012" height="1012" fetchpriority="high" alt="An English ship of the line under sail in the evening">
+	</picture>
+	<div class="wrap">
+		<h1><img class="logo" src="images/logo.webp" width="1048" height="659" alt="Sea Legends"></h1>
+		<p class="say">The pirate game of 1996, on the computers of today</p>
+		<nav aria-label="Download">
+			<div class="get">
+				<a id="windows" href="https://github.com/PetterRuud/sea-legends/releases/latest"><span>Windows</span><small>zip</small></a>
+				<a id="mac" href="https://github.com/PetterRuud/sea-legends/releases/latest"><span>macOS</span><small>zip</small></a>
+				<a id="linux" href="https://github.com/PetterRuud/sea-legends/releases/latest"><span>Linux</span><small>tar.gz</small></a>
+			</div>
+			<p class="version" id="version">Free, for your own copy of the original</p>
+		</nav>
+	</div>
+</header>
+
+<main class="wrap">
+	<div class="intro">
+		<p>You are a captain in the Caribbean of the 17th century. Trade between twenty towns, cross swords, follow treasure maps and a story, and fight at sea in 3D.</p>
+		<p>This is the DOS game itself, without DOSBox: it plays as it did then, with its mistakes corrected, and with new graphics for those who want them.</p>
+	</div>
+
+	<ul class="pictures" aria-label="Pictures of the game, with new graphics">
+		<li class="whole"><figure><img src="images/battle.jpg" width="1600" height="900" loading="lazy" alt="A pirate ship burns in the evening, seen from the gun deck"><figcaption>A pirate burns in the evening</figcaption></figure></li>
+		<li class="half"><figure><img src="images/coast.jpg" width="1600" height="900" loading="lazy" alt="A damaged ship off a Spanish town"><figcaption>Off a Spanish town</figcaption></figure></li>
+		<li class="half"><figure><img src="images/fort.jpg" width="1600" height="900" loading="lazy" alt="A Spanish fort on the beach"><figcaption>A fort on the beach</figcaption></figure></li>
+		<li><figure><img src="images/storm.jpg" width="1600" height="900" loading="lazy" alt="The bow in a storm"><figcaption>A storm</figcaption></figure></li>
+		<li><figure><img src="images/night.jpg" width="1600" height="900" loading="lazy" alt="A ship at night with its lanterns lit"><figcaption>Lanterns at night</figcaption></figure></li>
+		<li><figure><img src="images/map.jpg" width="1600" height="900" loading="lazy" alt="The map of the Caribbean Sea"><figcaption>The map</figcaption></figure></li>
+	</ul>
+
+	<div class="two">
+		<section>
+			<h2>What is new</h2>
+			<ul class="new">
+				<li><b>New graphics</b>Ships, sea, weather, coasts, maps and menus made anew. One switch, off until you turn it on.</li>
+				<li><b>Wide sea battles</b>They fill a wide screen, with the original’s graphics too.</li>
+				<li><b>Price notebook</b>It remembers the prices you have seen in each town, and when.</li>
+				<li><b>Crew and Pay</b>How long the food lasts, and what the crew is owed.</li>
+				<li><b>Save anywhere</b>Quick save and autosave, if you want them. The original only saves in a church.</li>
+				<li><b>Mouse, keys or controller</b>And you can choose your own keys.</li>
+			</ul>
+		</section>
+		<section>
+			<h2>You need the original</h2>
+			<p>The port has no files of Sea Legends in it. It plays your own copy:</p>
+			<ul class="shops">
+				<li>Buy it on <a href="https://store.steampowered.com/app/1373770/Sea_Legends/">Steam</a> or <a href="https://www.gog.com/en/game/sea_legends">GOG</a></li>
+				<li>Free on <a href="https://archive.org/details/msdos_Sea_Legends_1996">archive.org</a>, with the CD</li>
+			</ul>
+			<p>Speech, cutscenes, German and French are on the CD. The port was made with the files of archive.org; the copies of Steam and GOG have not been tried yet.</p>
+			<ol class="steps">
+				<li>Download the port for your system and unpack it.</li>
+				<li>Start it and choose the folder with your copy. It only asks the first time.</li>
+				<li>Press Play.</li>
+			</ol>
+		</section>
+	</div>
+
+	<section class="install">
+		<h2>Install</h2>
+		<div class="three">
+			<div><h3>Windows</h3><p>Start SeaLegends.exe.</p></div>
+			<div><h3>macOS</h3><p>Open Sea Legends.app, on Apple Silicon or Intel. The first time, allow it in System Settings, Privacy &amp; Security.</p></div>
+			<div><h3>Linux</h3><p>Start SeaLegends.x86_64.</p></div>
+			<div><h3>Updates</h3><p>The start window says when there is a newer version, and can put it in for you.</p></div>
+			<div><h3>Your saved games</h3><p>They stay in a folder of their own. The original’s files are only read.</p></div>
+			<div><h3>From source</h3><p>It is made with Godot. <a href="https://github.com/PetterRuud/sea-legends/blob/main/DEVELOPMENT.md">How to build it</a></p></div>
+		</div>
+	</section>
+</main>
+
+<footer class="wrap">
+	<ul>
+		<li><a href="https://github.com/PetterRuud/sea-legends">GitHub</a></li>
+		<li><a href="https://github.com/PetterRuud/sea-legends/releases">All versions</a></li>
+		<li><a href="https://github.com/PetterRuud/sea-legends/issues">Report a mistake</a></li>
+		<li><a href="https://github.com/PetterRuud/sea-legends/blob/main/docs/changes.md">Every change</a></li>
+	</ul>
+	<p>Sea Legends and its files belong to their owners. This port is made by a player and has nothing to do with them.</p>
+</footer>
+
+<script>
+const systems = { windows: /-Windows-x64\.zip$/, mac: /-macOS-universal\.zip$/, linux: /-Linux-x64\.tar\.gz$/ };  // how the names in a release end, as in updater.gd
+
+function show(release) {
+	for (const [id, ending] of Object.entries(systems)) {
+		const link = document.getElementById(id), file = release.assets.find((one) => ending.test(one.name));
+		if (!file) continue;
+		link.href = file.browser_download_url;
+		link.querySelector("small").textContent = `${Math.round(file.size / 1048576)} MB, ${id === "linux" ? "tar.gz" : "zip"}`;
+	}
+	const notes = document.createElement("a");
+	notes.href = release.html_url;
+	notes.textContent = "What changed";
+	const day = new Date(release.published_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+	document.getElementById("version").replaceChildren(`Version ${release.tag_name.replace(/^v/, "")}, ${day} `, notes);
+}
+
+function show_none() {
+	for (const id in systems) document.getElementById(id).removeAttribute("href");
+	document.getElementById("version").textContent = "The first version is coming soon";
+}
+
+// The visitor's own system is lit, as "Play" is in the start window.
+const system = navigator.userAgentData?.platform || navigator.platform;
+const is_tablet = navigator.maxTouchPoints > 1 && /Mac/.test(system);
+const mine = /Win/.test(system) ? "windows" : /Mac/.test(system) && !is_tablet ? "mac" : /Linux/.test(system) && !/Android/.test(navigator.userAgent) ? "linux" : "";
+if (mine) document.getElementById(mine).classList.add("mine");
+for (const link of document.querySelectorAll(".get a")) document.fonts.ready.then(() => link.style.setProperty("--word", `${link.firstElementChild.offsetWidth}px`));
+
+fetch("https://api.github.com/repos/PetterRuud/sea-legends/releases/latest")
+	.then((answer) => answer.ok ? answer.json().then(show) : answer.status === 404 && show_none())
+	.catch(() => {});  // the links above lead to the latest release too
+</script>
+</body>
+</html>

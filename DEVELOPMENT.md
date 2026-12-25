@@ -26,7 +26,7 @@ art, also not repainted. That goes for issues and documents too. These folders a
 | `art/` | makes what is in `game/data/` |
 | `tools/` | reads the original's files, and compares the port with it |
 | `symbols/` | names of functions in the original |
-| `docs/` | what is known, and how the port does things |
+| `docs/` | what is known, and how the port does things; `index.html` is the web page |
 
 ## What you need
 
@@ -119,6 +119,16 @@ With the original:
 - To try it: put `recomplauncher.json` beside a built app, and in RecompLauncher turn on Settings, Developers, Developer tools and choose "Add a build".
 - It installs from the releases of a public repository. Until there is one, and the game is
   [submitted](https://recomplauncher.com/submit?platform=pc), players do not find it there.
+
+## The web page
+
+`docs/index.html` is https://petterruud.github.io/sea-legends/. `.github/workflows/pages.yml` publishes it with `docs/images/` and `docs/fonts/`, and nothing
+else of `docs/`, when one of them changes on `main`. That needs Settings, Pages, Source: GitHub Actions, and a public repository.
+
+- A new version needs no change: the page asks GitHub for the latest release and finds the three files by how their names end. Drafts and pre-releases do not
+  count. Before the first release the downloads are not links.
+- It loads nothing from others. Look at it from a web server (`python3 -m http.server -d docs`); opened as a file, some browsers leave out the font.
+- `share.jpg` is what others show with a link to the page, 1200 x 630. `art/web_painting.py` makes the painting at the top.
 
 ## Art
 

@@ -1,0 +1,36 @@
+# Publishes the web page, https://petterruud.github.io/sea-legends/: docs/index.html with its pictures and font, as they are. DEVELOPMENT.md, "The web page".
+name: Web page
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/index.html", "docs/images/**", "docs/fonts/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.page.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Only the page, not the other documents
+        run: mkdir site && cp -R docs/index.html docs/images docs/fonts site/
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+      - id: page
+        uses: actions/deploy-pages@v5
