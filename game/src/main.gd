@@ -20,6 +20,15 @@ var _licences := TextButton.new("Licences", 13, true)
 
 
 func _ready() -> void:
+	if RecompLauncher.wants("--prepare") or RecompLauncher.wants("--play") and GameData.folder:
+		for unused: Node in [_updater, _play, _choose, _settings, _quit, _licences]:
+			unused.free()
+		if RecompLauncher.wants("--prepare"):
+			get_tree().quit(RecompLauncher.prepare(Home.argument("--game")))
+		else:
+			_prepare()
+			_start_game.call_deferred()
+		return
 	theme = Style.theme()
 	GameWindow.make_small()
 	SettingsPanel.apply()
@@ -41,9 +50,11 @@ func _ready() -> void:
 		_ready_to_play()
 	else:
 		_choose.grab_focus()
+		if Home.argument("--game"):
+			_show_problems(GameData.examine(Home.argument("--game")))
 	add_child(_updater)
 	_updater.found.connect(_tell_of_update)
-	if GameData.setting("look_for_updates", true):
+	if not RecompLauncher.is_here and GameData.setting("look_for_updates", true):
 		_updater.check(GameData.setting("skipped_update", ""))
 	get_tree().create_timer(5).timeout.connect(Updater.clean_up)  # by then the program before an update has ended
 
@@ -67,7 +78,7 @@ func _tell_of_update(release: Dictionary) -> void:
 			sign_.queue_free()
 			page.closed.emit()
 			_first().grab_focus()))
-	if Updater.argument("--update-test"):
+	if Home.argument("--update-test"):
 		sign_.pressed.emit()
 		_updater.install(release)
 
@@ -147,8 +158,6 @@ func _ready_to_play() -> void:
 	if "--browse" in OS.get_cmdline_user_args():
 		_browse()
 		return
-	if GameData.cd.is_empty():
-		GameData.save_setting("language", 0)  # the others are only there
 	message.hide()
 	_choose.hide()
 	_play.show()
@@ -166,6 +175,8 @@ func _show_settings() -> void:
 
 func _start_game() -> void:
 	hide()  # not in the window of the game
+	if GameData.cd.is_empty():
+		GameData.save_setting("language", 0)  # the others are only there
 	GameWindow.make_large()
 	get_tree().change_scene_to_file("res://src/game.tscn")
 
@@ -178,7 +189,12 @@ func _on_folder_chosen(path: String) -> void:
 	var problems := GameData.choose(path)
 	if problems.is_empty():
 		_ready_to_play()
-		return
+	else:
+		_show_problems(problems)
+
+
+func _show_problems(problems: PackedStringArray) -> void:
+	message.show()
 	var shown := "\n".join(problems.slice(0, 6))
 	if problems.size() > 6:
 		shown += "\n...and %d more" % (problems.size() - 6)

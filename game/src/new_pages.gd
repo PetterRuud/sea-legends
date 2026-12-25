@@ -7,7 +7,7 @@ extends Control
 ## The colours of the wood and all pictures are made by art/menu_wood.py.
 
 const FOLDER := "res://data/menu/"
-const KEPT := "user://panels"  # for those that are painted
+static var KEPT := Home.painted("panels")  # for those that are painted
 const ARCHIVES: Array[String] = ["GBKG.RES", "BOXES.RES", "BATTLE.RES"]
 const LARGE := 1200  # a window higher than this gets the boards in full size, 3840x2160
 enum Part { PAGE, RIM, PIECE, PANEL, BOX, MARK }  # as in native/pages.h

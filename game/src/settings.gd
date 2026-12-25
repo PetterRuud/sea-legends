@@ -33,9 +33,19 @@ static func apply() -> void:
 	Engine.max_fps = GameData.setting("frame_rate", 0)  # pictures a second; 0: one each time the screen shows one
 	if GameWindow.is_small:
 		return
-	var full: bool = GameData.setting("fullscreen", false)
+	var full := is_full()
 	if full != (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+static func is_full() -> bool:
+	return RecompLauncher.big_picture or GameData.setting("fullscreen", false)
+
+
+static func set_full(on: bool) -> void:
+	RecompLauncher.big_picture = false
+	GameData.save_setting("fullscreen", on)
+	apply()
 
 
 ## Which key of the original a pressed key stands for. KEY_NONE: none, because its action was moved elsewhere.
@@ -63,7 +73,7 @@ func _init() -> void:
 	column.add_child(_tabs)
 
 	var rows := _page("Picture")
-	_toggle(rows, "Full screen", "fullscreen", false, "In the game also Alt+Enter.")
+	_choice(rows, "Full screen", ["Off", "On"], int(is_full()), func(index: int) -> void: set_full(index == 1), "In the game also Alt+Enter.")
 	var rate := _choice(rows, "Frame rate", ["Screen", "60"], 1 if GameData.setting("frame_rate", 0) else 0,
 			func(index: int) -> void: _change("frame_rate", 60 * index), "Screen: as many pictures as your screen shows. 60: less heat, and the battery lasts longer.")
 	var looks := ["Sharp", "Smooth", "Enhanced", "Repainted"]  # in the order of Look
@@ -89,7 +99,8 @@ func _init() -> void:
 	_toggle(rows, "Skip the introduction", "skip_intro", false)
 	_toggle(rows, "Save anywhere", "save_anywhere", false, "Off: only in a church, as in the original.")
 	_toggle(rows, "Autosave", "autosave", false, "In towns, at sea and when you quit.")
-	_toggle(rows, "Look for a new version", "look_for_updates", true, "When the start screen opens.")
+	if not RecompLauncher.is_here:  # which looks itself
+		_toggle(rows, "Look for a new version", "look_for_updates", true, "When the start screen opens.")
 	_heading(rows, "Added to the original")
 	_toggle(rows, "Price notebook", "notes", true)
 	_toggle(rows, "Crew and Pay", "crew_page", true, "In your captain's list.")

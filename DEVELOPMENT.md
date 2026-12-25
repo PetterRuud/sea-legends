@@ -71,9 +71,10 @@ These need no files of the original:
 |---|---|
 | `godot --headless --path game -s tests/library.gd` | the library loads |
 | `godot --headless --path game -s tests/updater.gd` | versions, releases and the exchange of the files; needs no network |
+| `godot --headless --path game -s tests/recomp_launcher.gd` | `recomplauncher.json` fits the port, and a wrong copy is refused |
 | `godot --path game -s tests/pictures.gd -- <folder for pictures>` | every shader, the painter, and battles at sea with made-up numbers. For trying another system or graphics card |
 
-GitHub Actions runs the first two with every build. Before a release it also runs `pictures.gd` on Windows (Direct3D 12) and Linux (Vulkan), and opens the app
+GitHub Actions runs the first three with every build. Before a release it also runs `pictures.gd` on Windows (Direct3D 12) and Linux (Vulkan), and opens the app
 there. Also by hand: `gh workflow run build.yml`.
 
 With the original:
@@ -100,6 +101,24 @@ With the original:
   they are in `build.yml`: the updater looks for them.
 - To see the page without a release, start from the source with `-- --fake-update=0.9.0`. To try a whole update, export two versions, serve the newer one
   and a `latest.json` like GitHub's from your own computer, and start the older with `-- --update-test=<address of latest.json>`.
+
+## RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com) installs, updates and starts ports like this one. `recomplauncher.json` tells it how, after its
+[guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md). The file lies beside the program in every download; `build.yml` puts it there.
+
+- The player picks the folder with `SCENE.RES`. The launcher then runs the port without a window, with `-- --prepare --game=<folder>`: every file is compared
+  with the known original (`game/src/recomp_launcher.gd`), and a wrong copy is refused with the reason. This takes a second or two and is repeated after each update.
+- Play passes `-- --play --game=<folder>`: the game starts at once, without the start screen. If the copy is not usable any more, the start screen says so.
+- Everything the port writes goes to the folder in `RECOMPLAUNCHER_DATA` (`game/src/home.gd`), `cache` in it for the painted pictures. Only Godot's
+  own shader cache stays in the usual place. `-- --data=<folder>` does the same without the launcher.
+- The launcher's page of the game has the settings for picture, sound and language. It writes them to `settings.cfg` before the game starts. When a key, its
+  values or its default change in `game/src/settings.gd`, change them in `recomplauncher.json` too; `tests/recomp_launcher.gd` compares the keys and defaults.
+- With `RECOMPLAUNCHER` set the port does not look for updates, because the launcher brings them. From the launcher's Big Picture mode the game is
+  full screen until the player changes that.
+- To try it: put `recomplauncher.json` beside a built app, and in RecompLauncher turn on Settings, Developers, Developer tools and choose "Add a build".
+- It installs from the releases of a public repository. Until there is one, and the game is
+  [submitted](https://recomplauncher.com/submit?platform=pc), players do not find it there.
 
 ## Art
 

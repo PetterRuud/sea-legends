@@ -18,7 +18,7 @@ const SCENES := "SCENE.RES"
 const PART := Rect2i(10, 10, 630, 446)  # of a scene, which is 640x480
 const FOLDER := "res://data/menu/"
 const BLEND := 0.3  # seconds from the original's pixels to the painted ones, when that took too long
-const KEPT := "user://towns"
+static var KEPT := Home.painted("towns")
 const VERSION := 1  # another number, and all are made again
 const KEEP := 12  # pictures
 

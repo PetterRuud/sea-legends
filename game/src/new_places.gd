@@ -11,8 +11,8 @@ const THINGS := "THINGS.RES"
 const TABLE := "res://data/places/places.json"
 const SIZE := Vector2i(640, 480)
 ## The paintings that are made are kept here, one small file for each place. Another number, and all are made again.
-const FOLDER := "user://places"
-const FOLDER_OF_THINGS := "user://things"
+static var FOLDER := Home.painted("places")
+static var FOLDER_OF_THINGS := Home.painted("things")
 const VERSION := 1
 const PAINTED := 3  # kept in memory, 26 MB each
 const KEEP := 8  # places known

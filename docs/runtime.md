@@ -83,6 +83,10 @@ The game's thread must do little, above all while the game only waits, and still
 - On a Mac the engine has the system compile all variants of all shaders, 20 seconds the first time. `godot.cpp` sets `GODOT_MTL_SHADER_LOAD_STRATEGY=lazy`, as on an iPhone:
   only those that are used.
 
+## Where the port keeps its things
+`home.gd` knows the folder: `user://`, or the one a launcher names (see [DEVELOPMENT.md](../DEVELOPMENT.md), "RecompLauncher"). In it are `settings.cfg`, the quick and
+automatic saves, `game` (what the original writes: its saves and `SL.COM`), and the painted pictures, which can be made again at any time.
+
 ## Quick saves
 A quick save is a snapshot of the whole machine: memory, processor, screen, sound card and open files. It works in the middle of
 a battle or a sentence. Continuing from one gives exactly the same picture and sound as never having stopped; tested in the

@@ -11,7 +11,7 @@ const COUNT := {HERO: 85, 0: 78, 1: 71, 2: 61, 3: 87}
 const COLOURS := ["BATTLE.RES", "fencing.pal"]
 ## Raise this when they have to be painted anew: with another network, or when native/fencers.h or the blades in men.json have changed.
 const VERSION := 1
-const FOLDER := "user://fencers"
+static var FOLDER := Home.painted("fencers")
 const NUMBERS := "res://data/duel/men.json"  # moves, joints and blades of every picture, see art/duel_joints.py
 const READERS := 4  # threads
 const AT_ONCE := 6  # paintings, when a fight waits for them
@@ -44,7 +44,7 @@ class Picture:
 		return used and colour != null
 
 	func path() -> String:
-		return FOLDER.path_join("%d/%d_%02d.bin" % [VERSION, who, number])
+		return DuelMen.FOLDER.path_join("%d/%d_%02d.bin" % [VERSION, who, number])
 
 
 ## One that is being painted.

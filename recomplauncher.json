@@ -1,0 +1,127 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Sea Legends",
+  "repo": "PetterRuud/sea-legends",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your Sea Legends folder (DOS, 1996): the one with SCENE.RES in it",
+      "help": "Leave the CD image (.bin or .iso) in the folder beside it: speech, cutscenes, German and French are on it.",
+      "formats": [{ "type": "folder" }],
+      "check": { "file": "SCENE.RES" }
+    }
+  ],
+  "start": {
+    "program": ["SeaLegends.exe", "Sea Legends.app", "SeaLegends.x86_64"],
+    "args": ["--log-file", "{data}/logs/godot.log", "--", "--play", "--game={input:game}"]
+  },
+  "prepare": {
+    "program": ["SeaLegends.exe", "Sea Legends.app", "SeaLegends.x86_64"],
+    "args": ["--headless", "--log-file", "{data}/logs/setup.log", "--", "--prepare", "--game={input:game}"],
+    "label": "Checking your copy"
+  },
+  "config": [{ "format": "ini", "file": [{ "path": "{data}/settings.cfg" }] }],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Full Screen",
+      "help": "In the game also Alt+Enter.",
+      "group": "Picture",
+      "choices": [
+        { "label": "Off", "set": { "game/fullscreen": "false" } },
+        { "label": "On", "set": { "game/fullscreen": "true" } }
+      ],
+      "defaults": { "game/fullscreen": "false" }
+    },
+    {
+      "id": "frame_rate",
+      "label": "Frame Rate",
+      "help": "Screen: as many pictures as your screen shows. 60: less heat, and the battery lasts longer.",
+      "group": "Picture",
+      "choices": [
+        { "label": "Screen", "set": { "game/frame_rate": "0" } },
+        { "label": "60", "set": { "game/frame_rate": "60" } }
+      ],
+      "defaults": { "game/frame_rate": "0" }
+    },
+    {
+      "id": "new_graphics",
+      "label": "New Graphics",
+      "help": "New ships, sea, land, maps and menus. Off: as in the original.",
+      "group": "Picture",
+      "choices": [
+        { "label": "Off", "set": { "game/new_graphics": "false" } },
+        { "label": "On", "set": { "game/new_graphics": "true" } }
+      ],
+      "defaults": { "game/new_graphics": "false" }
+    },
+    {
+      "id": "look",
+      "label": "Style of the Picture",
+      "help": "Of the original's pictures. Repainted needs a reasonably fast graphics card.",
+      "group": "Picture",
+      "choices": [
+        { "label": "Sharp", "set": { "game/look": "0" } },
+        { "label": "Smooth", "set": { "game/look": "1" } },
+        { "label": "Enhanced", "set": { "game/look": "2" } },
+        { "label": "Repainted", "set": { "game/look": "3" } }
+      ],
+      "defaults": { "game/look": "0" }
+    },
+    {
+      "id": "wide_battles",
+      "label": "Wide Sea Battles",
+      "help": "On a wide screen you see more to both sides.",
+      "group": "Picture",
+      "choices": [
+        { "label": "Off", "set": { "game/wide_battles": "false" } },
+        { "label": "On", "set": { "game/wide_battles": "true" } }
+      ],
+      "defaults": { "game/wide_battles": "true" }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Sound",
+      "slider": { "key": "game/volume", "min": 0, "max": 1, "step": 0.05, "format": "%.2f" },
+      "defaults": { "game/volume": "1.0" }
+    },
+    {
+      "id": "subtitles",
+      "label": "Subtitles in the Cartoons",
+      "group": "Sound",
+      "choices": [
+        { "label": "Off", "set": { "game/subtitles": "false" } },
+        { "label": "On", "set": { "game/subtitles": "true" } }
+      ],
+      "defaults": { "game/subtitles": "false" }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "help": "German and French need the CD image beside the game's folder.",
+      "group": "Game",
+      "choices": [
+        { "label": "English", "set": { "game/language": "0" } },
+        { "label": "Deutsch", "set": { "game/language": "1" } },
+        { "label": "Français", "set": { "game/language": "2" } }
+      ],
+      "defaults": { "game/language": "0" }
+    },
+    {
+      "id": "skip_intro",
+      "label": "Skip the Introduction",
+      "group": "Game",
+      "choices": [
+        { "label": "Off", "set": { "game/skip_intro": "false" } },
+        { "label": "On", "set": { "game/skip_intro": "true" } }
+      ],
+      "defaults": { "game/skip_intro": "false" }
+    }
+  ],
+  "saves": ["{data}/game", "{data}/*.save", "{data}/settings.cfg"],
+  "folders": { "logs": [{ "path": "{data}/logs" }] },
+  "exit_codes": { "0": "ok" }
+}

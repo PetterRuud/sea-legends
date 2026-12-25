@@ -54,6 +54,7 @@ jobs:
           "godot/${{ matrix.run }}" --headless --path game --import
           "godot/${{ matrix.run }}" --headless --path game -s tests/library.gd
           "godot/${{ matrix.run }}" --headless --path game -s tests/updater.gd
+          "godot/${{ matrix.run }}" --headless --path game -s tests/recomp_launcher.gd
       - uses: actions/upload-artifact@v7
         with:
           name: library-${{ matrix.system }}
@@ -102,6 +103,9 @@ jobs:
           ./godot --headless --path game --import
           for preset in macOS Windows Linux; do ./godot --headless --path game --export-release "$preset"; done
           test -s export/macos/SeaLegends.zip && test -s export/windows/SeaLegends.exe && test -s export/linux/SeaLegends.x86_64
+          # For RecompLauncher, beside the program in every download.
+          zip -q export/macos/SeaLegends.zip recomplauncher.json
+          cp recomplauncher.json export/windows && cp recomplauncher.json export/linux
       - uses: actions/upload-artifact@v7
         with: { name: SeaLegends-macos, path: export/macos, retention-days: 7 }
       - uses: actions/upload-artifact@v7
@@ -119,6 +123,9 @@ jobs:
           unzip -l "release/$NAME-macOS-universal.zip" | grep -q "Sea Legends.app/Contents/MacOS/Sea Legends"
           unzip -l "release/$NAME-Windows-x64.zip" | grep "sealegends.*dll"
           tar -tzf "release/$NAME-Linux-x64.tar.gz" | grep "sealegends.*so"
+          unzip -l "release/$NAME-macOS-universal.zip" | grep -q " recomplauncher.json"
+          unzip -l "release/$NAME-Windows-x64.zip" | grep -q " recomplauncher.json"
+          tar -tzf "release/$NAME-Linux-x64.tar.gz" | grep -qx recomplauncher.json
           ls -l release
       - uses: actions/upload-artifact@v7
         if: github.ref_type == 'tag'

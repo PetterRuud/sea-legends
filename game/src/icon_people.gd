@@ -6,7 +6,7 @@ extends Node
 
 ## Goes up with every change of the recipes, the things or the painter, so that nobody keeps the old icons.
 const VERSION := 1
-const KEPT := "user://icons_with_people.bin"
+static var KEPT := Home.painted("icons_with_people.bin")
 const STATES := 2  # normal and pressed
 const PRIORITY := -10  # of the paintings; they are needed for the first menu
 

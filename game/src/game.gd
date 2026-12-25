@@ -3,7 +3,7 @@ extends Control
 ## The game: shows the picture of the original program, plays its sound and passes on mouse and keyboard.
 
 ## The quick save: one snapshot of the whole game.
-const QUICK_SAVE := "user://quick.save"
+static var QUICK_SAVE := Home.file("quick.save")
 const SOUND_RATE := 49716.0  # what the emulated sound card makes
 const SHIPS_AT := 6432  # in what picture_motion of the library returns
 const REPAINT_AT_ONCE := 45.0  # milliseconds
@@ -115,7 +115,7 @@ func _ready() -> void:
 	_game.set_smooth(GameData.setting("smooth_sound", false))
 	_set_battle_width()
 	resized.connect(_set_battle_width)
-	var error: String = _game.start(GameData.folder, GameData.cd, ProjectSettings.globalize_path("user://game"), true, GameData.setting("language", 0))
+	var error: String = _game.start(GameData.folder, GameData.cd, ProjectSettings.globalize_path(Home.file("game")), true, GameData.setting("language", 0))
 	if error:
 		_game.free()
 		_game = null  # else the next frame takes it for a game that has ended, and closes the window
@@ -891,8 +891,7 @@ func _input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if key.pressed and key.physical_keycode == KEY_ENTER and key.alt_pressed:
 			if not key.echo:
-				GameData.save_setting("fullscreen", not GameData.setting("fullscreen", false))
-				SettingsPanel.apply()
+				SettingsPanel.set_full(not SettingsPanel.is_full())
 			return
 		if key.pressed and key.ctrl_pressed and key.physical_keycode in [KEY_S, KEY_L, KEY_F, KEY_H]:
 			if not key.echo:

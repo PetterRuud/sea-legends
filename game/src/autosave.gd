@@ -1,7 +1,7 @@
 class_name Autosave
 ## Automatic saves: the last three, each a snapshot of the whole game like the quick save. Written without holding up the game.
 
-const FILES := ["user://auto1.save", "user://auto2.save", "user://auto3.save"]
+static var FILES := [Home.file("auto1.save"), Home.file("auto2.save"), Home.file("auto3.save")]
 ## What the library reports, see native/moments.h.
 enum Moment { NONE, TOWN, BATTLE, ROOM, BOOK }
 const AGAIN := 30_000  # milliseconds between two of them at least

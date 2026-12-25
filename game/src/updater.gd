@@ -22,6 +22,7 @@ const HEADERS: PackedStringArray = ["User-Agent: SeaLegends-updater", "Accept: a
 const FILES := {"macOS": "-macOS-universal.zip", "Windows": "-Windows-x64.zip", "Linux": "-Linux-x64.tar.gz"}  # how the names in a release end
 const PROGRAMS := {"macOS": "Sea Legends.app", "Windows": "SeaLegends.exe", "Linux": "SeaLegends.x86_64"}  # what is in them
 const WORK := ".sealegends-update"  # the download, the new files ("new") and the replaced ones ("old")
+const LAUNCHERS := "recomplauncher.json"  # in a release for launchers of games
 const MOST_LINES := 6
 const LONGEST := 1800  # seconds for a download
 
@@ -38,20 +39,13 @@ static func current_version() -> String:
 	return ProjectSettings.get_setting("application/config/version", "0")
 
 
-static func argument(name: String) -> String:
-	for text in OS.get_cmdline_user_args():
-		if text.begins_with(name + "="):
-			return text.trim_prefix(name + "=")
-	return ""
-
-
 ## Asks for the latest release. `skipped`: the version the player does not want to hear about.
 func check(skipped := "") -> void:
-	var fake := argument("--fake-update")
+	var fake := Home.argument("--fake-update")
 	if fake and not OS.has_feature("template"):
 		found.emit.call_deferred({version = fake, page = PAGE, asset = {}, notes = PackedStringArray(["What is new, from the text of the release:", "· one line for each change", "· and another one"])})
 		return
-	var test := argument("--update-test")
+	var test := Home.argument("--update-test")
 	var is_app := OS.has_feature("template") or "--update-check" in OS.get_cmdline_user_args()
 	if _question or DisplayServer.get_name() == "headless" or not (test or is_app):
 		return
@@ -286,6 +280,8 @@ static func swap(work: String, folder: String, program: String, name_in_release:
 	for name in fresh.get_files() + fresh.get_directories():
 		var target := program if name == name_in_release else folder.path_join(name)
 		var had := _exists(target)
+		if name == LAUNCHERS and not had:
+			continue  # it would lie among other programs, as in the folder for them on a Mac
 		if had and DirAccess.rename_absolute(target, old.path_join(name)) != OK:
 			_undo(done)
 			return "The old %s could not be moved." % target.get_file()

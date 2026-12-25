@@ -1,8 +1,9 @@
 extends Node
 ## Locates the player's own copy of the original game and opens its archives.
 
-const SETTINGS_PATH := "user://settings.cfg"
 const MANIFEST_PATH := "res://data/original_files.json"
+
+static var SETTINGS_PATH := Home.file("settings.cfg")
 
 ## Folder holding the .RES files; empty until a valid copy is chosen.
 var folder := ""
@@ -13,6 +14,10 @@ var _archives := {}
 
 
 func _ready() -> void:
+	var given := locate(Home.argument("--game"))
+	if given and check(given, false).is_empty():
+		_use(given)
+		return
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
 		var saved: String = config.get_value("game", "folder", "")
@@ -23,18 +28,23 @@ func _ready() -> void:
 ## Checks a folder, or its SL subfolders, and remembers it if it is complete.
 ## Returns the problems found; empty means success.
 func choose(picked: String) -> PackedStringArray:
-	var found := locate(picked)
-	if found.is_empty():
-		return ["No Sea Legends files (such as SCENE.RES) were found in this folder."]
-	var problems := check(found, true)
+	var problems := examine(picked)
 	if problems.is_empty():
-		_use(found)
-		save_setting("folder", found)
+		_use(locate(picked))
+		save_setting("folder", folder)
 	return problems
+
+
+## Compares every byte of a copy with the known original.
+static func examine(picked: String, progress := Callable()) -> PackedStringArray:
+	var found := locate(picked)
+	return check(found, true, progress) if found else PackedStringArray(["No Sea Legends files (such as SCENE.RES) were found in this folder."])
 
 
 ## Finds the folder that holds SCENE.RES, looking at most three levels down.
 static func locate(start: String, depth := 3) -> String:
+	if start.is_empty():
+		return ""
 	if _list(start).has("SCENE.RES"):
 		return start
 	if depth > 0:
@@ -88,11 +98,15 @@ func save_setting(key: String, value: Variant) -> void:
 
 
 ## Compares a folder with the known original. Hashing is thorough but reads every file.
-static func check(path: String, with_hashes: bool) -> PackedStringArray:
+static func check(path: String, with_hashes: bool, progress := Callable()) -> PackedStringArray:
 	var problems := PackedStringArray()
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MANIFEST_PATH))
 	var present := _list(path)
+	var done := 0
 	for file_name: String in manifest:
+		if progress.is_valid():
+			progress.call(float(done) / manifest.size())
+		done += 1
 		if not present.has(file_name):
 			problems.append("%s is missing" % file_name)
 			continue

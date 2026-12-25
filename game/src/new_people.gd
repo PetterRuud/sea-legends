@@ -20,7 +20,7 @@ const WOOD := 6  # width of the frame
 const PAD := 8  # added around a figure, for its soft edge
 const BLEND := 0.3  # seconds
 const KEEP := 40  # pictures, also of the places before
-const FOLDER := "user://people"  # for those that are made
+static var FOLDER := Home.painted("people")  # for those that are made
 const MOST_COLOUR := 0.3  # how far red, green and blue of the light may be apart beside a new place, see calm()
 const VERSION := 1  # another number, and all are made again
 enum Kind { FIGURE, PORTRAIT, GLASS }

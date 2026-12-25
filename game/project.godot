@@ -14,6 +14,7 @@ config/name="Sea Legends"
 config/version="0.1.0"
 config/icon="res://data/icon.svg"
 run/main_scene="res://src/main.tscn"
+run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.8", "Mobile")
 boot_splash/bg_color=Color(0.33, 0.49, 0.6, 1)
 boot_splash/show_image=false
