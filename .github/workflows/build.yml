@@ -267,3 +267,16 @@ jobs:
             message=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message | sed '/^-----BEGIN .* SIGNATURE-----/,$d')
           fi
           gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Sea Legends ${tag#v}" --notes "$message"
+
+  # What virus scanners say to the files, at the end of the draft's text. For a trial, in the summary of the run.
+  virustotal:
+    needs: [sign, release]
+    if: >-
+      ${{ !cancelled() && needs.sign.result == 'success'
+      && (github.ref_type == 'tag' && needs.release.result == 'success' || github.ref_type != 'tag' && github.event_name == 'workflow_dispatch') }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/virustotal.yml
+    with:
+      tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    secrets: inherit

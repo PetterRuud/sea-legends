@@ -1,0 +1,59 @@
+# Uploads the three downloads of a release, and the programs and libraries in them, to VirusTotal, and adds a table with the results and links to the
+# reports to the end of the release's text (a second run replaces it). The reviewers of RecompLauncher look at these. After virustotal.yml of Open Fire.
+# build.yml runs it when it has made the draft of a release, or without a tag for a trial: then the table is only in the summary of the run. By hand:
+# Actions, VirusTotal, Run workflow, with the tag of a release.
+# It needs the secret VIRUSTOTAL_API_KEY; without it, it warns and stops. It takes about 15 minutes, because the free API allows 4 requests a minute.
+name: VirusTotal
+
+on:
+  workflow_call:
+    inputs:
+      tag: { type: string, default: "" }
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Tag of the release (v0.1.0)", type: string, required: true }
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: inputs.tag == ''
+        with: { name: release, path: scan/release }
+      - name: Unpack the downloads
+        run: |
+          [ -z "$TAG" ] || gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir scan/release
+          mkdir -p scan/windows scan/macos scan/linux
+          unzip -q scan/release/*-Windows-x64.zip -d scan/windows
+          unzip -q scan/release/*-macOS-universal.zip -d scan/macos
+          tar -xzf scan/release/*-Linux-x64.tar.gz -C scan/linux
+      - name: Scan
+        env:
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          files=(scan/release/* scan/windows/SeaLegends.exe scan/windows/sealegends*.dll "scan/macos/Sea Legends.app/Contents/MacOS/Sea Legends" \
+            "scan/macos/Sea Legends.app/Contents/Frameworks"/sealegends* scan/linux/SeaLegends.x86_64 scan/linux/*sealegends*.so)
+          ls -l "${files[@]}"
+          if [ -z "$VIRUSTOTAL_API_KEY" ]; then
+            echo "::warning::The secret VIRUSTOTAL_API_KEY is not set: nothing was scanned"
+            exit 0
+          fi
+          python3 tools/virustotal.py --markdown scan/virustotal.md "${files[@]}"
+          cat scan/virustotal.md >> "$GITHUB_STEP_SUMMARY"
+      # The app shows the text of a release up to its first heading (lines() in game/src/updater.gd), so not this.
+      - name: Add the results to the text of the release
+        if: inputs.tag != ''
+        run: |
+          [ -s scan/virustotal.md ] || exit 0
+          notes=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          notes=$(printf '%s\n' "$notes" | sed '/^## VirusTotal\r\?$/,$d')
+          printf '%s\n\n%s' "$notes" "$(cat scan/virustotal.md)" > scan/notes.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file scan/notes.md

@@ -111,6 +111,11 @@ With the original:
   | `NOTARY_KEY` | a key of the App Store Connect API: the text of its `.p8` file |
   | `NOTARY_KEY_ID` | the ID of that key |
   | `NOTARY_ISSUER_ID` | only for the key of a team: the issuer ID above the list of keys |
+- After that, `.github/workflows/virustotal.yml` has VirusTotal scan the three downloads and the programs and libraries in them (`tools/virustotal.py`), and
+  adds a table with links to the reports to the end of the draft's text; the reviewers of RecompLauncher look at it. It takes about 15 minutes: publish the
+  draft when the table is there. For a trial the table is in the summary of the run. It needs the secret `VIRUSTOTAL_API_KEY`, the key of an account at
+  virustotal.com; without it, it only warns. To scan a release again: Actions, VirusTotal, Run workflow, with its tag. Large programs made with Godot
+  sometimes get a flag or two from scanners that guess; those are worth reporting to them as false.
 - To see the page without a release, start from the source with `-- --fake-update=0.9.0`. To try a whole update, export two versions, serve the newer one
   and a `latest.json` like GitHub's from your own computer, and start the older with `-- --update-test=<address of latest.json>`.
 
