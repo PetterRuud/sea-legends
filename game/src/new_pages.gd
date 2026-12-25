@@ -594,6 +594,11 @@ func _arrow(on: Layer, from: float, part: Rect2, size_: Vector2) -> void:
 	on.draw_texture_rect_region(_made.arrows, Rect2(part.position + ((part.size - size_) / 2).floor(), size_), Rect2(Vector2(from, 0) * ARROW, size_ * ARROW))
 
 
+## When the pointer comes over one or leaves it.
+func redraw_words() -> void:
+	_top.queue_redraw()
+
+
 func _word(on: Layer, mark: Dictionary) -> void:
 	var lines: PackedStringArray = WORDS[mark.id][_language].split("|")
 	var part: Rect2 = mark.part
@@ -601,11 +606,12 @@ func _word(on: Layer, mark: Dictionary) -> void:
 	var high := LETTERS * (0.66 if lines.size() > 1 else 1.0)
 	var size_ := ceili(high)
 	var faint := 0.55 if mark.state == 2 else 1.0
+	var lit := NewHover.at(part) if mark.state != 2 else 0.0
 	for i in lines.size():
 		var width := _font.get_string_size(lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x / 64 * high
 		var squeeze := minf(1, (part.size.x - (3 if lines.size() > 1 else 7)) / width)
 		var at := Vector2(middle.x - width * squeeze / 2, middle.y + (i - (lines.size() - 1) / 2.0) * 8.6 + _capital * high / 2)
-		for layer: Array in [[0.62, LETTER_LIGHT], [-0.42, LETTER_DARK], [0.0, LETTER]]:
+		for layer: Array in [[0.62, LETTER_LIGHT.lerp(NewHover.BEHIND, lit)], [-0.42, LETTER_DARK], [0.0, LETTER.lerp(NewHover.LETTERS, lit)]]:
 			on.draw_set_transform(at + Vector2.ONE * layer[0] * high / LETTERS, 0, Vector2(squeeze, 1) * high / size_)
 			on.draw_string(_font, Vector2.ZERO, lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size_, Color(layer[1], layer[1].a * faint))
 	on.draw_set_transform(Vector2.ZERO)

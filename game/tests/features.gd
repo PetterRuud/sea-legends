@@ -632,6 +632,7 @@ func _run() -> void:
 			data.save_setting("deadlines", true)
 			await _papers_and_maps(game, data, args[9], args[7])
 		await _new_pages(game, data, args[4])
+		await _text_under_the_pointer(game, data, args[4])
 		await _new_duel(game, data, args[2])
 		await _films_and_credits(game, data, args[4])
 		if args.size() > 10:
@@ -791,6 +792,43 @@ func _new_pages(game: Object, data: Node, menu: String) -> void:
 	scene._close_menu()
 	await wait_for(func() -> bool: return scene._pages.visible, 20)
 	check("and with them again", scene._pages.visible and scene._pages._page == 1)
+
+
+## Text that can be clicked shows that the pointer is over it.
+func _text_under_the_pointer(game: Object, data: Node, menu: String) -> void:
+	check("loads the main menu for its rows", game.load_state(FileAccess.get_file_as_bytes(menu)) == "")
+	await wait_for(func() -> bool: return scene._pages.visible)
+	var hover: GDScript = load("res://src/new_hover.gd")
+	var over := func() -> String:  # what is lit
+		var lit: Array = hover._lit.filter(func(one: Dictionary) -> bool: return one.by == 1)
+		return lit[0].words if lit.size() == 1 and hover._lit.size() == 1 else str(hover._lit.size())
+	scene.move_pointer(Vector2(100, 197) - scene._pointer)
+	await wait_for(func() -> bool: return over.call() == "Private", 3)
+	var rows: Array = scene._icons.text._runs.filter(func(run: Dictionary) -> bool: return hover.at(Rect2(run.at, Vector2(run.width, 14))) > 0).map(func(run: Dictionary) -> String: return run.text)
+	check("the row under the pointer is lit, and no other", over.call() == "Private" and rows == ["Private"], [over.call(), rows])
+	await shot("13_hover")
+	scene.move_pointer(Vector2(0, -56))
+	await wait_for(func() -> bool: return over.call() == "0", 3)
+	check("a chosen row is not", over.call() == "0" and game.picture_target().is_empty(), over.call())
+	await click(game, Vector2i(345, 140))
+	await wait(1)
+	await click(game, Vector2i(345, 140))
+	await wait_for(func() -> bool: return scene._pages._boxes.size() == 1)
+	var ok: Array = scene._pages._marks.filter(func(mark: Dictionary) -> bool: return mark.id == scene._pages.Mark.OK)
+	var at: Vector2 = ok[0].part.get_center() if ok else Vector2.ZERO
+	game.mouse(int(at.x), int(at.y), 0)
+	await wait_for(func() -> bool: return hover.at(Rect2(at, Vector2.ONE)) == 1, 3)
+	check("the button of a box is", hover.at(Rect2(at, Vector2.ONE)) == 1 and int(game.picture_target()[0].x) == hover.Kind.BUTTON, ok)
+	game.mouse(100, 197, 0)
+	await wait(0.4)
+	check("a row under the box is not", over.call() == "0", hover._lit)
+	data.save_setting("new_graphics", false)
+	scene._close_menu()
+	await wait(0.3)
+	check("nothing is without new graphics", scene._hover == null and game.picture_target().is_empty())
+	data.save_setting("new_graphics", true)
+	scene._close_menu()
+	await wait_for(func() -> bool: return scene._pages.visible, 20)
 
 
 ## A sword fight with "New graphics", which are on.

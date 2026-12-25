@@ -20,6 +20,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `battle_map.h` | the map of a battle, for "New graphics" |
 | `icons.h`, `texts.h`, `people.h` | take the menu icons, the text and the people out of the picture for "New graphics" |
 | `pages.h` | finds the wooden pages and boxes of the menus in it |
+| `hover.h` | tells which text that can be clicked is under the pointer, for "New graphics" |
 | `duel.h` | the numbers of a sword fight instead of its picture, for "New graphics" |
 | `fencers.h` | takes the blade out of a painted fighter and works out the round forms |
 | `places.h` | recognises the towns and rooms in the picture, for new ones |
@@ -313,6 +314,12 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
   library knows its number, and how dark its colours are in a fade. `game/src/new_pointers.gd` draws the new one (`art/pointers.py`) at the same pixels, over everything else.
   The hand is a picture of a model made with Tripo, seen from above like the original's; its finger tip is where that one's is.
   A shape that is not known stays as it is. The places that count for a click are the game's own and have not changed.
+- Text that can be clicked shows that the pointer is over it. `native/hover.h` reads from the game's own windows, lists and columns in memory what a click there would hit, and hands on its place
+  with the picture (`picture_target`): a row or the head of a menu page, a button with words, a row of a list, an answer in a conversation. The ends of the answers are only on the stack of 0x5a3a0. It says nothing
+  for what is chosen already, cannot be used or lies under another window, while another button is held, and in a fade.
+  `game/src/new_hover.gd` says how much each text is lit: it turns into light gold within 0.08 s. What is chosen is white. The original only marks an answer, white instead of nearly white, which
+  cannot be seen in the thin new letters. The book at the start and the orders on the map of a battle have the original's own marks. Things, people and exits have none: there the pointer itself
+  changes. It takes less than 0.02 ms for each picture, and 1 ms more while a text gets lighter.
 - Everything needed is prepared in the background, on the start screen already if the setting is on. With the setting off none of this runs.
 - The words of the book at the start (New Game, Load Game, Quit, also in German and French) are pictures. They are found at their fixed
   places and drawn in Quintessential (`game/src/new_words.gd`), below everything else, so that a dialog covers them.
