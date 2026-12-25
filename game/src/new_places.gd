@@ -274,6 +274,7 @@ func _take_clouds(weather: String) -> void:
 	_clouds_of = _clouds_coming
 	_clouds_coming = ""
 	_files = null
+	_update()  # the light in them belongs to them
 
 
 ## At sea nobody needs the paintings and their clouds; they are read again on the way back.

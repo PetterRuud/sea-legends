@@ -554,6 +554,7 @@ func _run() -> void:
 				jobs[2].cancelled = true
 				await wait_for(func() -> bool: return scene._painter.is_idle(), 60)
 				check("the painter keeps to the order", order == [1, 0] and jobs[0].texture.get_size() == Vector2(1200, 160), order)
+				check("and lets go of what nobody needs", jobs[2]._steps.is_empty())  # they hold it, and with it its picture
 				var middle: Color = jobs[1].image.get_pixel(600, 80)
 				check("and to the colours", absf(middle.r - 0.8) + absf(middle.g - 0.4) + absf(middle.b - 0.2) < 0.1 and middle.a == 1, middle)
 				check("and cuts out", jobs[1].image.get_pixel(20, 80).a == 0 and jobs[0].image.get_pixel(20, 80).a == 1)
@@ -924,6 +925,14 @@ func _towns_and_rooms(game: Object, data: Node, room: String, menu: String) -> v
 	await shot("13_street")
 	var there := new_sky_at(places)
 	check("the new sky is wherever the original has its own", there.x == there.y and there.y > 100, there)
+	scene.set_process(false)
+	var storm: PackedByteArray = places._last.duplicate()
+	for at: int in [6, 10]:
+		storm.encode_s16(at, 4)
+	places.show_place(storm, scene._texture)
+	await wait_for(func() -> bool: return places._clouds_of == "storm")
+	check("with another weather comes the light of its clouds", (places._sky.material as ShaderMaterial).get_shader_parameter("sun_light_a") in places._clouds.values())
+	scene.set_process(true)
 	check("goes back to the room", game.load_state(FileAccess.get_file_as_bytes(room)) == "")
 	await wait_for(seen.bind(13), 5)
 	check("which is there at once", places._now.painted != null and places._now.ready == 1 or scene._painter == null)
@@ -1246,6 +1255,10 @@ func _pieces_and_end_guns(game: Object) -> void:
 		var deck: PackedByteArray = game.picture_deck()
 		check("%s has places for two guns" % view[0], deck.size() == 64003 and deck[0] == view[2] and deck[2] >> 4 == 2 and scene._deck._guns == deck[2], deck.slice(0, 3))
 	scene.set_process(false)
+	var others := NewPieces.new()
+	await wait_for(func() -> bool: return WorkerThreadPool.is_task_completed(others._task))
+	check("their thread reads no shaders", others._made.size() > NewPieces.KINDS and others._wood.shader == null)  # that waits for the main thread, which may wait for this one
+	others.free()
 	var swimming: NewPieces = scene._ships._pieces
 	scene._ships.forget()
 	check("nothing swims after loading", not swimming.busy())

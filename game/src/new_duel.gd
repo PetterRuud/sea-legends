@@ -90,6 +90,8 @@ var _ways: Array[Way] = [Way.new(), Way.new()]
 var _faces := {}  # name: Texture2D
 var _sea := PackedByteArray()
 var _seconds := 0.0
+var _wide := true  # the setting "wide_battles"
+var _asked := -1  # the second in which that was read, as it is in a file
 
 # Of the numbers.
 enum { ON, OUT, COUNT, WHEN, PLACE, SKY, HOUR, WEATHER, BATTLE, CAMERA, SLIDE_, WAY, BRIGHT, MEN, MOST = 19, HERO = 20, ENEMY = 29, ALL = 38 }
@@ -281,7 +283,10 @@ func _camera_now(ms: float) -> float:
 ## The size of the window may change at any time.
 func _arrange() -> void:
 	var scene: Vector2 = get_parent().get_parent().size
-	var wide := scene.x + 2 if scene.x > 640 and GameData.setting("wide_battles", true) else 640.0  # a little more, so that no edge is seen
+	if _asked != Time.get_ticks_msec() / 1000:
+		_asked = Time.get_ticks_msec() / 1000
+		_wide = GameData.setting("wide_battles", true)
+	var wide := scene.x + 2 if scene.x > 640 and _wide else 640.0  # a little more, so that no edge is seen
 	position = Vector2((640 - wide) / 2, 0)
 	size = Vector2(wide, 480)
 	_place.size = Vector2(wide, LINES * 2.4)
