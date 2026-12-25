@@ -766,8 +766,9 @@ func _new_pages(game: Object, data: Node, menu: String) -> void:
 	await click(game, Vector2i(345, 140))
 	await wait(1)
 	await click(game, Vector2i(345, 140))
-	await wait_for(func() -> bool: return pages._boxes.size() == 1)
-	var shown: Array = pages._marks.map(func(mark: Dictionary) -> int: return mark.id).filter(func(id: int) -> bool: return id != pages.Mark.STAR)
+	var marks := func() -> Array: return pages._marks.map(func(mark: Dictionary) -> int: return mark.id).filter(func(id: int) -> bool: return id != pages.Mark.STAR)
+	await wait_for(func() -> bool: return pages._boxes.size() == 1 and marks.call().size() == 5)  # the game draws the box before its buttons
+	var shown: Array = marks.call()
 	shown.sort()
 	check("the box for the sound with its bars and buttons", pages._boxes.size() == 1 and pages._boxes[0].id == 1 and shown == [0, 5, 5, 6, 6] and pages._ways.size() == 2, [pages._boxes, shown, pages._ways])
 	check("no words under those of the buttons", not "Ok" in scene._icons.text.texts() and "Music:" in scene._icons.text.texts(), scene._icons.text.texts())
