@@ -98,6 +98,7 @@ public:
 	void set_crew(bool on) { crew_.on = on; } // the page "Crew and Pay"
 	void set_deadlines(bool on) { deadline.on = on; } // the days left for the Indian treasure
 	void set_battle_fixes(bool on) { battle_fixes = on; fix(FLEETS, on); repairs.battles(on); } // the mistakes whose correction changes how hard battles are
+	void set_contact(bool on) { repairs.contact(on); } // ships that touch, see contact.h
 	void set_trade_fix(bool on) { trade_fix = on; fix(TRADE, on); } // changes the prices, see fixes.h
 	void set_recruits(bool on) { recruits = on; fix(RECRUITS, on); }
 	void fix_bugs() { fix(DIVISION, true); for (auto &f : PRICES) fix(f, true); for (auto &f : BUGS) fix(f, true); set_battle_fixes(battle_fixes); set_trade_fix(trade_fix); }
@@ -168,7 +169,7 @@ public:
 	// The picture as RGBA. Returns false while the screen is in text mode. other: whether the pixels, the sky or the sea are not those of the last call; if they are, rgba and sea stay as they are,
 	// and else only the rows that are not are done again, so rgba has to be the same each time.
 	bool picture(std::vector<u8> &rgba, int &w, int &h, bool *other = nullptr) {
-		const bool world = mode_ == 0x13 && !planar_; if (world && wide_.waits(vram_.data())) return false; std::vector<u8> px, own; if (!indices(px, w, h)) return false; const u32 drawn = world ? wide_.drawn() : 0; if (drawn) own = px;
+		const bool world = mode_ == 0x13 && !planar_; if (world && (wide_.waits(vram_.data()) || duel_.waits())) return false; std::vector<u8> px, own; if (!indices(px, w, h)) return false; const u32 drawn = world ? wide_.drawn() : 0; if (drawn) own = px;
 		point(px, w, h); replace(px, w, h); target = texts.on() && w == 640 && h == 480 && (pointer.shape >= 0 || !pointers.on()) ? hover.look(mx_, my_, mb_ != 0) : Target(); if (battle_map.view.on) pointer.x += battle_map.by(); if (world) wide_.blue(screen(), px, w), papers.voyage(vram_.data(), pal_);
 		const size_t row = w, size = row * h; Last &l = last_; const bool kept = other && rgba.size() == size * 4 && l.px.size() == size && l.w == w && !memcmp(l.pal, pal_, sizeof pal_);
 		if (other) *other = !kept || drawn != l.drawn || (drawn && memcmp(l.light, light_, sizeof light_)) || own != l.own || px != l.px; if (other && !*other) return true;

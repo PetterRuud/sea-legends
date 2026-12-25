@@ -46,6 +46,21 @@ the guns, and a duel at health 30 began with strength 6 instead of 20. Aiming at
 
 Crews that learn make battles easier from one to the next, since only yours do: gunners at 40 are at 61 after a battle won and at 98 after ten.
 
+## Setting "Ships do not get stuck", on by default
+
+`native/contact.h`. In a battle each ship tells the others eight times a second where it is, and who has another one's centre line across its deck answers.
+
+| Address | Original | Port |
+|---|---|---|
+| `0x1f58c` | Who sails forward into another ship gets half the speed and 4 less, in every step and whichever way it goes. Below -1 the rudder does nothing and the wind turns the bow back. So the bow stays in the side of a ship just boarded | Only the part of the way that goes into the other ship is stopped, never past 0. Along its side and away from it a ship sails on; the rudder turns it 2/1000 more per step, and captains slide off by themselves |
+| | Only a ship that sails forward is pushed off one of the same nation, by a part of the distance | Both, by the shortest way, but not onto the ground |
+| | A touch with the bow always does damage | Only when more than half of the way goes into the other ship, by that part |
+| `0x26043` | A captain of the computer looks 4 steps ahead (half a second), and another ship near by hardly counts | Who would run into a ship it is not at war with in the next 64 steps turns to the side that is free for longer, unless there is a coast |
+
+Measured in the original and with this, each time for 20 minutes: in a battle of five ships of three nations they touched for 35 % and 4 % of the
+time and lay stuck for 19 % and 1 %; in one with two ships of a fleet 13 % and 1 %, 9 % and 0 %. With the bow in the side of a ship just taken and the rudder
+to the right, the own ship was still there after 30 seconds, and free after about ten. Of 192 meetings at random 46 ended in boarding, and 43 with this.
+
 ## Setting "Correct the trade of other ships", off by default
 
 | Address | Original | Port |

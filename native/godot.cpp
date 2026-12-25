@@ -62,6 +62,7 @@ const Method METHODS[] = {
 	{ "set_notes", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_notes(as_int(a[0]) != 0); } }, // the price notebook
 	{ "set_crew", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_crew(as_int(a[0]) != 0); } }, // the page "Crew and Pay"
 	{ "set_battle_fixes", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_battle_fixes(as_int(a[0]) != 0); } }, // see repairs.h
+	{ "set_contact", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_contact(as_int(a[0]) != 0); } }, // ships that touch, see contact.h
 	{ "set_trade_fix", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_trade_fix(as_int(a[0]) != 0); } }, // see fixes.h
 	{ "set_light", { INT, INT, INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_light(as_int(a[0]) / 256.f, as_int(a[1]) / 256.f, as_int(a[2]) / 256.f); } }, // on the ships of battles without the original sky, 256 for as they are
 	{ "set_deck_art", { INT }, NIL, [](Game &g, Args a, Ret) { g.p->set_deck_art((int)as_int(a[0])); } }, // which decks are left out in battles: 1 bow, 2 right, 4 stern, 8 left; 16 sky and sea; 32 ships, 64 smoke, shots and fire, 512 pieces on the water, these only together with 16

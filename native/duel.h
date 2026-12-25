@@ -28,7 +28,7 @@ public:
 		Man hero, enemy;
 	};
 private:
-	static constexpr u8 KEY = 171; M &m; bool hooked_ = false, left_out_ = false, drawing_ = false, drawn_ = false, ready_ = false; u32 art_ = 0, block_ = 0; int full_ = 0, full_at_ = 0; View view_; std::vector<u8> shown_;
+	static constexpr u8 KEY = 171; M &m; bool hooked_ = false, left_out_ = false, drawing_ = false, drawn_ = false, ready_ = false, old_ = false; u32 art_ = 0, block_ = 0; int full_ = 0, full_at_ = 0; double replaced_ = 0; View view_; std::vector<u8> shown_;
 	template <class T> T get(u32 at) const { return m.template rd<T>(at); }
 	int pick(u32 table, const Man &a, int move, int at) const { return move < 1 || move > 20 || at < 0 || at > 10 ? -1 : get<u8>(S + table + (move - 1) * 11 + at); }
 	int variable(const char *name) { return (int)m.invoke(0x52e90, m.scratch(name)); } // of the scripts
@@ -66,7 +66,8 @@ public:
 		for (auto &h : HOOKS) memset(&m.mem[S + h.at], 0x90, h.was.size()), m.mem[S + h.at] = 0xcd, m.mem[S + h.at + 1] = 0xf4; hooked_ = true;
 	}
 	void remove() { if (!hooked_) return; for (auto &h : HOOKS) memcpy(&m.mem[S + h.at], h.was.data(), h.was.size()); hooked_ = false; }
-	void reset() { hooked_ = left_out_ = ready_ = false; view_.on = 0; insert(); } // after the memory was replaced
+	void reset() { hooked_ = left_out_ = ready_ = false; view_.on = 0; old_ = true; replaced_ = m.ms(); insert(); } // after the memory was replaced
+	bool waits() const { return old_ && hooked_ && art_ & FIGHT && m.ms() - replaced_ < 500 && get<u32>(S + HERO); } // a snapshot has the original's picture, which is not to be seen: the next one comes soon
 	void ready(bool on) { if (ready_ && !on) settle(), view_.out = 0; ready_ = on; } // whether there is a new picture of this fight; without it the original's is drawn, but told all the same
 	void art(u32 views) { const bool off = art_ & FIGHT && !(views & FIGHT); art_ = views; if (off) settle(), view_.on = 0; }
 	void art(u32 views, bool on) { art(on ? art_ | views : art_ & ~views); }
@@ -77,12 +78,12 @@ public:
 		switch (m.eip - 2 - S) {
 			case DRAW:
 				if (!drawing_) {
-					left_out_ = false; if (art_ & FIGHT && known(m.r[0])) look(m.r[0]); else view_.on = 0;
+					left_out_ = old_ = false; if (art_ & FIGHT && known(m.r[0])) look(m.r[0]); else view_.on = 0;
 					// all of it becomes one colour, which is copied to the screen as always: so it can be seen what else is drawn there
 					if (view_.on && ready_) { block_ = m.r[0]; view_.out = 1; leave_out(); m.r[0] = 0; m.eip = S + SHOW; return; }
 				}
 				m.push(m.r[3]); m.push(m.r[1]); return; // what was here
-			case OVER: if (left_out_) draw(); else view_.on = 0; ready_ = false; m.r[0] = get<u32>(S + HERO); m.eip = S + OVER + 5; return; // from here on the picture stays until something else is shown
+			case OVER: if (left_out_) draw(); else view_.on = 0; ready_ = old_ = false; m.r[0] = get<u32>(S + HERO); m.eip = S + OVER + 5; return; // from here on the picture stays until something else is shown
 		}
 		throw Fault("int 0xf4");
 	}

@@ -137,6 +137,17 @@ func covers() -> bool:
 	return visible
 
 
+## Whether the newest picture must not be seen: it has the original's fight, because the new pictures of this one are still read, or were not there when it was drawn.
+## data: as for show_duel.
+func holds(data: PackedByteArray) -> bool:
+	if data.is_empty() or data.decode_s32(4 * OUT) or not men.is_good():
+		return false
+	_follow(data)
+	if is_ready():
+		_game.duel_ready(true)  # the library forgets it with every fight and every state that is loaded
+	return true
+
+
 ## What `picture_duel` of the library returned with the newest picture, and that picture. busy: whether the graphics card has more important things to do.
 func show_duel(data: PackedByteArray, picture: Texture2D, busy: bool) -> void:
 	men.resting = busy or not data.is_empty() and men.has_all(data.decode_s32(4 * (ENEMY + KIND)))
@@ -145,6 +156,19 @@ func show_duel(data: PackedByteArray, picture: Texture2D, busy: bool) -> void:
 			_on = false
 			hide()
 		return
+	_follow(data)
+	if _numbers[OUT] == 0:
+		hide()  # the original's picture; the player's files are not as they should be
+		return
+	_cover(data.slice(4 * ALL), picture)
+	if not visible:
+		_arrange()
+		show()
+	_dark.color = Color(0, 0, 0, 1 - _numbers[BRIGHT] / 256.0)
+	_panel.queue_redraw()
+
+
+func _follow(data: PackedByteArray) -> void:
 	var n := data.slice(0, 4 * ALL).to_int32_array()
 	var count := _numbers[COUNT] if _on else -9
 	var follows := n[COUNT] == count + 1
@@ -157,15 +181,6 @@ func show_duel(data: PackedByteArray, picture: Texture2D, busy: bool) -> void:
 		_begin()
 	if new_step:
 		_step(follows)
-	if n[OUT] == 0:
-		hide()  # the original's picture
-		return
-	_cover(data.slice(4 * ALL), picture)
-	if not visible:
-		_arrange()
-		show()
-	_dark.color = Color(0, 0, 0, 1 - n[BRIGHT] / 256.0)
-	_panel.queue_redraw()
 
 
 ## Something else that the game has drawn over the fight.
@@ -182,7 +197,7 @@ func _cover(bits: PackedByteArray, picture: Texture2D) -> void:
 	_front.texture = picture
 
 
-## A fight begins: all that it needs is read in the background, and the original's picture stays until it is there.
+## A fight begins: all that it needs is read in the background.
 func _begin() -> void:
 	men.open(_numbers[ENEMY + KIND])
 	_clock = _numbers[WHEN]
@@ -222,7 +237,7 @@ func _weather() -> String:
 	return NewSky.WEATHERS[4 if _numbers[SKY] == STORM else clampi(_numbers[WEATHER], 0, 3)]
 
 
-func _is_ready() -> bool:
+func is_ready() -> bool:
 	return _files.is_ready() and men.is_good() and men.is_ready()
 
 
@@ -259,11 +274,7 @@ func _process(delta: float) -> void:
 		if _left > 5.0 and (_files or _sky):
 			_forget()
 		return
-	if _numbers[OUT] == 0:  # the library forgets it with every fight and every state that is loaded
-		if _is_ready():
-			_game.duel_ready(true)
-		return
-	if not visible:
+	if _numbers[OUT] == 0 or not visible:
 		return
 	_seconds += delta
 	# The time of the game comes in pieces of 14 ms, and not at all while it pauses.

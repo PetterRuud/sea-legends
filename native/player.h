@@ -62,6 +62,7 @@ public:
 	void set_fight_ready(bool on) { std::lock_guard<Turns> l(machine_lock_); machine->set_fight_ready(on); }
 	void set_deck_art(int views) { std::lock_guard<Turns> l(machine_lock_); machine->set_deck_art((u32)views); }
 	void change_deck_art(int views, bool on) { std::lock_guard<Turns> l(machine_lock_); machine->change_deck_art((u32)views, on); }
+	void set_contact(bool on) { std::lock_guard<Turns> l(machine_lock_); machine->set_contact(on); }
 	void set_deadlines(bool on) { std::lock_guard<Turns> l(machine_lock_); machine->set_deadlines(on); }
 	void set_battle_width(int w) { std::lock_guard<Turns> l(machine_lock_); machine->set_battle_width(w); }
 	bool set_icons(const std::vector<u8> &d) { std::lock_guard<Turns> l(machine_lock_); return machine->icons.set(d); }

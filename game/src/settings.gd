@@ -96,6 +96,7 @@ func _init() -> void:
 	_toggle(rows, "Days left for the treasure", "deadlines", true, "How long the Indian treasure can still be found.")
 	_toggle(rows, "Large fleets find new crew", "recruits", true)
 	_heading(rows, "Corrected in the original")
+	_toggle(rows, "Ships do not get stuck", "contact", true, "They slide off each other and give way in battles.")
 	_toggle(rows, "Difficulty of battles", "battle_fixes", false, "Corrects mistakes that change how hard battles are.")
 	_toggle(rows, "Trade of other ships", "trade_fix", false, "Corrects their trade; prices differ more.")
 

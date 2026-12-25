@@ -37,11 +37,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: native/build.sh
-      # Godot only imports again what has changed.
+      # Godot only imports again what has changed. The key is git's own of these files: to read them all took too long on macOS once.
+      - id: files
+        run: echo "key=$(git rev-parse HEAD:game/data HEAD:game/shaders HEAD:game/project.godot | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         with:
           path: game/.godot/imported
-          key: import-${{ runner.os }}-${{ hashFiles('game/data/**', 'game/shaders/*.glsl', 'game/project.godot') }}
+          key: import-${{ runner.os }}-${{ steps.files.outputs.key }}
           restore-keys: import-${{ runner.os }}-
       - name: Load it in Godot
         run: |
@@ -86,10 +88,12 @@ jobs:
           templates="$HOME/.local/share/godot/export_templates"
           mkdir -p "$templates" && unzip -q templates.zip && mv templates "$templates/4.8.stable"
       # Godot only imports again what has changed.
+      - id: files
+        run: echo "key=$(git rev-parse HEAD:game/data HEAD:game/shaders HEAD:game/project.godot | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         with:
           path: game/.godot/imported
-          key: import-${{ runner.os }}-${{ hashFiles('game/data/**', 'game/shaders/*.glsl', 'game/project.godot') }}
+          key: import-${{ runner.os }}-${{ steps.files.outputs.key }}
           restore-keys: import-${{ runner.os }}-
       - name: Export
         run: |
@@ -142,10 +146,12 @@ jobs:
         with: { name: "SeaLegends-${{ matrix.name }}", path: app }
       - uses: actions/download-artifact@v8
         with: { name: "library-${{ matrix.system }}", path: game/bin }
+      - id: files
+        run: echo "key=$(git rev-parse HEAD:game/data HEAD:game/shaders HEAD:game/project.godot | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         with:
           path: game/.godot/imported
-          key: import-${{ runner.os }}-${{ hashFiles('game/data/**', 'game/shaders/*.glsl', 'game/project.godot') }}
+          key: import-${{ runner.os }}-${{ steps.files.outputs.key }}
           restore-keys: import-${{ runner.os }}-
       - if: matrix.name == 'linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers imagemagick >/dev/null

@@ -103,6 +103,7 @@ func _ready() -> void:
 	_game.set_crew(GameData.setting("crew_page", true))
 	_game.set_deadlines(GameData.setting("deadlines", true))
 	_game.set_battle_fixes(GameData.setting("battle_fixes", false))
+	_game.set_contact(GameData.setting("contact", true))
 	_game.set_trade_fix(GameData.setting("trade_fix", false))
 	_game.set_smooth(GameData.setting("smooth_sound", false))
 	_set_battle_width()
@@ -318,6 +319,7 @@ func _close_menu() -> void:
 	_game.set_crew(GameData.setting("crew_page", true))
 	_game.set_deadlines(GameData.setting("deadlines", true))
 	_game.set_battle_fixes(GameData.setting("battle_fixes", false))
+	_game.set_contact(GameData.setting("contact", true))
 	_game.set_trade_fix(GameData.setting("trade_fix", false))
 	_game.set_smooth(GameData.setting("smooth_sound", false))
 	_set_battle_width()
@@ -581,7 +583,7 @@ func _close_sea() -> void:
 	_rain.clear()
 
 
-## The newest picture. The first one of the sea waits until everything on it can be shown, and the game with it: after another moment was loaded.
+## The newest picture. The first one of the sea waits until everything on it can be shown, and the game with it: after another moment was loaded. So does that of a sword fight.
 func _take_picture() -> PackedByteArray:
 	var pixels: PackedByteArray = _waiting if _waiting else _game.take_picture()
 	if pixels and _deck and not (_sea_ready and _sky.visible):
@@ -596,8 +598,12 @@ func _take_picture() -> PackedByteArray:
 				_ships.hurry()
 				_update_pause()
 				return PackedByteArray()
-		elif not _ships.is_ready() and _game.picture_deck():
-			return PackedByteArray()  # begun before the sea was wanted, so it has the new deck and the original's sea; the next one is right
+		elif not _ships.is_ready() and _game.get_mode() == 1:
+			return PackedByteArray()  # begun before the sea was wanted, or kept in a saved game with a hole where the new sea was; the next one is right
+	if pixels and _duel and _duel.holds(_game.picture_duel()):
+		_waiting = PackedByteArray() if _duel.is_ready() else pixels  # when it is ready the game goes on, and draws the next one without the original's fight
+		_update_pause()
+		return PackedByteArray()
 	if _waiting:
 		_waiting = PackedByteArray()
 		_update_pause()

@@ -89,6 +89,8 @@ Changes to the game. Each can be turned off in the settings:
 - **Large fleets find new crew.** In the original no town offers anyone once the men on all your ships outnumber your leadership.
 - **Mistakes of the original corrected.** Shots no longer fly through the bow of a ship, beaten captains become
   prisoners whatever their name, "nearest friendly town" is a friendly one, and more: `docs/bugs.md` and `docs/scripts.md`.
+- **Ships do not get stuck.** In the original a ship that touches another one stops, whichever way it is steered, so after boarding you hardly got away, and
+  fleets ended in a heap. Now ships slide along each other and off, and captains give way to those they are not at war with. Ramming and boarding stay.
 - **Mistakes that change how hard battles are** (off unless you turn it on). Your crews learn from battles, opponents also aim at your sails and guns, enemy fleets on the
   hardest level do not shrink when you are strong, and a few more.
 - **Trade of other ships corrected** (off unless you turn it on). They look at what a town really needs. Prices then differ more from town to

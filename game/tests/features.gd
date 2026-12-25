@@ -45,6 +45,35 @@ func press(code: Key, ctrl := false) -> void:
 		await wait(0.1)
 
 
+## How far the course of the other ship on the map bends from one step of the game to the next while the player's ship turns right and left; before it how far that turned.
+func _bend_in_a_turn(game: Object) -> Array[float]:
+	var places: Array[Vector2] = []
+	var worst := 0.0
+	var headings := {}
+	var last: PackedByteArray = []
+	for code: int in [0x4d, 0x4b]:
+		game.key(0xe0)
+		game.key(code)
+		var end := Time.get_ticks_msec() + 2500
+		while Time.get_ticks_msec() < end:
+			await wait(0.02)
+			var sea: PackedByteArray = game.picture_sea().slice(0, 92)
+			var ships: PackedInt32Array = game.picture_ships().to_int32_array()
+			if sea == last or ships.size() < NewShips.NUMBERS or sea != game.picture_sea().slice(0, 92):
+				continue
+			last = sea
+			var numbers := sea.to_int32_array()
+			headings[numbers[5]] = true
+			var there := Vector2(ships[6], ships[7]).rotated(-numbers[5] * TAU / 1000)  # to the right and ahead
+			places.append(Vector2(numbers[13], numbers[14]) / 16 + there)
+			if places.size() > 2:
+				var bend := places[-1] - 2 * places[-2] + places[-3]
+				worst = maxf(worst, Vector2(wrapf(bend.x, -2048, 2048), wrapf(bend.y, -2048, 2048)).length())  # the map repeats
+		game.key(0xe0)
+		game.key(code | 0x80)
+	return [float(headings.size()), worst]
+
+
 func axis(which: JoyAxis, value: float) -> void:
 	var e := InputEventJoypadMotion.new()
 	e.axis = which
@@ -124,6 +153,10 @@ func _run() -> void:
 	scene._close_menu()
 	check("corrections of the original are in place", corrections > 30 and game.get_corrections() == corrections + 11, [corrections, game.get_corrections()])
 	data.save_setting("battle_fixes", false)
+	data.save_setting("contact", false)
+	scene._close_menu()
+	check("ships that touch, as in the original", game.get_corrections() == corrections - 2, game.get_corrections())
+	data.save_setting("contact", true)
 	data.save_setting("trade_fix", true)
 	scene._close_menu()
 	check("the one for trade is on its own", game.get_corrections() == corrections + 1, game.get_corrections())
@@ -346,6 +379,8 @@ func _run() -> void:
 		game.key(0xb9)
 		check("guns: smoke, balls and where they fall are told", kinds.has(NewSmoke.GUN) and kinds.has(NewSmoke.BALL) and (kinds.has(NewSmoke.SPLASH) or kinds.has(NewSmoke.HIT)), kinds.keys())
 		check("and are to be seen", kinds.keys().all(func(k: int) -> bool: return shown.has(k)), shown.keys())
+		var bend := await _bend_in_a_turn(game)
+		check("the other ship stays where it is while yours turns", bend[0] > 20 and bend[1] < 60, bend)
 		scene.set_process(false)
 		others = game.picture_ships()
 		check("the other ship is still there", others.size() == 4 * scene._ships.NUMBERS)
@@ -885,7 +920,17 @@ func _new_duel(game: Object, data: Node, fence: String) -> void:
 	if duel == null:
 		check("a slow computer keeps the original's fights", scene._painter == null)
 		return
-	await wait_for(func() -> bool: return duel.visible, 20)
+	for i in 2:
+		await process_frame  # a picture from before may still come
+	var before: PackedByteArray = scene._texture.get_image().get_data()
+	var until := Time.get_ticks_msec() + 20000
+	var kept := true
+	while Time.get_ticks_msec() < until:
+		await process_frame
+		if duel.visible:
+			break
+		kept = kept and scene._texture.get_image().get_data() == before
+	check("the picture before it stays until then, not the original's fight", kept)
 	var told: PackedInt32Array = game.picture_duel().slice(0, 152).to_int32_array()
 	check("the new duel is shown", duel.visible and told[0] == 1 and told[1] == 1, told)
 	check("its place is there", duel._places().size() > 0 and duel._places().all(func(path: String) -> bool: return duel._files.has(path)), duel._places())

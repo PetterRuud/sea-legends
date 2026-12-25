@@ -77,21 +77,37 @@ private:
 	static bool is_land(u8 c) { return c <= 70 || (c >= 172 && c <= 196) || c >= 250; } // among the colours of the sea, where the land near by is too: those of VOXELSEA are 104-155 and 211-237
 	static constexpr u8 ON_TOP = 255; std::vector<std::vector<u8>> before_; std::vector<u8> behind_, done_; // the world before each ship; how many ships are behind each pixel, or ON_TOP; the world before the first message on it
 	const u8 *world() { return active_ ? m.ptr(PICTURE, 200 * w_) : m.ptr(surface(), 64000); }
+	// Where a thing is in the world and how it is turned, by all it is fixed to. The game keeps where the eye sees it too (0x1f, 0x23, 0x27 and 0x83, 0x8f), but works that out before the eye has moved and turned
+	// in a step, and the sea after it: ships jumped to the side against the sea when one began or stopped to turn. So it is worked out anew, from the eye the sea is seen from.
+	struct Frame { double x = 0, y = 0, z = 0, r[4] = { 1, 0, 0, 1 }; bool on = false; }; Frame eye_;
+	Frame frame(u32 o) {
+		Frame f; f.on = true; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); }; auto real = [&](u32 at) { return (double)m.template rd<float>(o + at); };
+		for (int i = 0; i < 8 && num(0x13); i++, o = (u32)num(0x13)) { // the world itself has nothing above it
+			const double a = real(0x5b), b = real(0x5f), c = real(0x67), d = real(0x6b), *r = f.r; f = { num(0x4f) + a * f.x + b * f.y, num(0x53) + c * f.x + d * f.y, num(0x57) + f.z, { a * r[0] + b * r[2], a * r[1] + b * r[3], c * r[0] + d * r[2], c * r[1] + d * r[3] }, true };
+		}
+		return f;
+	}
+	void see(u32 o, int &right, int &ahead, int &up, float *bow = nullptr) { // in the game's units from the eye; bow: how far that points to the right and ahead
+		const Frame f = frame(o); const double *e = eye_.r, *r = f.r, x = f.x - eye_.x, y = f.y - eye_.y;
+		if (!eye_.on || !(std::abs(x) < 1e6 && std::abs(y) < 1e6)) { right = (int)m.template rd<u32>(o + 0x1f), ahead = (int)m.template rd<u32>(o + 0x23), up = (int)m.template rd<u32>(o + 0x27); if (bow) bow[0] = m.template rd<float>(o + 0x83), bow[1] = m.template rd<float>(o + 0x8f); return; }
+		right = (int)std::lround(e[0] * x + e[2] * y), ahead = (int)std::lround(e[1] * x + e[3] * y), up = (int)std::lround(f.z - eye_.z); if (bow) bow[0] = (float)(e[0] * r[1] + e[2] * r[3]), bow[1] = (float)(e[1] * r[1] + e[3] * r[3]);
+	}
 	bool ship(u32 o) { // true if it is left out
 		const u32 made = m.template rd<u32>(o + 0x1b); if (!(art_ & SHIPS) || !sea_now_.on || (made != S + 0x24c20 && made != S + 0x29db0)) return false;
-		auto small = [&](u32 at) { return (int)(short)m.template rd<u16>(o + at); }; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); }; auto real = [&](u32 at) { return m.template rd<float>(o + at); };
-		Ship s = { o, m.template rd<u8>(o + 0x135), m.template rd<u8>(o + 0x136), 0, m.template rd<u8>(o + 0x415), small(0x143), num(0x1f), num(0x23), num(0x27), real(0x83), real(0x8f) }; if (s.kind > 9 || s.states < 1) return false;
+		auto small = [&](u32 at) { return (int)(short)m.template rd<u16>(o + at); };
+		Ship s = { o, m.template rd<u8>(o + 0x135), m.template rd<u8>(o + 0x136), 0, m.template rd<u8>(o + 0x415), small(0x143) }; if (s.kind > 9 || s.states < 1) return false; float bow[2]; see(o, s.right, s.ahead, s.down, bow); s.to_right = bow[0], s.to_ahead = bow[1];
 		const int strong = s.hull - 100, crew = small(0x412); s.damage = std::clamp(s.states - (crew < 1 ? strong : std::min(small(0x13b) * 80 / crew + 20, strong)) / (100 / s.states + 1), 1, s.states) - 1; // as in 0x1d334
 		if (s.country == 6) s.country = variable("hero_flag"); const size_t size = 200 * (active_ ? w_ : 320); before_.emplace_back(world(), world() + size); sea_now_.ships.push_back(s); return true;
 	}
 	bool boat(u32 o) { // a rowing boat, the same
 		if (!(art_ & SHIPS) || !sea_now_.on || m.template rd<u32>(o + 0x1b) != S + 0x19af0) return false; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); };
-		before_.emplace_back(world(), world() + 200 * (active_ ? w_ : 320)); sea_now_.ships.push_back({ o, 10, m.template rd<u8>(o + 0x10d), num(6), 0, 100, num(0x1f), num(0x23), num(0x27), m.template rd<float>(o + 0x83), m.template rd<float>(o + 0x8f) }); return true;
+		Ship s = { o, 10, m.template rd<u8>(o + 0x10d), num(6), 0, 100 }; float bow[2]; see(o, s.right, s.ahead, s.down, bow); s.to_right = bow[0], s.to_ahead = bow[1];
+		before_.emplace_back(world(), world() + 200 * (active_ ? w_ : 320)); sea_now_.ships.push_back(s); return true;
 	}
 	bool effect(u32 o) {
 		if (!(art_ & SMOKE) || !sea_now_.on) return false; static const u32 KINDS[] = { 0x17310, 0x172d0, 0x2cad0, 0x16e30, 0x16ac0, 0x19ab0, 0x19a70, 0x19a30 };
 		const u32 made = m.template rd<u32>(o + 0x1b) - S, *k = std::find(KINDS, std::end(KINDS), made); if (k == std::end(KINDS)) return false; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); };
-		Effect e = { (u32)num(1), (int)(k - KINDS), num(6), 0, num(0x1f), num(0x23), num(0x27), num(0xe5), {} };
+		Effect e = { (u32)num(1), (int)(k - KINDS), num(6), 0, 0, 0, 0, num(0xe5), {} }; see(o, e.right, e.ahead, e.up);
 		if (e.kind == 2) { e.frame = m.template rd<u8>(o + 0x112); for (u32 i = 0; i < 3; i++) e.step[i] = num(0x4f + 4 * i) - num(0xf9 + 4 * i); }
 		if (e.kind == 5) if (const u32 ship = (u32)num(0x13)) { // as in 0x18660
 			const int hull = (short)m.template rd<u16>(ship + 0x143), holed = m.template rd<u8>(ship + 0x148); e.frame = e.age; if (hull < 100) e.frame = 105 - hull / 3; else if (holed > 3) e.frame = holed + 73; else while (e.frame > 76) e.frame -= 48;
@@ -103,7 +119,7 @@ private:
 	static constexpr u32 PIECES = 512; static constexpr int PIECE_PICTURES = 419;
 	bool piece(u32 o) {
 		if (!(art_ & PIECES) || !sea_now_.on || m.template rd<u32>(o + 0x1b) != S + 0x19b90) return false; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); };
-		sea_now_.effects.push_back({ (u32)num(1), 8, num(6), std::clamp(num(0xa3) - PIECE_PICTURES, 0, 9), num(0x1f), num(0x23), num(0x27), num(0xe5), { num(0xf9), 0, num(0xfd) } }); return true;
+		Effect e = { (u32)num(1), 8, num(6), std::clamp(num(0xa3) - PIECE_PICTURES, 0, 9), 0, 0, 0, num(0xe5), { num(0xf9), 0, num(0xfd) } }; see(o, e.right, e.ahead, e.up); sea_now_.effects.push_back(e); return true;
 	}
 	// The guns at the bow (view 0) and the stern (2), which the original never shows: 16 times the places it has for them, and a bit for each where one is left.
 	int end_guns(u32 ship, int view) {
@@ -165,6 +181,7 @@ private:
 	void strip(u32 o, int n) {
 		Sea &s = sea_now_; if (!s.on || s.strips) return; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); };
 		s.strips = n; s.heading = -num(0xd5); s.eye = num(0xf9); s.horizon = num(0xe5); s.focus = (int)m.template rd<u32>(S + 0xf24b0); const int l[4] = { num(0xfd), -num(0x101), num(0x105), -num(0x109) }; std::copy(l, l + 4, s.ends);
+		eye_ = {}; if (const u32 all = m.invoke(0x86cd0)) if (const u32 eye = m.invoke(m.template rd<u32>(m.template rd<u32>(all + 0x1b) + 4) - S, all, m.template rd<u32>(all + 0xd5))) eye_ = frame(eye);
 		s.map[0] = num(0xed); s.map[1] = num(0xe9); s.at[0] = num(0xf1) * 32 + (400 - s.map[0]) * 65536; s.at[1] = num(0xf5) * -32 + (400 - s.map[1]) * 65536;
 		const u8 *p = m.ptr((u32)num(0xe1) + 4, 6400); s.heights.assign(p, p + 6400);
 		if (haze_) { colours_at_ = (u32)num(0xdd) + 4; u8 *c = m.ptr(colours_at_, 6400); colours_.assign(c, c + 6400); for (int i = 0; i < 6400; i++) if (!is_land(c[i])) c[i] = KEY; }

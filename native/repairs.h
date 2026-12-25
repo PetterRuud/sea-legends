@@ -5,13 +5,15 @@
 #include <algorithm>
 #include <cstring>
 #include <vector>
+#include "contact.h"
 
 template <class M> class Repairs {
 	using u8 = uint8_t; using u16 = uint16_t; using u32 = uint32_t; using s16 = int16_t; using s32 = int32_t;
 	static constexpr u32 S = 0x400000;
 	enum { A, C, D, B, SP, BP, SI, DI };
-	struct Place { u32 at; std::vector<u8> was; void (Repairs::*work)(); bool fight; }; // fight: changes how hard the battles are, only with battles()
-	M &m; bool hooked_[32] = {}; bool battles_ = false;
+	enum When { ALWAYS, FIGHT, TOUCH }; // FIGHT: changes how hard the battles are, only with battles(); TOUCH: only with contact()
+	struct Place { u32 at; std::vector<u8> was; void (Repairs::*work)(); When when; };
+	M &m; bool hooked_[32] = {}, on_[3] = { true }; Contact<M> contact_{ m };
 
 	u32 &r(int i) { return m.r[i]; }
 	u32 get(u32 at) const { return m.template rd<u32>(at); }
@@ -89,6 +91,8 @@ template <class M> class Repairs {
 		const u32 ship = r(D); m.mem[ship + 0x136] = (u8)r(A); const int captain = half(ship + 0x169);
 		if ((u8)r(A) == 6 && captain != -1) { m.invoke(0x4db10, captain); put16(ship + 0x169, -1); } go(0x25590);
 	}
+	void touch() { contact_.touch(); }
+	void course() { contact_.course(); }
 	// You start a duel as strong as your health allows, like the opponent.
 	void duel_strength() { put(r(D), r(A)); put(r(D) + 4, std::max(1, (s32)r(A) / 5)); go(0x71495); }
 
@@ -113,29 +117,32 @@ template <class M> class Repairs {
 	}
 
 	const std::vector<Place> places_ = {
-		{ 0x3a3ce, { 0xbd, 0x64, 0, 0, 0 }, &Repairs::gunners_learn, true }, { 0x3a3fe, { 0xbd, 0x64, 0, 0, 0 }, &Repairs::sailors_learn, true }, { 0x3a35a, { 0xb9, 0x64, 0, 0, 0 }, &Repairs::fighters_learn, true },
+		{ 0x3a3ce, { 0xbd, 0x64, 0, 0, 0 }, &Repairs::gunners_learn, FIGHT }, { 0x3a3fe, { 0xbd, 0x64, 0, 0, 0 }, &Repairs::sailors_learn, FIGHT }, { 0x3a35a, { 0xb9, 0x64, 0, 0, 0 }, &Repairs::fighters_learn, FIGHT },
 		{ 0x39c5d, { 0x0f, 0xbf, 0xd6 }, &Repairs::gunners_forget }, { 0x39d2a, { 0x0f, 0xbf, 0xd6 }, &Repairs::fighters_forget },
 		{ 0x40d88, { 0x3b, 0x7d, 0x42, 0x7d, 0xd3 }, &Repairs::nearest_goods }, { 0x41448, { 0x3b, 0x75, 0x46, 0x7d, 0xd3 }, &Repairs::nearest_ships }, { 0x41a6b, { 0x39, 0xce, 0x7d, 0xc1 }, &Repairs::nearest_yard },
 		{ 0x458d4, { 0x01, 0xc7 }, &Repairs::dismiss }, { 0x61ef2, { 0x31, 0xc0 }, &Repairs::full_map }, { 0x3a179, { 0xba, 0xc7, 0x1b, 0x52, 0 }, &Repairs::deal_out },
 		{ 0x208eb, { 0x31, 0xc0 }, &Repairs::boat_takes_captain }, { 0x2095c, { 0x0f, 0xbf, 0x96, 0x06, 0x04, 0, 0 }, &Repairs::boat_takes_ship }, { 0x5155b, { 0xb8, 1, 0, 0, 0 }, &Repairs::treasure_found },
 		{ 0x51f93, { 0xb8, 0xe, 0, 0, 0 }, &Repairs::all_lost }, { 0x7478c, { 0x8b, 0x02, 0x8b, 0x50, 0x12 }, &Repairs::leave_room }, { 0x769dd, { 0xb9, 0xff, 0xff, 0xff, 0xff }, &Repairs::scenario },
-		{ 0x29806, { 0xf7, 0xf9 }, &Repairs::aim_crew, true }, { 0x29877, { 0xf7, 0xf9 }, &Repairs::aim_hull, true }, { 0x298bc, { 0xf7, 0xfb }, &Repairs::aim_guns, true }, { 0x2995b, { 0xf7, 0xf9 }, &Repairs::aim_sails, true },
-		{ 0x29ffa, { 0x8b, 0x41, 0x4f }, &Repairs::leader_far, true }, { 0x2558a, { 0x88, 0x82, 0x36, 1, 0, 0 }, &Repairs::surrender, true }, { 0x71493, { 0x89, 0x02 }, &Repairs::duel_strength, true },
+		{ 0x29806, { 0xf7, 0xf9 }, &Repairs::aim_crew, FIGHT }, { 0x29877, { 0xf7, 0xf9 }, &Repairs::aim_hull, FIGHT }, { 0x298bc, { 0xf7, 0xfb }, &Repairs::aim_guns, FIGHT }, { 0x2995b, { 0xf7, 0xf9 }, &Repairs::aim_sails, FIGHT },
+		{ 0x29ffa, { 0x8b, 0x41, 0x4f }, &Repairs::leader_far, FIGHT }, { 0x2558a, { 0x88, 0x82, 0x36, 1, 0, 0 }, &Repairs::surrender, FIGHT }, { 0x71493, { 0x89, 0x02 }, &Repairs::duel_strength, FIGHT },
+		{ 0x1f58c, { 0xd9, 0xee, 0xd8, 0x9e, 0x86, 0x09, 0, 0 }, &Repairs::touch, TOUCH }, { 0x26043, { 0x8b, 0x84, 0x24, 0xa8, 0, 0, 0 }, &Repairs::course, TOUCH },
 	};
+	void change(When when, bool on) { on_[when] = on; if (on) insert(); else for (size_t i = 0; i < places_.size(); i++) if (places_[i].when == when) put_back(i); }
 	void put_back(size_t i) { if (hooked_[i]) memcpy(&m.mem[S + places_[i].at], places_[i].was.data(), places_[i].was.size()); hooked_[i] = false; }
 
 public:
 	explicit Repairs(M &machine) : m(machine) {}
 	void insert() {
 		for (size_t i = 0; i < places_.size(); i++) {
-			auto &p = places_[i]; u8 *code = &m.mem[S + p.at]; if (hooked_[i] || (p.fight && !battles_) || memcmp(code, p.was.data(), p.was.size())) continue; // only the known code
+			auto &p = places_[i]; u8 *code = &m.mem[S + p.at]; if (hooked_[i] || !on_[p.when] || memcmp(code, p.was.data(), p.was.size())) continue; // only the known code
 			memset(code, 0x90, p.was.size()); code[0] = 0xcd; code[1] = 0xf7; hooked_[i] = true;
 		}
 	}
 	void remove() { for (size_t i = 0; i < places_.size(); i++) put_back(i); }
 	void reset() { std::fill(std::begin(hooked_), std::end(hooked_), false); insert(); } // after the memory was replaced
-	void battles(bool on) { battles_ = on; if (on) insert(); else for (size_t i = 0; i < places_.size(); i++) if (places_[i].fight) put_back(i); }
+	void battles(bool on) { change(FIGHT, on); }
+	void contact(bool on) { change(TOUCH, on); }
 	int count() const { return (int)std::count(std::begin(hooked_), std::end(hooked_), true); }
-	int total() const { return (int)std::count_if(places_.begin(), places_.end(), [&](const Place &p) { return !p.fight || battles_; }); }
+	int total() const { return (int)std::count_if(places_.begin(), places_.end(), [&](const Place &p) { return on_[p.when]; }); }
 	void hook() { u32 at = m.eip - 2 - S; for (size_t i = 0; i < places_.size(); i++) if (places_[i].at == at) return (this->*places_[i].work)(); }
 };

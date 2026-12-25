@@ -30,6 +30,7 @@ The player's own `SL.COD` is loaded and run by an x86 interpreter. Around it is 
 | `crew.h` | the page "Crew and Pay" |
 | `deadline.h` | the days left for the Indian treasure |
 | `fixes.h`, `repairs.h` | corrections of the original, see `bugs.md` |
+| `contact.h` | ships that touch each other, or would soon |
 | `pen.h` | text and icons on the original's pages, for these two |
 | `moments.h` | tells when a town, a battle or a room begins, for the autosave |
 | `scripts.h` | corrects mistakes in the scripts of the original as it runs them |
@@ -160,6 +161,9 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
 - With "New graphics", the ships are left out too, and their flags (0x8bba1 and 0x1d854, `Ship` in `native/wide.h`). `picture_ships` tells of
   each, from far to near: class, country, damage as the original counts it (0x1d334), hull, place from the eye and where its bow points.
   `new_ships.gd` shows a model there:
+  - The game keeps where the eye sees each thing, but works that out before the eye moves and turns in a step, and the sea after it. So ships jumped
+    up to 2 degrees to the side against the sea when the own ship began or stopped to turn. `see` in `native/wide.h` works it out anew
+    from the eye that the sea is seen from, for ships, boats, smoke, shots and pieces.
   - The original draws a ship as large as if it were at half its distance on the sea. So on the new sea it stands twice as far away, and has
     its true size there: a place of the map is 16.2 m, a frigate 47 m long.
   - It is seen as if one looked straight at it, as the original's pictures are, so the shaders write `POSITION` themselves
@@ -415,6 +419,8 @@ if the game did not draw them, they would be missing in snapshots, which others 
 The original draws the whole picture of a fight in one function (0x6fff0), once in each step of 1/10 s. With "New graphics" `native/duel.h` leaves that
 out, but only once Godot has said that all of the new picture is there (`duel_ready`, again for every fight), and tells the numbers instead (`picture_duel`): the place, the hour and the
 weather, the camera, the picture, step, strength and stamina of both, and the men of both sides. The fight itself, its clock and its keys are not touched.
+The first step of a fight is still drawn by the original. It is not shown (`holds` in `new_duel.gd`): the picture before the fight stays and the game stands still until all is read,
+about 0.3 s. A snapshot has the original's picture too; after it is loaded nothing is shown until the next step (`Duel::waits`).
 
 - What the original draws over it later, a dialog or the pointer, is found as what has changed in the left out picture, and shown in front (`duel_front.gdshader`).
 - Before a snapshot or when the setting is turned off, the original's picture is drawn after all, so both are always whole.
