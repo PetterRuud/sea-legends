@@ -37,43 +37,17 @@ def model(name): # a model of Poly Haven, as one group whose foot is at 0
 	for o in new:
 		if o.parent is None: o.parent=g
 	return g,{o.name.split('.')[0]:o for o in new}
-TINT={} # the colours of each class, read from the game's own list
-def _tints():
-	for k,b in re.findall(r"^\t(\w+) = \{(stain.*?)\},",open(ROOT+'game/src/new_ships.gd').read(),re.M):
-		d=dict(stained=.6,strength=1.,upper=(.2,.3,.6),upper_at=(9.,9.),edge=(.7,.35,.1),edged=0.,pennant=(.8,.2,.15))
-		for n,v in re.findall(r"(\w+) = (Color\([^)]*\)|Vector2\([^)]*\)|[\d.]+)",b): q=[float(x) for x in re.findall(r"[\d.]+",v[7:] if v.startswith('Vector2') else v)]; d[n]=tuple(q) if len(q)>1 else q[0]
-		TINT[k]=d
-_tints()
+LOOK={k:(float(s)/3,tuple(map(float,c.split(',')))) for k,s,c in re.findall(r'^\t(\w+) = \{strength = ([\d.]+), pennant = Color\(([^)]*)\)',open(ROOT+'game/src/new_ships.gd').read(),re.M)} # how light the hull of each class is (the light of these pictures is about three times that of the game), and its pennants
 def linear(c): return tuple(v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in c)
-def tint(m,kind,L): # as in game/shaders/ship_hull.gdshader
-	q=TINT[kind]; n=m.node_tree.nodes; b=n['Principled BSDF']; own=b.inputs['Base Color'].links[0].from_socket
-	def M_(op,a,c=None,e=None):
-		x=n.new('ShaderNodeMath'); x.operation=op
-		for i,v in enumerate((a,c,e)):
-			if v is None: continue
-			if isinstance(v,(int,float)): x.inputs[i].default_value=v
-			else: L.new(v,x.inputs[i])
-		return x.outputs[0]
-	def grey_times(c,a,bb): # colour * (a + grey*bb)
-		x=n.new('ShaderNodeVectorMath'); x.operation='SCALE'; x.inputs[0].default_value=linear(c); L.new(M_('MULTIPLY_ADD',grey,bb,a),x.inputs['Scale']); return x.outputs[0]
-	def mixc(f,a,c):
-		x=n.new('ShaderNodeMix'); x.data_type='RGBA'; 
-		if isinstance(f,(int,float)): x.inputs[0].default_value=f
-		else: L.new(f,x.inputs[0])
-		L.new(a,x.inputs[6]); L.new(c,x.inputs[7]); return x.outputs[2]
-	def step(a,c,v): x=n.new('ShaderNodeMapRange'); x.interpolation_type='SMOOTHSTEP'; L.new(v,x.inputs[0]); x.inputs[1].default_value=a; x.inputs[2].default_value=c; return x.outputs[0]
-	dot=n.new('ShaderNodeVectorMath'); dot.operation='DOT_PRODUCT'; L.new(own,dot.inputs[0]); dot.inputs[1].default_value=(.3,.55,.15); grey=M_('MINIMUM',dot.outputs['Value'],.35)
-	vc=n.new('ShaderNodeVertexColor'); vc.layer_name='Color'; se=n.new('ShaderNodeSeparateColor'); L.new(vc.outputs[0],se.inputs[0]); high=M_('MULTIPLY',se.outputs[1],2.)
-	c=mixc(q['stained'],own,grey_times(q['stain'],0,4.5)); x=n.new('ShaderNodeVectorMath'); x.operation='SCALE'; L.new(c,x.inputs[0]); x.inputs['Scale'].default_value=q['strength']; c=x.outputs[0]
-	u=q['upper_at']; paint=M_('MULTIPLY',M_('MULTIPLY',step(u[0]-.02,u[0]+.02,high),M_('SUBTRACT',1.,step(u[1]-.02,u[1]+.02,high))),.93); c=mixc(paint,c,grey_times(q['upper'],.25,3.))
-	rail=M_('MULTIPLY',M_('MULTIPLY',step(.90,.93,high),M_('SUBTRACT',1.,step(1.,1.05,high))),q['edged']); c=mixc(rail,c,grey_times(q['edge'],.35,3.))
-	x=n.new('ShaderNodeVectorMath'); x.operation='SCALE'; L.new(c,x.inputs[0]); L.new(M_('MULTIPLY_ADD',step(.02,.2,high),.55,.45),x.inputs['Scale']); L.new(x.outputs[0],b.inputs['Base Color'])
 def ship(kind,cross=None,flag=None,wood=(.36,.23,.13)):
 	# one of the ten ships of the game with its own textures: bow to +y, starboard +x
-	old=set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=SH+kind+'.glb'); new=[o for o in bpy.data.objects if o not in old]; hull='pinnace' if kind in ('batship','frigate') else 'dutch'
+	old=set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=SH+kind+'.glb'); new=[o for o in bpy.data.objects if o not in old]
 	def lin(c): return tuple(((v+.055)/1.055)**2.4 for v in c)
 	M={}
-	m=mat('hull',(1,1,1),.55); L=m.node_tree.links; b=m.node_tree.nodes['Principled BSDF']; L.new(image(m,SH+hull+'_colour.webp').outputs[0],b.inputs['Base Color']); nm=m.node_tree.nodes.new('ShaderNodeNormalMap'); L.new(image(m,SH+hull+'_normal.webp',True).outputs[0],nm.inputs['Color']); L.new(nm.outputs[0],b.inputs['Normal']); tint(m,kind,L); M['hull']=m
+	m=mat('hull',(1,1,1),.55); n=m.node_tree.nodes; L=m.node_tree.links; b=n['Principled BSDF']; M['hull']=m # as in game/shaders/ship_hull.gdshader, darker at the water
+	vc=n.new('ShaderNodeVertexColor'); vc.layer_name='Color'; se=n.new('ShaderNodeSeparateColor'); L.new(vc.outputs[0],se.inputs[0]); dark=n.new('ShaderNodeMapRange'); dark.interpolation_type='SMOOTHSTEP'; L.new(se.outputs[1],dark.inputs[0])
+	for i,v in enumerate((.01,.1,.45*LOOK[kind][0],LOOK[kind][0]),1): dark.inputs[i].default_value=v
+	x=n.new('ShaderNodeVectorMath'); x.operation='SCALE'; L.new(image(m,SH+kind+'_colour.webp').outputs[0],x.inputs[0]); L.new(dark.outputs[0],x.inputs['Scale']); L.new(x.outputs[0],b.inputs['Base Color']); nm=n.new('ShaderNodeNormalMap'); L.new(image(m,SH+kind+'_normal.webp',True).outputs[0],nm.inputs['Color']); L.new(nm.outputs[0],b.inputs['Normal'])
 	M['wood']=mat('wood',lin(wood),.6); M['rope']=mat('rope',(.05,.035,.02),.9); M['lamp']=mat('lamp',(.45,.30,.10),.4,.6)
 	m=mat('sail',(1,1,1),.9); n=m.node_tree.nodes; L=m.node_tree.links; b=n['Principled BSDF']; t=image(m,SH+'canvas.webp'); mixr=n.new('ShaderNodeMixShader'); mixr.inputs[0].default_value=.38; tr=n.new('ShaderNodeBsdfTranslucent')
 	if cross: # the red crosses of some sails, as in ship_sail.gdshader, from the corners' blue
@@ -90,12 +64,13 @@ def ship(kind,cross=None,flag=None,wood=(.36,.23,.13)):
 	else: col=t.outputs[0]
 	L.new(col,b.inputs['Base Color']); L.new(col,tr.inputs[0]); L.new(b.outputs[0],mixr.inputs[1]); L.new(tr.outputs[0],mixr.inputs[2]); L.new(mixr.outputs[0],n['Material Output'].inputs[0]); M['sail']=m
 	m=mat('flag',(1,1,1),.9); n=m.node_tree.nodes; L=m.node_tree.links; tc=n.new('ShaderNodeTexCoord'); mp=n.new('ShaderNodeMapping'); L.new(tc.outputs['UV'],mp.inputs[0]); k=max(0,flag or 0); mp.inputs['Scale'].default_value=(1/3,.5,1); mp.inputs['Location'].default_value=(k%3/3,.5-(k//3)*.5,0); L.new(image(m,SH+'flags.webp',uv=mp.outputs[0]).outputs[0],n['Principled BSDF'].inputs['Base Color']); M['flag']=m
-	M['pennant']=mat('pennant',linear(TINT[kind]['pennant']),.9); hide=mat('none',(0,0,0)); n=hide.node_tree.nodes; tp=n.new('ShaderNodeBsdfTransparent'); hide.node_tree.links.new(tp.outputs[0],n['Material Output'].inputs[0]); M['glow']=M['foam']=hide
+	M['pennant']=mat('pennant',linear(LOOK[kind][1]),.9); hide=mat('none',(0,0,0)); n=hide.node_tree.nodes; tp=n.new('ShaderNodeBsdfTransparent'); hide.node_tree.links.new(tp.outputs[0],n['Material Output'].inputs[0]); M['glow']=M['foam']=hide
 	if flag==-1: M['flag']=hide # no country: the pictures of the original have only coloured flags without one
 	meshes=[o for o in new if o.type=='MESH']
-	for o in meshes: # the file's own normals point away from Blender's side of the sails and make them black; let Blender find them
-		if 'custom_normal' in o.data.attributes: o.data.attributes.remove(o.data.attributes['custom_normal'])
-		o.data.shade_smooth()
+	for o in meshes: # the file's own normals point away from Blender's side of the sails and make them black: only the hull keeps them, Blender finds the others
+		d=o.data; part=np.empty(len(d.polygons),int); d.polygons.foreach_get('material_index',part); part=np.repeat(part,3)[:,None]==[s.material.name.split('.')[0] for s in o.material_slots].index('hull')
+		def normals(): q=np.empty(len(d.loops)*3,np.float32); d.corner_normals.foreach_get('vector',q); return q.reshape(-1,3)
+		own=normals(); d.attributes.remove(d.attributes['custom_normal']); d.shade_smooth(); d.normals_split_custom_set(np.where(part,own,normals()))
 	for o in meshes:
 		for i,s in enumerate(o.material_slots): s.material=M.get(s.material.name.split('.')[0],M['wood'])
 	g=bpy.data.objects.new(kind,None); sc.collection.objects.link(g)

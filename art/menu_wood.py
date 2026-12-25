@@ -67,7 +67,7 @@ def pages(): save('board.webp', page(False), 88); save('town.webp', page(True), 
 PW, PH = 1372, 1696  # 305x377 of the original
 def tile_ship():
 	global PW, PH
-	PW, PH = 1152, 864; EDGE['tile'] = EDGE['fleet']; save('pale_tile.webp', cv2.resize(np.repeat(stain('tile')[..., None] * 204, 3, 2), (576, 432), interpolation=cv2.INTER_AREA), 70)
+	size = PW, PH; PW, PH = 1152, 864; EDGE['tile'] = EDGE['fleet']; save('pale_tile.webp', cv2.resize(np.repeat(stain('tile')[..., None] * 204, 3, 2), (576, 432), interpolation=cv2.INTER_AREA), 70); PW, PH = size
 def read(n): a = cv2.imread(D + f'render/{n}.png', cv2.IMREAD_UNCHANGED).astype(np.float32); a /= 65535. if a.max() > 255 else 255.; return cv2.resize(a, (PW, PH), interpolation=cv2.INTER_CUBIC)[..., [2, 1, 0, 3]]
 def fibre(sx, sy, seed): r = soft(np.random.default_rng(seed).normal(size=(PH, PW)), sx, sy); return r / r.std()
 def clouds(): # two heaps of cloud with a flat foot that run out to one side, and far islands on the horizon, where the original has some

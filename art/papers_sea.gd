@@ -63,13 +63,25 @@ func _run() -> void:
 			high += 0.6 * wave.z * sin((wave.x * (i % 80) + wave.y * (i / 80) + 7.3 * k) / 80.0 * TAU)
 		sea.append(maxi(int(high + 0.5), 0))
 	sea.resize(sea.size() + 320 * 200)
+	var coast := _map()  # as the only thing in an archive like LAND.RES, which is what the land reads
+	var archive := PackedByteArray()
+	archive.resize(58)
+	archive.encode_u16(0, 2)
+	archive.encode_u16(18, 1)
+	archive.encode_u32(48, archive.size())
+	archive.encode_u32(52, coast.size())
+	FileAccess.open(folder.path_join("coast.res"), FileAccess.WRITE).store_buffer(archive + coast)
+	land.prepare()
 	land._map = 0
-	land._task = WorkerThreadPool.add_task(land._make.bind(_map(), PackedByteArray()))
-	for i in 400:
+	land._task = WorkerThreadPool.add_task(land._make.bind(folder.path_join("coast.res"), 1, PackedByteArray()))
+	var rest := 60  # pictures, once the land is there
+	while rest > 0:
 		sky.show_sea(sea, true)
-		land.show_land(PackedInt32Array([0]).to_byte_array(), sky, false)
+		land.show_land(PackedInt32Array([0]).to_byte_array(), sky, 0.0)
 		await process_frame
-	await RenderingServer.frame_post_draw
+		rest -= int(land.visible and land._much == 1)
+	await process_frame
+	RenderingServer.force_draw(false)
 	view.get_texture().get_image().save_png(folder.path_join("sea.png"))
 	game.free()
 	quit()

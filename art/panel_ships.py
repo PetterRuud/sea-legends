@@ -1,5 +1,5 @@
 # The pictures of ships and forts on the instruments of a battle for "New graphics": game/data/panels/ship_*.webp, fort_*.webp, top.webp, stern.webp and ships.json.
-# Everything is a picture of our own models in game/data/ships and game/data/land, in the colours of game/src/new_ships.gd. Two steps:
+# Everything is a picture of our own models in game/data/ships and game/data/land, the hulls as light as game/src/new_ships.gd has them. Two steps:
 #   blender -b --factory-startup -P art/panel_ships.py -- <folder for the parts> [class ...] [forts] [top]     renders them, the bow to the left
 #   uv run --with numpy,pillow python art/panel_ships.py <folder of the parts>                                 packs them into game/data/panels
 # A ship is the picture of hull, masts and ropes, and one for each sail when it is set and when it is rolled up on its yard. Whoever draws them puts the sails
@@ -14,6 +14,7 @@ ORDER = dict(
 	galleon='p0 l0 l1 m1.0 m0.0 m1.1 m0.1', fluyt='j1 j0 l0 p0 m1.0 m0.0 m1.1 m0.1', pink='j0 l2 l1 l0', batship='j1 j0 l0 j2 m1.0 m0.0 m1.1 m0.1 m2.0 m1.2 m0.2 m2.1 p0 p1',
 	brig='j1 j0 g0 m1.0 m0.0 m1.1 m0.1 m1.2 m0.2 p1 p0', frigate='j1 j0 g0 m1.0 m0.0 m1.1 m0.1 m2.0 m1.2 m0.2 p1 p0', wargal='j0 l0 m1.0 m0.0 m1.1 m0.1 p0')
 ASTERN = 225  # pixels from the middle of a ship: what is behind that may be under the number of the sails, which stays above it ("free")
+STERN = dict(warship=11, hooker=3, pinnace=9.4, galleon=12.4, fluyt=7.4, pink=3, batship=14.6, brig=3.9, frigate=5.6, wargal=12)  # metres above the water: the foot of the flag there
 SPLIT = .73  # where the one square sail of the hooker's main mast becomes two
 BLUE, GREEN, RED, YELLOW = (.52, .78, .86), (.18, .58, .16), (.66, .06, .06), (.93, .84, .20)
 # At the mastheads, as in the original's pictures: the mast, flag, streamer or pennant, its colour, how far below the top.
@@ -58,15 +59,8 @@ import bpy, bmesh
 from mathutils import Matrix, Vector
 ARGS = sys.argv[sys.argv.index('--') + 1:]; PARTS = os.path.abspath(ARGS[0]) + '/'; ONLY = ARGS[1:]; S = DATA + 'ships/'; os.makedirs(PARTS, exist_ok=True)
 exec(re.search(r'^SHIPS = \{.*?^\}', open(os.path.join(HERE, 'ships.py')).read(), re.S | re.M)[0])
+STRENGTH = {k: float(v) / 3 for k, v in re.findall(r'^\t(\w+) = \{strength = ([\d.]+)', open(os.path.join(HERE, '../game/src/new_ships.gd')).read(), re.M)}  # how light a hull is: the light here is about three times that of the game
 lin = lambda c: tuple(v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in c)
-
-
-def colours():
-	"""Those of new_ships.gd."""
-	t = re.search(r'const COLOURS := \{(.*?)\n\}', open(os.path.join(HERE, '../game/src/new_ships.gd')).read(), re.S)[1]; out = {}
-	for name, all_ in re.findall(r'^\t(\w+) = \{(.*)\},', t, re.M):
-		out[name] = {k: tuple(float(x) for x in v.split(',')) if ',' in v else float(v) for k, v in ((a, c or b) for a, b, c in re.findall(r'(\w+) = (?:(?:Color|Vector2)\(([^)]*)\)|([\d.]+))', all_))}
-	return out
 
 
 class Nodes:
@@ -82,7 +76,6 @@ class Nodes:
 		x = s.n.new('ShaderNodeMath'); x.operation = op
 		for q, i in zip(v, x.inputs): s.put(q, i)
 		return x.outputs[0]
-	def step(s, v, a, b): x = s.n.new('ShaderNodeMapRange'); x.interpolation_type = 'SMOOTHSTEP'; s.put(v, x.inputs[0]); x.inputs[1].default_value, x.inputs[2].default_value = a, b; return x.outputs[0]
 	def tex(s, f, data=False):
 		x = s.n.new('ShaderNodeTexImage'); x.image = bpy.data.images.load(f, check_existing=True); x.image.alpha_mode = 'CHANNEL_PACKED'
 		if data: x.image.colorspace_settings.name = 'Non-Color'
@@ -90,16 +83,11 @@ class Nodes:
 	def corner(s, o): c = s.n.new('ShaderNodeVertexColor'); c.layer_name = o.data.color_attributes[0].name; q = s.n.new('ShaderNodeSeparateColor'); s.l.new(c.outputs[0], q.inputs[0]); return q.outputs
 
 
-def paint(part, name, o, k):
+def paint(part, name, o):
 	"""As the shaders ship_hull and ship_sail do it."""
 	s = Nodes(str(part))
 	if part == 'hull':
-		f = S + ('pinnace' if name in ('batship', 'frigate') else 'dutch'); t = s.tex(f + '_colour.webp').outputs[0]; g = s.n.new('ShaderNodeRGBToBW'); s.l.new(t, g.inputs[0]); grey = s.sum('MINIMUM', g.outputs[0], .35); high = s.sum('MULTIPLY', s.corner(o)[1], 2.0)
-		by = lambda c, a, b: s.mix((0., 0., 0.), lin(c), s.sum('MULTIPLY_ADD', grey, b, a))
-		c = s.mix(t, by(k['stain'], 0., 4.5), k['stained'])
-		if 'upper' in k: c = s.mix(c, by(k['upper'], .25, 3.), s.sum('MULTIPLY', s.sum('MULTIPLY', s.step(high, k['upper_at'][0] - .02, k['upper_at'][0] + .02), s.sum('SUBTRACT', 1., s.step(high, k['upper_at'][1] - .02, k['upper_at'][1] + .02))), .9))
-		c = s.mix(c, by(k['edge'], .35, 3.), s.sum('MULTIPLY', s.sum('MULTIPLY', s.step(high, .90, .93), s.sum('SUBTRACT', 1., s.step(high, 1., 1.05))), k['edged']))
-		s.l.new(s.mix(c, (k['strength'],) * 3, 1., 'MULTIPLY'), s.p.inputs['Base Color']); b = s.n.new('ShaderNodeNormalMap'); s.l.new(s.tex(f + '_normal.webp', True).outputs[0], b.inputs[1]); s.l.new(b.outputs[0], s.p.inputs['Normal'])
+		s.l.new(s.mix(s.tex(S + name + '_colour.webp').outputs[0], (STRENGTH[name],) * 3, 1., 'MULTIPLY'), s.p.inputs['Base Color']); b = s.n.new('ShaderNodeNormalMap'); s.l.new(s.tex(S + name + '_normal.webp', True).outputs[0], b.inputs[1]); s.l.new(b.outputs[0], s.p.inputs['Normal'])
 	elif part in ('sail', 'rolled'):
 		t = s.tex(S + 'canvas.webp').outputs[0]
 		if part == 'sail':  # the red cross
@@ -166,8 +154,8 @@ def shoot(name): bpy.context.scene.render.filepath = PARTS + name + '.png'; bpy.
 
 def load(name, keep):
 	bpy.ops.wm.read_factory_settings(use_empty=True); bpy.context.preferences.addons.get('cycles') or bpy.ops.preferences.addon_enable(module='cycles'); bpy.ops.import_scene.gltf(filepath=S + name + '.glb'); o = [o for o in bpy.data.objects if o.type == 'MESH'][0]
-	bpy.context.view_layer.update(); o.data.transform(o.matrix_world); o.parent = None; o.matrix_world = Matrix(); k = COLOURS[name]; kinds = [m.name.split('.')[0] for m in o.data.materials]
-	for i, part in enumerate(kinds): o.data.materials[i] = paint(part, name, o, k) if part in keep else o.data.materials[i]
+	bpy.context.view_layer.update(); o.data.transform(o.matrix_world); o.parent = None; o.matrix_world = Matrix(); kinds = [m.name.split('.')[0] for m in o.data.materials]
+	for i, part in enumerate(kinds): o.data.materials[i] = paint(part, name, o) if part in keep else o.data.materials[i]
 	b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.delete(b, geom=[f for f in b.faces if kinds[f.material_index] not in keep], context='FACES'); b.to_mesh(o.data); b.free(); return o, kinds
 
 
@@ -200,7 +188,7 @@ def ship(name):
 	for far, n, k in sorted((math.hypot(c.y - y, c.z - z), n, k) for n, (y, z, _) in lines.items() for k, (_, _, c) in enumerate(found)):
 		if n not in of and k not in [q[0] for q in of.values()]: of[n] = (k, far)
 	print({n: round(q[1], 1) for n, q in of.items()})
-	cloth, band = paint('rolled', name, o, None), paint('band', name, o, None); sails = []
+	cloth, band = paint('rolled', name, o), paint('band', name, o); sails = []
 	for n in ORDER[name].split():
 		faces, v, c = found[of[n.rstrip('+-')][0]]; lo, hi = min(p.z for p in v), max(p.z for p in v); part = n[-1] if n[-1] in '+-' else ''; b = bmesh.new(); b.from_mesh(o.data); b.faces.ensure_lookup_table(); keep = {b.faces[f] for f in faces}; cut = lo + SPLIT * (hi - lo)
 		if part: keep = {f for f in keep if (f.calc_center_median().z > cut) == (part == '+')}
@@ -217,7 +205,7 @@ def ship(name):
 	b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.delete(b, geom=[f for f in b.faces if kinds[f.material_index] == 'sail'], context='FACES'); b.to_mesh(o.data); b.free()
 	tops = []
 	for i, kind, colour, low in TOPS[name]:
-		x, _, top, *_ = d['masts'][i]; long, high = (q * L for q in SIZES[kind]); tops.append(cloth_at((0, Y(x), top + .2 - low * SIZES['flag'][1] * L * 1.1), long, high, kind, paint(colour, name, o, None)))
+		x, _, top, *_ = d['masts'][i]; long, high = (q * L for q in SIZES[kind]); tops.append(cloth_at((0, Y(x), top + .2 - low * SIZES['flag'][1] * L * 1.1), long, high, kind, paint(colour, name, o)))
 	v = [p.co for q in [o, *[s[1] for s in sails], *tops] for p in q.data.vertices]; left, right, high = max(p.y for p in v), min(p.y for p in v), max(p.z for p in v); per = WIDE[name] / d['size'][0]; margin = 1.2; low = -2.2
 	w, h = left - right + 2 * margin, high - low + margin; camera((0, (left + right) / 2, low + h / 2), (1, 0, 0), (0, 0, 1), w, h, per); s = bpy.context.scene; H = s.render.resolution_y
 	place = lambda y, z: [round((left + margin - y) * per), round(H - (z - low) * per)]
@@ -230,7 +218,7 @@ def ship(name):
 		for p in q: p.hide_render = False
 		shoot(f'{name}_{k}{state}')
 		for p in q: p.hide_render = True
-	json.dump(dict(water=place(0, 0)[1], rail=place(0, rail)[1], bow=place(Y(0), 0)[0], end=place(Y(L), 0)[0], flag=place(Y(L) + .012 * L, d['rail'][-1][1] + .10 * L), size=[s.render.resolution_x, H], draw=sorted(range(len(sails)), key=lambda k: -sails[k][3])), open(PARTS + name + '.json', 'w'))
+	json.dump(dict(water=place(0, 0)[1], rail=place(0, rail)[1], bow=place(Y(0), 0)[0], end=place(Y(L), 0)[0], flag=place(Y(L) + .012 * L, STERN[name] + .10 * L), size=[s.render.resolution_x, H], draw=sorted(range(len(sails)), key=lambda k: -sails[k][3])), open(PARTS + name + '.json', 'w'))
 	print('MADE', name, s.render.resolution_x, H)
 
 
@@ -239,7 +227,7 @@ def top_and_stern():
 	bmesh.ops.delete(b, geom=[v for v in b.verts if any(f.material_index == i for f in v.link_faces) and (v.co.y < 8 or abs(v.co.x) > .7)], context='VERTS'); b.to_mesh(o.data); b.free(); v = [p.co for p in o.data.vertices]; lo, hi = min(p.y for p in v), max(p.y for p in v)
 	camera((0, (lo + hi) / 2, 10), (0, 0, -1), (1, 0, 0), hi - lo + 1, 14, 400 / (hi - lo)); shoot('top')
 	o, kinds = load('frigate', ('hull', 'wood', 'lamp')); i = kinds.index('wood'); b = bmesh.new(); b.from_mesh(o.data)  # from behind the hull and what holds the lamps
-	bmesh.ops.delete(b, geom=[f for f in b.faces if f.material_index == i and any(v.co.y > lo + 4 or v.co.z > 10 or abs(v.co.x) < 1 for v in f.verts)], context='FACES'); b.to_mesh(o.data); b.free()
+	bmesh.ops.delete(b, geom=[f for f in b.faces if f.material_index == i and any(v.co.y > lo + 1.5 or v.co.z > 10 or abs(v.co.x) < 1 for v in f.verts)], context='FACES'); b.to_mesh(o.data); b.free()
 	camera((0, 0, 5), (0, 1, 0), (0, 0, 1), 16, 22, 26); shoot('stern')
 
 
@@ -257,5 +245,4 @@ def forts():
 		z = lambda p: H / 2 - ((p[2] - (lo[2] + hi[2]) / 2) + (p[1] - (lo[1] + hi[1]) / 2) * up) * per; peak = max(v, key=lambda p: (round(p.z), round(p.x, 1), p.y)); json.dump(dict(ground=round(z((0, lo[1], 0))), flag=[round((peak.x - lo[0] + 1) * per), round(z(peak))]), open(PARTS + f'fort_{name}.json', 'w')); print('MADE', name, [round(q, 1) for q in lo + hi])
 
 
-COLOURS = colours()
 for name in ONLY or [*WIDE, 'top', 'forts']: {'top': top_and_stern, 'forts': forts}.get(name, lambda: ship(name))()

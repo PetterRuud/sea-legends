@@ -1,11 +1,12 @@
 # The ship in the book at the start of "New graphics": the port's own frigate from the side, transparent around it, for art/papers.py.
 #   blender -b --factory-startup -P art/papers_ship.py -- <folder>
 # writes <folder>/ship.png
-import bpy, bmesh, os, sys
+import bpy, bmesh, os, re, sys
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__)); SHIPS = os.path.join(HERE, '..', 'game', 'data', 'ships'); OUT = sys.argv[sys.argv.index('--') + 1]
 PIXELS = 24  # for a metre
+LIGHT = float(re.search(r'\tfrigate = \{strength = ([\d.]+)', open(os.path.join(HERE, '..', 'game', 'src', 'new_ships.gd')).read())[1]) / 3  # as light as in the game: the light here is three times that there
 PLAIN = {'wood': (.23, .12, .055), 'oar': (.23, .12, .055), 'rope': (.05, .035, .025), 'flag': (.35, .35, .34), 'pennant': (.35, .35, .34), 'lamp': (.4, .25, .08)}
 
 def picture(m, file): t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(SHIPS, file), check_existing=True); t.image.alpha_mode = 'CHANNEL_PACKED'; return t
@@ -20,7 +21,7 @@ def apart(o):  # the normals of sails and flags point away from the side that th
 def dress(o):
 	for slot in o.material_slots:
 		name = slot.material.name.split('.')[0]; m = bpy.data.materials.new(name + '_'); m.use_nodes = True; nodes, links = m.node_tree.nodes, m.node_tree.links; p = nodes['Principled BSDF']; p.inputs['Roughness'].default_value = .8; p.inputs['Specular IOR Level'].default_value = .2; slot.material = m
-		if name == 'hull': mixed = nodes.new('ShaderNodeMix'); mixed.data_type = 'RGBA'; mixed.blend_type = 'MULTIPLY'; mixed.inputs[0].default_value = .55; mixed.inputs[7].default_value = (1.25, .95, .62, 1); links.new(picture(m, 'pinnace_colour.webp').outputs[0], mixed.inputs[6]); light = nodes.new('ShaderNodeHueSaturation'); light.inputs['Value'].default_value = 1.9; links.new(mixed.outputs[2], light.inputs['Color']); links.new(light.outputs[0], p.inputs['Base Color'])
+		if name == 'hull': light = nodes.new('ShaderNodeVectorMath'); light.operation = 'SCALE'; light.inputs['Scale'].default_value = LIGHT; links.new(picture(m, 'frigate_colour.webp').outputs[0], light.inputs[0]); links.new(light.outputs[0], p.inputs['Base Color'])
 		elif name == 'sail': links.new(picture(m, 'canvas.webp').outputs[0], p.inputs['Base Color'])
 		elif name in PLAIN: p.inputs['Base Color'].default_value = (*PLAIN[name], 1)
 		else: links.new(nodes.new('ShaderNodeBsdfTransparent').outputs[0], nodes['Material Output'].inputs['Surface'])  # foam and glow

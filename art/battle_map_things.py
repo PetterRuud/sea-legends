@@ -11,10 +11,7 @@ SHIPS = ['warship', 'hooker', 'pinnace', 'galleon', 'fluyt', 'pink', 'batship', 
 THINGS = SHIPS + ['boat', 'fort_stone', 'fort_tower', 'fort_wood', 'house_0', 'house_1', 'house_2', 'house_3', 'house_4']
 SIZE, FILL = 640, .90  # pixels of a picture, and how much of it the thing takes
 HIDDEN = ('flag', 'pennant', 'glow', 'foam')  # the map has flags of its own
-STAIN = {k: (tuple(map(float, c.split(','))), float(a), float(s)) for k, c, a, s in re.findall(r"^\t(\w+) = \{stain = Color\(([^)]*)\), stained = ([\d.]+), strength = ([\d.]+)", open(f'{ROOT}/src/new_ships.gd').read(), re.M)}
-
-
-def linear(c): return tuple(v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in c)
+STRENGTH = {k: float(v) * .75 for k, v in re.findall(r'^\t(\w+) = \{strength = ([\d.]+)', open(f'{ROOT}/src/new_ships.gd').read(), re.M)}  # how light a hull is: the light here is a little stronger than that of the game
 
 
 def picture(m, file):
@@ -23,11 +20,7 @@ def picture(m, file):
 
 def dress(slot, thing):
     name = slot.material.name.split('.')[0]; m = bpy.data.materials.new(name + '_'); m.use_nodes = True; n, links = m.node_tree.nodes, m.node_tree.links; p = n['Principled BSDF']; p.inputs['Roughness'].default_value = .9; p.inputs['Specular IOR Level'].default_value = .1; colour = p.inputs['Base Color']
-    if name == 'hull':  # as ship_hull.gdshader does it, without the paint
-        stain, much, strong = STAIN[thing]; t = picture(m, f"ships/{'pinnace' if thing in ('batship', 'pinnace', 'frigate') else 'dutch'}_colour.webp"); grey = n.new('ShaderNodeRGBToBW'); links.new(t.outputs[0], grey.inputs[0])
-        wood = n.new('ShaderNodeVectorMath'); wood.operation = 'SCALE'; wood.inputs[0].default_value = tuple(4.5 * v for v in linear(stain)); links.new(grey.outputs[0], wood.inputs['Scale'])
-        mix = n.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.inputs[0].default_value = much; links.new(t.outputs[0], mix.inputs[6]); links.new(wood.outputs[0], mix.inputs[7])
-        light = n.new('ShaderNodeVectorMath'); light.operation = 'SCALE'; light.inputs['Scale'].default_value = .55 + .55 * strong; links.new(mix.outputs[2], light.inputs[0]); links.new(light.outputs[0], colour)
+    if name == 'hull': light = n.new('ShaderNodeVectorMath'); light.operation = 'SCALE'; light.inputs['Scale'].default_value = STRENGTH[thing]; links.new(picture(m, f'ships/{thing}_colour.webp').outputs[0], light.inputs[0]); links.new(light.outputs[0], colour)  # as ship_hull.gdshader does it
     elif name == 'sail': links.new(picture(m, 'ships/canvas.webp').outputs[0], colour)
     elif name == 'crew': links.new(picture(m, 'ships/boat_crew.webp').outputs[0], colour)
     elif name == 'land': links.new(picture(m, 'land/buildings_color.webp').outputs[0], colour)

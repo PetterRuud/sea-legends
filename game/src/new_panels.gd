@@ -43,7 +43,6 @@ const WIND := Color(1.55, 1.75, 1.9)  # makes the steel of the arrow as light as
 const WATERLINE := 60.5
 const MIDDLE := 66.0  # of the ship and the scale below it
 const GONE := 0.24  # how much is seen of the part of the hull that is lost
-const LIGHTER: Dictionary[int, float] = {0: 1.4, 2: 1.35}  # the dark hulls of some classes, which else are lost on the dark wood
 # The depth
 const WINDOW := Rect2(8, 8, 113, 61)
 const SURFACE := 23.6
@@ -447,11 +446,10 @@ func _draw_vessel(v: PackedInt32Array, ship: Dictionary, corner: Vector2) -> voi
 	var rail: float = ship.rail
 	var cut: float = ship.bow + (ship.end - ship.bow) * (1 - v[7] / 100.0) if v[7] < 100 else 0.0
 	var s: Array = ship.ship
-	var light: float = LIGHTER.get(v[1], 1.0)
 	for part: Rect2 in [Rect2(0, 0, 4000, rail), Rect2(cut, rail, 4000, 4000), Rect2(0, rail, cut, 4000)]:
 		var here := part.intersection(Rect2(s[4], s[5], s[2], s[3]))
 		if here.has_area():
-			var tint := Color.WHITE if part.position.y < rail else Color(light, light, light, GONE if part.size.x < 4000 else 1.0)
+			var tint := Color(1, 1, 1, GONE if part.position.y == rail and part.size.x < 4000 else 1.0)
 			draw_texture_rect_region(what, here, Rect2(here.position + Vector2(s[0] - s[4], s[1] - s[5]), here.size), tint)
 	for k in ship.draw:
 		if k < v[4]:
