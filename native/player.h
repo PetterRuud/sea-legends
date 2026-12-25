@@ -29,7 +29,7 @@ public:
 	void key(int code) { std::lock_guard<std::mutex> l(lock_); input_.push_back({ code, 0, 0, 0 }); }
 	void mouse(int x, int y, int b) { std::lock_guard<std::mutex> l(lock_); input_.push_back({ -1, x, y, b }); }
 	// The newest picture, if there is one since the last call.
-	bool picture(std::vector<u8> &out, int &w, int &h) { std::lock_guard<std::mutex> l(lock_); if (!fresh_) return false; fresh_ = false; out.swap(rgba_); taken = icons_; written = texts_; room = room_; page = page_; place = place_; deck = deck_; front = front_; fight = fight_; fight_front.swap(fight_front_); sea.swap(sea_); film = film_; pointer = pointer_; map = map_; paper = paper_; w = w_; h = h_; return true; }
+	bool picture(std::vector<u8> &out, int &w, int &h) { std::lock_guard<std::mutex> l(lock_); if (!fresh_) return false; fresh_ = false; out.swap(rgba_); taken = icons_; written = texts_; room = room_; page = page_; place = place_; deck = deck_; front = front_; fight = fight_; fight_front.swap(fight_front_); sea.swap(sea_); film = film_; pointer = pointer_; target = target_; map = map_; paper = paper_; w = w_; h = h_; return true; }
 	// Which parts of a picture differ from the one before: x, y, width, height of each, in steps of 16 pixels.
 	static std::vector<int> changes(const std::vector<u8> &a, const std::vector<u8> &b, int w, int h) {
 		std::vector<int> out; const int S = 16;
@@ -85,6 +85,7 @@ public:
 	Machine::Fight fight; std::vector<u8> fight_front; // and the sword fight, see duel.h
 	Machine::FilmView film; // and the film it is from
 	Pointer pointer; // and the mouse pointer that was taken out of it, see pointers.h
+	Target target; // and what this pointer is over, see hover.h
 	BattleMap<Machine>::View map; // and the map of a battle, see battle_map.h
 	std::shared_ptr<const Papers<Machine>::Page> paper; // and the paper or map, see papers.h
 	// Where everything is delta ms after the last call, see motion.h.
@@ -102,15 +103,15 @@ private:
 	struct Input { int key, x, y, b; }; Motion<Machine::Sea> motion_; float light_[3] = { 1, 1, 1 };
 	// Whoever else wants the machine comes before its own thread, which takes it again at once while it has time to make up for: they waited up to 100 ms.
 	struct Turns : std::mutex { std::atomic<int> waiting{ 0 }; void lock() { waiting++; std::mutex::lock(); waiting--; } };
-	Turns machine_lock_; std::mutex lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; People::Room room_; Pages::View page_; Places::View place_; Machine::DeckView deck_, next_deck_; std::vector<u8> front_, next_front_; Machine::Fight fight_; std::vector<u8> fight_front_, next_fight_front_; std::unique_ptr<Machine::Sea> sea_; Machine::FilmView film_; Pointer pointer_; BattleMap<Machine>::View map_; std::shared_ptr<const Papers<Machine>::Page> paper_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_; std::pair<int, std::string> moment_;
+	Turns machine_lock_; std::mutex lock_; double next_picture_ = 0; std::vector<u8> px_; std::thread thread_; std::vector<Input> input_; std::vector<u8> rgba_; std::vector<Icons::Hit> icons_; std::vector<Written> texts_; People::Room room_; Pages::View page_; Places::View place_; Machine::DeckView deck_, next_deck_; std::vector<u8> front_, next_front_; Machine::Fight fight_; std::vector<u8> fight_front_, next_fight_front_; std::unique_ptr<Machine::Sea> sea_; Machine::FilmView film_; Pointer pointer_; Target target_; BattleMap<Machine>::View map_; std::shared_ptr<const Papers<Machine>::Page> paper_; int w_ = 0, h_ = 0; bool fresh_ = false; std::vector<s16> sound_; std::string log_, error_; std::pair<int, std::string> moment_;
 	static constexpr double LOOK = 8; // ms of the game between two looks at the picture: the original moves its pointer 125 times a second
 	// A picture is handed on when something of it is another one: the pixels or what goes with them. After that three times more, 14 ms apart, because some parts of the game's window count
 	// pictures, and then now and then, for those that waited for something else.
 	Same same_; int more_ = 0; double handed_ = -1e9; std::vector<u8> next_px_;
 	bool wanted(bool other) { const double now = machine->ms(), since = now - handed_; if (other) more_ = 3; else if (since >= 0 && since < (more_ ? 14 : 250)) return false; else if (more_) more_--; handed_ = now; return true; }
 	void show() { int w, h; bool other; next_picture_ = std::max(next_picture_, machine->ms() - LOOK / 2) + LOOK; if (!machine->picture(px_, w, h, &other)) return; next_deck_ = machine->deck(next_front_); const auto fight = machine->fight(next_fight_front_); auto film = machine->film();
-		if (!same_(w, h, machine->taken, machine->written, machine->room, machine->page, machine->place, next_deck_, next_front_, fight, next_fight_front_, film, machine->pointer, machine->battle_map.view, machine->papers.page)) other = true; if (!wanted(other)) return; next_px_ = px_;
-		auto sea = std::make_unique<Machine::Sea>(machine->sea); std::lock_guard<std::mutex> l(lock_); if (sea) motion_.take(*sea, next_deck_.view, machine->ms()); sea_.swap(sea); film_ = std::move(film); pointer_ = machine->pointer; map_ = machine->battle_map.view; paper_ = machine->papers.page; rgba_.swap(next_px_); icons_.swap(machine->taken); texts_.swap(machine->written); std::swap(room_, machine->room); std::swap(page_, machine->page); std::swap(place_, machine->place); deck_ = next_deck_; front_.swap(next_front_); fight_ = fight; fight_front_.swap(next_fight_front_); w_ = w; h_ = h; fresh_ = true; }
+		if (!same_(w, h, machine->taken, machine->written, machine->room, machine->page, machine->place, next_deck_, next_front_, fight, next_fight_front_, film, machine->pointer, machine->target, machine->battle_map.view, machine->papers.page)) other = true; if (!wanted(other)) return; next_px_ = px_;
+		auto sea = std::make_unique<Machine::Sea>(machine->sea); std::lock_guard<std::mutex> l(lock_); if (sea) motion_.take(*sea, next_deck_.view, machine->ms()); sea_.swap(sea); film_ = std::move(film); pointer_ = machine->pointer; target_ = machine->target; map_ = machine->battle_map.view; paper_ = machine->papers.page; rgba_.swap(next_px_); icons_.swap(machine->taken); texts_.swap(machine->written); std::swap(room_, machine->room); std::swap(page_, machine->page); std::swap(place_, machine->place); deck_ = next_deck_; front_.swap(next_front_); fight_ = fight; fight_front_.swap(next_fight_front_); w_ = w; h_ = h; fresh_ = true; }
 	void loop() {
 		using Clock = std::chrono::steady_clock; auto last = Clock::now(); double owed = 0;
 		try {
