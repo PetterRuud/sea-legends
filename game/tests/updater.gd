@@ -67,6 +67,10 @@ func _init() -> void:
 	check("the library is new, other files stay", read(game.path_join("library.dll")) == "new library" and read(game.path_join("mine.txt")) == "mine")
 	check("the old ones are kept until the next start", read(work.path_join("old/SeaLegends.exe")) == "old" and read(work.path_join("old/library.dll")) == "old library")
 
+	check("nothing is going on there", not Updater.is_busy(work))
+	write(work.path_join("SeaLegends.zip"), "the beginning")
+	check("a download is not removed by another copy of the game", Updater.is_busy(work))
+
 	Updater.remove(work)
 	write(work.path_join("new/SeaLegends.exe"), "newer")
 	write(work.path_join("new/library.dll"), "newer library")

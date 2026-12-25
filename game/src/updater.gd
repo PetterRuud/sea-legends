@@ -23,6 +23,7 @@ const FILES := {"macOS": "-macOS-universal.zip", "Windows": "-Windows-x64.zip", 
 const PROGRAMS := {"macOS": "Sea Legends.app", "Windows": "SeaLegends.exe", "Linux": "SeaLegends.x86_64"}  # what is in them
 const WORK := ".sealegends-update"  # the download, the new files ("new") and the replaced ones ("old")
 const MOST_LINES := 6
+const LONGEST := 1800  # seconds for a download
 
 var _question: HTTPRequest
 var _download: HTTPRequest
@@ -174,8 +175,9 @@ func install(release: Dictionary) -> void:
 	DirAccess.make_dir_recursive_absolute(_work.path_join("new"))
 	_download = HTTPRequest.new()
 	_download.use_threads = true
-	_download.timeout = 1800
+	_download.timeout = LONGEST
 	_download.download_file = _work.path_join(release.asset.name)
+	FileAccess.open(_download.download_file, FileAccess.WRITE)  # from now on is_busy
 	add_child(_download)
 	_download.request_completed.connect(_downloaded)
 	_step = "download"
@@ -208,6 +210,7 @@ func _process(_delta: float) -> void:
 		if why:
 			failed.emit(why)  # the work folder stays: if a file could not be moved back, it is there
 		else:
+			DirAccess.remove_absolute(_work.path_join(_release.asset.name))
 			installed.emit()
 
 
@@ -317,8 +320,16 @@ func restart() -> void:
 ## Removes what the last update left. On Windows a program that is still closing cannot be removed; then it goes at a later start.
 static func clean_up() -> void:
 	var place := _place()
-	if OS.has_feature("template") and place and not "/%s/" % WORK in place.program:
+	if OS.has_feature("template") and place and not "/%s/" % WORK in place.program and not is_busy(place.folder.path_join(WORK)):
 		remove(place.folder.path_join(WORK))
+
+
+## Whether an update is just being put in, by this copy of the game or another one: then the download still lies there.
+static func is_busy(work: String) -> bool:
+	for file in DirAccess.get_files_at(work) if DirAccess.dir_exists_absolute(work) else PackedStringArray():
+		if Time.get_unix_time_from_system() - FileAccess.get_modified_time(work.path_join(file)) < LONGEST:
+			return true
+	return false
 
 
 ## Removes a folder with all that is in it, without following links.
