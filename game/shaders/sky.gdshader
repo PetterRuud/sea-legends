@@ -49,7 +49,7 @@ vec3 painted(vec3 way, vec2 off, float apart, float way_changes, float apart_cha
 		vec3 face = disc;
 		if (moon > 0.0) {
 			vec2 spot = off / radius;
-			face *= 0.86 + 0.14 * sin(spot.x * 3.1 + 1.0) * sin(spot.y * 2.7 + 0.5) - 0.1 * smoothstep(0.5, 0.0, length(spot - vec2(0.3, 0.2)));
+			face *= 0.86 + 0.14 * sin(spot.x * 3.1 + 1.0) * sin(spot.y * 2.7 + 0.5) - 0.1 * (1.0 - smoothstep(0.0, 0.5, length(spot - vec2(0.3, 0.2))));
 		}
 		c = mix(c, max(c, face), (1.0 - smoothstep(radius - edge, radius + edge, apart)) * mix(open, 1.0, 0.12) * step(0.001, dot(disc, vec3(1.0))));
 	}

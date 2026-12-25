@@ -39,7 +39,7 @@ float drops(vec2 p, vec2 cell, float speed, float tall, float wide, float lean, 
 	where.y = dots(vec2(column + 7.5, row - seed));
 	float length_now = tall * (0.6 + 0.7 * where.y);
 	float v = (fract(y) - where.y * (1.0 - length_now / cell.y)) * cell.y;
-	return smoothstep(thick, 0.0, abs(x)) * wide / thick * smoothstep(0.0, length_now * 0.4, v) * smoothstep(length_now, length_now * 0.8, v) * (0.45 + 0.55 * where.x);
+	return (1.0 - smoothstep(0.0, thick, abs(x))) * wide / thick * smoothstep(0.0, length_now * 0.4, v) * (1.0 - smoothstep(length_now * 0.8, length_now, v)) * (0.45 + 0.55 * where.x);
 }
 
 void fragment() {
