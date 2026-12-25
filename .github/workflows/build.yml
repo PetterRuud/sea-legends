@@ -1,12 +1,12 @@
 # Builds the library and the apps for macOS, Windows and Linux. A tag v<version> also makes a release of them, as a draft: nobody sees it until it is
-# published on GitHub. How to: docs/runtime.md, "Versions and updates".
+# published on GitHub. How to: DEVELOPMENT.md, "Versions and updates".
 name: Build
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["docs/**", "art/**", "tools/**", "README.md"]
+    paths-ignore: ["docs/**", "art/**", "tools/**", "*.md"]
   pull_request:
   workflow_dispatch:
 

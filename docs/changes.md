@@ -1,0 +1,78 @@
+# What the port changes
+
+The whole list. The [README](../README.md) has the short one, and [runtime.md](runtime.md) tells how it is done.
+
+## Settings
+
+They have the volume, subtitles for the cartoons (the words the original shows on a computer without digital sound), the
+picture (sharp, smooth, enhanced or repainted), a fill for the sides of a wide screen, skipping the introduction, and other keys. The game
+draws a new picture each time your screen shows one; with the frame rate at "60" it draws no more than 60 a second, which saves heat and battery on a faster screen. The
+picture keeps its shape, 4:3, and is as large as the screen allows; only sea battles, and sword fights with "New graphics", use the whole width of a wide screen. Moving a letter
+key also affects typing the name of a saved game.
+
+"Repainted" redraws every picture at four times its size with a small neural network, on your own graphics card. It needs Metal, Vulkan
+or Direct3D 12 and a reasonably fast card; otherwise the port says so and shows "Enhanced". While most of the picture moves in a scene, as in
+a fade, you also see "Enhanced".
+
+## Changes to the game
+
+Each can be turned off in the settings. Only corrected mistakes of the original that do not change how hard the game is have no switch.
+
+- **New graphics** (off unless you turn it on). The menu icons, the arrows and the button to the sea are made
+  anew. The ten icons with people show the original's people, repainted and dressed as in the original's icons; your computer makes them
+  once, a few seconds after the first start.
+  The text in menus, lists and conversations is written in a real font, Josefin Slab. Text you can click turns golden when the pointer is over it.
+  The pages of the menus are a new board of polished wood with a gold chain, in sharp detail up to 4K, and so are the boxes, their buttons and scroll bars. The
+  small pictures of ships and towns have a new frame.
+  The people of the towns, rooms and the deck, and their portraits, are repainted from the original's pictures, and the portraits have a
+  new frame. Your own graphics card does this when you meet someone, with a small neural network. If it cannot, you see the original's
+  people.
+  The towns, rooms and the deck behind them are made sharp in the same way, with the new sky, the light of the hour, and lit windows and
+  candles at night.
+  In sea battles the ship and its guns are painted anew, as wide as the screen. It shows damage in six states, and
+  lost guns, as the original's does. You also see the guns at the bow and the stern, which the original has but never shows.
+  The sky and the sea of battles and voyages are new too, with the hour and the weather of the game: sunrise, day, sunset, a night with
+  moon and stars, and storms with lightning and rain. On a voyage the days go by. The waves are the original's, so ships ride on them as before.
+  Sea, ships and land move as smoothly as your screen can show; the original makes eight pictures a second there. The game itself keeps its pace.
+  All ten classes of ships are models now, as long and high as the original's, with its masts, sails, colours and flags. They lose sails and
+  masts as they are damaged, and sink. At night the lanterns burn, on other ships and at your own stern.
+  Coasts have beaches, shallow water, palms, woods and mountains, with the houses and forts where the original has them, and
+  rowing boats have a crew that rows.
+  Sword fights are as wide as the screen, on your own deck, in a town or in the jungle. The two are repainted from the original's pictures, which your
+  graphics card does once, in the background, in about five minutes; from then on they move smoothly.
+  Guns flash and smoke, shots throw up water or splinters, and ships burn and blow up, all in the light of the hour. What
+  is where, and when, is as in the original; smoke goes with its wind. Broken pieces swim on the waves until they sink, and oars leave a
+  little foam.
+  The instruments of a battle and the messages are drawn sharp on wood and brass, a little smaller and in the corners of
+  the wide picture, with the same numbers as before. The faces are the original's, repainted. All mouse pointers are drawn
+  new as well.
+  The map of a battle (F8) is new too and fills a wide screen: coasts, hills and four depths of water in the original's colours, and our own
+  ships, forts and houses from above.
+  The cartoons are your own, made sharp by your graphics card. The book of the introduction has new paper, covers, maps and ships, and
+  its words and the credits are written in a real script, Felipa. A few spelling mistakes in the German and French words are corrected.
+  The treasure maps are drawn anew with pen and ink on old paper. Everything on them is where the original has it, so they lead to the same places.
+  The map of the sea, the chart of a voyage, letters, the ship's log and the book at the start are drawn anew and fill a wide window. Towns,
+  ships and flags lie where the original has them.
+- **Wide sea battles.** On a wide screen or window you see more sky, sea, land and ships to the left and right. The middle is as in the
+  original, with the instruments where they were. Towns and menus stay 4:3, and so do the maps and sword fights of the original;
+  with "New graphics" those are wide too.
+- **Price notebook.** The game remembers the prices you have seen in each town and when. The list of towns for one kind of goods (the eye on
+  the goods in a shop, then click) shows them, best place to sell first. "Trade Info" has a new line, "All prices": where each kind of goods
+  was cheapest and where it sold best. The notes are part of the saved game.
+- **Crew and Pay.** A new line in your captain's list. Its page shows how long the food lasts, what the crew is owed and for how long, the
+  pay of this month so far, how many men and captains you have, and whether your leadership rises or falls, and why.
+- **Days left for the Indian treasure.** The governor of Tortuga waits 15 days for it. The label of its flag on the sea map counts them, and
+  your boatswain reminds you when three are left, unless you are already on your way back.
+- **Autosave** (off unless you turn it on). The last three are kept. One is made when you reach a town, set sail or quit, and when you enter
+  a room if the last one is five minutes old. Load them from the port menu.
+- **Speech and effects without hiss** (off unless you turn it on). They are recorded at 11 kHz; playing them the old way adds noise above that,
+  which this takes away. Music stays as it is.
+- **Large fleets find new crew.** In the original no town offers anyone once the men on all your ships outnumber your leadership.
+- **Mistakes of the original corrected.** Shots no longer fly through the bow of a ship, beaten captains become
+  prisoners whatever their name, "nearest friendly town" is a friendly one, and more: [bugs.md](bugs.md) and [scripts.md](scripts.md).
+- **Ships do not get stuck.** In the original a ship that touches another one stops, whichever way it is steered, so after boarding you hardly got away, and
+  fleets ended in a heap. Now ships slide along each other and off, and captains give way to those they are not at war with. Ramming and boarding stay.
+- **Mistakes that change how hard battles are** (off unless you turn it on). Your crews learn from battles, opponents also aim at your sails and guns, enemy fleets on the
+  hardest level do not shrink when you are strong, and a few more.
+- **Trade of other ships corrected** (off unless you turn it on). They look at what a town really needs. Prices then differ more from town to
+  town, so trading pays better than in the original.

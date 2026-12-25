@@ -1,0 +1,116 @@
+# Development
+
+The player's own `SL.COD` runs in an x86 interpreter written in C++ (`native/`), which [Godot](https://godotengine.org) loads as a library. Around it is
+just enough of a DOS PC. What the port adds or corrects is put on top while the game runs; the original's files are only read. How all of it works:
+[docs/runtime.md](docs/runtime.md).
+
+What is left to do is in the [issues](../../issues).
+
+## No files of the original
+
+This repository must never hold anything of the original game: no files, no decompiled code, no sounds, and no pictures that show its
+art, also not repainted. That goes for issues and documents too. These folders are for such things, and git leaves them out:
+
+| Folder | |
+|---|---|
+| `original/` | your copy of the game |
+| `work/` | everything made from it: decompiled code, recordings, saved states, tests |
+| `export/` | built apps |
+
+## What is where
+
+| Folder | |
+|---|---|
+| `native/` | the interpreter, the DOS PC around it, corrections and additions. A list of the files is in [docs/runtime.md](docs/runtime.md) |
+| `game/` | the Godot project: `src/` scripts, `shaders/`, `data/` our own pictures, models and fonts, `tests/` |
+| `art/` | makes what is in `game/data/` |
+| `tools/` | reads the original's files, and compares the port with it |
+| `symbols/` | names of functions in the original |
+| `docs/` | what is known, and how the port does things |
+
+## What you need
+
+- Godot 4.8, the standard build
+- A C++17 compiler: Xcode's command line tools, g++, or MinGW on Windows
+- [Your own copy of the game](README.md#get-the-original), unpacked into `original/`. Not for building, only for playing and for most tests
+- For `tools/` and `art/`: Python with [uv](https://docs.astral.sh/uv/). Some also want Blender 5, Ghidra, DOSBox-X or ffmpeg
+
+`godot` in the commands below is the program in `Godot.app/Contents/MacOS/Godot` on a Mac.
+
+## Building
+
+```sh
+native/build.sh                                                               # the library, for the system this runs on
+mkdir -p game/.godot
+echo "res://sealegends.gdextension" > game/.godot/extension_list.cfg          # see below
+godot --headless --path game --import
+godot --path game                                                             # play
+```
+
+- The third line is only for a fresh checkout. Without it Godot 4.8 crashes on exit after the first `--import`, because it discovers the library during that
+  run. The import itself is complete.
+- You can also open `game/` in the editor of Godot.
+- `native/build_headless.sh` makes `work/headless`, which runs the game without a window from a list of steps. The steps are listed at the top of
+  `native/headless.cpp`.
+
+For an app, install the export templates of Godot 4.8 and choose macOS, Windows or Linux, the presets in `game/export_presets.cfg`:
+
+```sh
+mkdir -p export/macos
+godot --headless --path game --export-release macOS
+```
+
+[GitHub Actions](.github/workflows/build.yml) builds all three with every push to `main` that changes more than documents, `art/` or `tools/`. The apps are
+kept for a week, as artifacts of the workflow run.
+
+## Tests
+
+These need no files of the original:
+
+| | |
+|---|---|
+| `godot --headless --path game -s tests/library.gd` | the library loads |
+| `godot --headless --path game -s tests/updater.gd` | versions, releases and the exchange of the files; needs no network |
+| `godot --path game -s tests/pictures.gd -- <folder for pictures>` | every shader, the painter, and battles at sea with made-up numbers. For trying another system or graphics card |
+
+GitHub Actions runs the first two with every build. Before a release it also runs `pictures.gd` on Windows (Direct3D 12) and Linux (Vulkan), and opens the app
+there. Also by hand: `gh workflow run build.yml`.
+
+With the original:
+
+- `game/tests/features.gd`: everything the port adds. It changes settings, so give it an empty home folder. How to start it is at the top of the file.
+- The other files in `game/tests/`: loaders and the script interpreter against the original files, and a run of the game in Godot.
+- `tools/cpu_check.py`: the interpreter against Unicorn, one random instruction at a time (usage at the top of the file).
+- `native/cpu_test.cpp`: with a number, so many random programs, once by `Cpu::step()` and once by `blocks.h`: `work/cpu_test 20000`.
+- `tools/anr.py`, `tools/land.py`, `tools/save.py`: check whole files.
+- `tools/dosbox_capture.sh` and `tools/compare_picture.py`: compare the port with the original in DOSBox-X.
+
+## Versions and updates
+
+- The version is `config/version` in `game/project.godot`. The start screen shows it in the lower left corner, and the macOS app gets it as its own.
+- When the start screen opens, `game/src/updater.gd` asks GitHub for the latest release, unless the player turned that off ("Look for a new version" in
+  the settings). It sends nothing but the request. Without an answer nothing is said; a private repository gives none.
+- A newer version shows beside the version. It opens a page (`game/src/update_page.gd`) with the text of the release and "Update and restart",
+  "Skip this version" and "Later". Where the update cannot be put in (a folder that cannot be written to, a release without a file for the
+  system), it offers the download page instead.
+- An update is only put in if its SHA-256 is the one GitHub keeps. The old files wait in `.sealegends-update` beside the program until the new
+  version starts; if a file cannot be moved, all go back.
+- To make a release: set `config/version`, commit, tag that commit `v<version>` with a message that tells players what is new, and push the tag. GitHub Actions
+  builds the three files and makes a draft of the release. Players see it once it is published there. The names of the files must stay as
+  they are in `build.yml`: the updater looks for them.
+- To see the page without a release, start from the source with `-- --fake-update=0.9.0`. To try a whole update, export two versions, serve the newer one
+  and a `latest.json` like GitHub's from your own computer, and start the older with `-- --update-test=<address of latest.json>`.
+
+## Art
+
+Each file in `art/` makes one part of `game/data/`; what it needs and how to start it is written at its top. Where pictures, models and fonts come from, and
+their licences, is in the `license.txt` beside them. The pictures in the README are in `docs/images/`: only our own ships, sea, land, maps and windows.
+
+## Documentation
+
+- [docs/runtime.md](docs/runtime.md): how the port works
+- [docs/changes.md](docs/changes.md): everything that is different from the original, for players
+- [docs/findings.md](docs/findings.md): what is known about the original, and how it is decompiled
+- [docs/formats.md](docs/formats.md): its files
+- [docs/bugs.md](docs/bugs.md): mistakes in its code and what was done about them
+- [docs/scripts.md](docs/scripts.md): its script language
