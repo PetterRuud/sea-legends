@@ -48,7 +48,8 @@ void fragment() {
 		float r = length(at) * (1.0 + 0.9 * (cloudlet(p + 9.0) - 0.5));
 		float torn = smoothstep(0.42, 0.72, cloudlet(p * vec3(3.4, 3.4, 1.0)) * 0.6 + cloudlet(p * vec3(9.0, 9.0, 1.0) + 3.0) * 0.4);
 		float gaps = smoothstep(0.25, 0.55, cloudlet(p * vec3(1.9, 1.9, 1.0) + 21.0));
-		white = own.y * torn * (exp(-pow((r - 0.62) / 0.2, 2.0)) * gaps + 0.55 * (1.0 - smoothstep(0.1, 0.62, r))) * (1.0 - smoothstep(0.8, 1.0, length(at)));
+		float off = (r - 0.62) / 0.2;  // squared without pow(), which is only defined for numbers above 0
+		white = own.y * torn * (exp(-off * off) * gaps + 0.55 * (1.0 - smoothstep(0.1, 0.62, r))) * (1.0 - smoothstep(0.8, 1.0, length(at)));
 	} else {
 		float d = edge(at);
 		float seen_from_here = edge(at - to_viewer * 0.14);  // what lies before the piece from here
