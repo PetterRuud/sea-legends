@@ -1,14 +1,10 @@
 class_name Style
-## How the port's own screens look: wooden signs in iron frames, and the lettering of the time.
+## How the port's own pages look: ink on a sheet of old paper, in the lettering of the time.
 
-const INK := Color("2b1a0e")
-const WOOD := Color("3b2212")
-const BRASS := Color("c89b4c")
-const IRON := Color("5d564c")
-const PAPER := Color("f7dfa0")
-const TITLE := Color("f5cc75")
-const LIT := Color(1.45, 1.35, 1.2)  # a sign that is pointed at
-const DARK := Color(0.75, 0.75, 0.75)
+const INK := Color("3a1e0e")
+const RED := Color("962212")  # what is chosen, and what can be changed
+const PALE := Color("7e6242")
+const PAPER := Color("f7dfa0")  # words on a picture
 
 static var _theme: Theme
 static var _font: FontVariation
@@ -28,69 +24,74 @@ static func theme() -> Theme:
 		return _theme
 	_theme = Theme.new()
 	_theme.default_font = font()
-	_theme.default_font_size = 18
-	for type in ["Button", "OptionButton"]:
-		_theme.set_stylebox("normal", type, SignBox.new())
-		_theme.set_stylebox("hover", type, SignBox.new(LIT))
-		_theme.set_stylebox("focus", type, SignBox.new(LIT))
-		_theme.set_stylebox("pressed", type, SignBox.new(DARK))
-		_theme.set_stylebox("disabled", type, SignBox.new(Color(0.55, 0.55, 0.55)))
-		_theme.set_color("font_color", type, PAPER)
-		for state in ["hover", "focus", "pressed", "hover_pressed"]:
-			_theme.set_color("font_%s_color" % state, type, Color("fff6d8"))
-		_theme.set_color("font_disabled_color", type, Color(PAPER, 0.35))
-		_theme.set_color("font_outline_color", type, Color(INK, 0.85))
-		_theme.set_constant("outline_size", type, 4)
-	_theme.set_icon("arrow", "OptionButton", icon("arrow", Vector2i(12, 8)))
-	_theme.set_constant("arrow_margin", "OptionButton", 12)
-	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		_theme.set_stylebox(state, "CheckButton", StyleBoxEmpty.new())
-	_theme.set_stylebox("focus", "CheckButton", _box(Color.TRANSPARENT, Color("ffe2a0"), 1, 0))
-	_theme.set_icon("checked", "CheckButton", icon("switch_on", Vector2i(36, 18)))
-	_theme.set_icon("unchecked", "CheckButton", icon("switch_off", Vector2i(36, 18)))
-	_theme.set_stylebox("slider", "HSlider", _box(Color(0, 0, 0, 0.55), IRON, 1, 4))
+	_theme.default_font_size = 14
+	_theme.set_color("font_color", "Label", INK)
+	_theme.set_stylebox("panel", "TooltipPanel", _box(Color("f2e3bd"), INK, 1, 6))
+	_theme.set_color("font_color", "TooltipLabel", INK)
+	_theme.set_color("default_color", "RichTextLabel", INK)
+	_theme.set_stylebox("focus", "RichTextLabel", StyleBoxEmpty.new())
+	# The pages of the settings and the keys: a line under their names, the open one red.
+	var line := _line(Color(PALE, 0.75), SIDE_TOP, 1)
+	line.content_margin_top = 8
+	_theme.set_stylebox("panel", "TabContainer", line)
+	var open := _line(RED, SIDE_BOTTOM, 2)
+	for state in ["selected", "unselected", "hovered", "focus"]:
+		var box: StyleBox = open if state == "selected" else _box(Color(RED, 0.1), RED, 0, 0) if state == "focus" else StyleBoxEmpty.new()
+		box.content_margin_left = 17
+		box.content_margin_right = 17
+		box.content_margin_top = 4
+		box.content_margin_bottom = 6
+		_theme.set_stylebox("tab_" + state, "TabContainer", box)
+	_theme.set_stylebox("tabbar_background", "TabContainer", StyleBoxEmpty.new())
+	_theme.set_font_size("font_size", "TabContainer", 13)
+	_theme.set_constant("side_margin", "TabContainer", 0)
+	_theme.set_color("font_selected_color", "TabContainer", RED)
+	_theme.set_color("font_unselected_color", "TabContainer", INK)
+	_theme.set_color("font_hovered_color", "TabContainer", RED)
+	_theme.set_stylebox("scroll", "VScrollBar", _bar(Color(PALE, 0.3)))
+	_theme.set_stylebox("scroll_focus", "VScrollBar", _bar(Color(PALE, 0.3)))
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		_theme.set_stylebox(state, "VScrollBar", _bar(Color(RED, 0.8 if state == "grabber" else 1.0)))
+	_theme.set_stylebox("slider", "HSlider", _bar(Color(PALE, 0.45)))
 	for area in ["grabber_area", "grabber_area_highlight"]:
-		_theme.set_stylebox(area, "HSlider", _box(TITLE.darkened(0.35), IRON, 1, 4))
+		_theme.set_stylebox(area, "HSlider", _bar(Color(RED, 0.8)))
 	for grabber in ["grabber", "grabber_highlight", "grabber_disabled"]:
-		_theme.set_icon(grabber, "HSlider", icon("stud", Vector2i(18, 18)))
-	_theme.set_color("font_color", "Label", PAPER)
-	_theme.set_stylebox("panel", "PanelContainer", panel())
-	_theme.set_stylebox("panel", "PopupMenu", _box(WOOD, IRON, 2))
-	_theme.set_stylebox("hover", "PopupMenu", _box(Color("71451f"), IRON, 0, 0))
-	_theme.set_color("font_color", "PopupMenu", PAPER)
-	_theme.set_stylebox("panel", "AcceptDialog", _box(WOOD, IRON, 0, 8))
-	_theme.set_stylebox("read_only", "TextEdit", _box(Color("f2e3bd"), IRON, 1))
-	_theme.set_color("font_readonly_color", "TextEdit", INK)
-	_theme.set_font_size("font_size", "TextEdit", 14)
-	# The pages of the settings.
-	_theme.set_stylebox("panel", "TabContainer", _box(Color(0, 0, 0, 0.28), Color(IRON, 0.8), 1, 10))
-	_theme.set_stylebox("tab_selected", "TabContainer", SignBox.new(LIT, Vector2(14, 6)))
-	_theme.set_stylebox("tab_unselected", "TabContainer", SignBox.new(DARK, Vector2(14, 6)))
-	_theme.set_stylebox("tab_hovered", "TabContainer", SignBox.new(Color.WHITE, Vector2(14, 6)))
-	_theme.set_stylebox("tab_focus", "TabContainer", _box(Color.TRANSPARENT, Color("ffe2a0"), 1))
-	_theme.set_color("font_selected_color", "TabContainer", Color.WHITE)
-	_theme.set_color("font_unselected_color", "TabContainer", PAPER)
-	_theme.set_color("font_hovered_color", "TabContainer", Color.WHITE)
+		_theme.set_icon(grabber, "HSlider", mark(RED if grabber == "grabber" else RED.lightened(0.15)))
+	_theme.set_stylebox("background", "ProgressBar", _bar(Color(PALE, 0.3)))
+	_theme.set_stylebox("fill", "ProgressBar", _bar(RED))
 	return _theme
 
 
-## The board behind a page.
-static func panel() -> StyleBox:
-	return SignBox.new(DARK, Vector2(20, 16), 0.45)
-
-
-## A small picture, finer than the size it is shown at.
-static func icon(name: String, size: Vector2i) -> Texture2D:
-	var texture := ImageTexture.create_from_image((load("res://data/ui/%s.png" % name) as Texture2D).get_image())
-	texture.set_size_override(size)
-	return texture
-
-
-static func _box(fill: Color, edge: Color, width: int, margin := 6) -> StyleBoxFlat:
+static func _box(fill: Color, edge: Color, width: int, margin: float) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
 	box.border_color = edge
 	box.set_border_width_all(width)
-	box.set_corner_radius_all(3)
 	box.set_content_margin_all(margin)
 	return box
+
+
+static func _line(colour: Color, side: Side, width: int) -> StyleBoxFlat:
+	var box := _box(Color.TRANSPARENT, colour, 0, 0)
+	box.set_border_width(side, width)
+	return box
+
+
+## Something thin with round ends, six points wide.
+static func _bar(colour: Color) -> StyleBoxFlat:
+	var box := _box(colour, colour, 0, 3)
+	box.set_corner_radius_all(3)
+	return box
+
+
+## A knob, or a stud (a square on its corner), with smooth edges at every size.
+static func mark(colour: Color, is_stud := false) -> Texture2D:
+	var image := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var at := Vector2(x - 31.5, y - 31.5)
+			image.set_pixel(x, y, Color(colour, clampf(31.5 - at.length() if not is_stud else (31.0 - absf(at.x) - absf(at.y)) * 0.7, 0, 1)))
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	texture.set_size_override(Vector2i(14, 14))
+	return texture

@@ -4,60 +4,43 @@ extends Control
 
 @onready var picture: TextureRect = $Picture
 @onready var caption: Label = $Caption
-@onready var setup: HangingSigns = $Setup
-@onready var harbour: TextureRect = $Harbour
+@onready var start: Control = $Start
 @onready var message: Label = %Message
-@onready var play: Button = %Play
-@onready var language: OptionButton = %Language
 @onready var dialog: FileDialog = $FileDialog
-@onready var licences: AcceptDialog = $Licences
-
-const SIGNS := Rect2(1231, 88, 434, 0)  # on the picture
 
 var _items: Array[Dictionary] = []
 var _current := 0
 var _palette_shift := 0
-var _autosave := ""  # what "Continue" loads; the quick save when empty
 var _updater := Updater.new()
-var _corner := HBoxContainer.new()  # the version, and a sign when there is a newer one
+var _play := TextButton.new("Play", 34, true)
+var _choose := TextButton.new("Choose the folder...", 26, true)
+var _settings := TextButton.new("Settings", 24, true)
+var _quit := TextButton.new("Quit", 24, true)
+var _licences := TextButton.new("Licences", 13, true)
 
 
 func _ready() -> void:
 	theme = Style.theme()
-	setup.add_title(31)
-	_show_version()
-	resized.connect(_place)
-	_place.call_deferred()
-	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	%Choose.pressed.connect(dialog.popup_centered)
-	%Another.pressed.connect(dialog.popup_centered)
-	%Quit.pressed.connect(get_tree().quit)
-	dialog.dir_selected.connect(_on_folder_chosen)
-	play.pressed.connect(_play)
-	%Resume.pressed.connect(func() -> void:
-		Game.load_at_start = _autosave.is_empty()
-		Game.autosave_at_start = _autosave
-		_play())
-	%Settings.pressed.connect(_show_settings)
+	GameWindow.make_small()
 	SettingsPanel.apply()
-	SettingsPanel.fit_window()
-	%ShowLicences.pressed.connect(licences.popup_centered)
-	($Licences/Text as TextEdit).text = "Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s\n\nPicture filters\n\n%s\n%s\nRepainted pictures (Real-ESRGAN)\n\n%s\n\nLettering (Josefin Slab)\n\n%s\n\nLettering of the book (Quintessential)\n\n%s\n\nNew ships\n\n%s\n\nThe book of the introduction\n\n%s\n\nIts script (Felipa)\n\n%s" % [
-		Engine.get_license_text(), FileAccess.get_file_as_string("res://data/ymfm_license.txt"),
-		_notice("res://shaders/painted.gdshader"), _notice("res://shaders/outlines.gdshader"),
-		FileAccess.get_file_as_string("res://data/repaint_license.txt"),
-		FileAccess.get_file_as_string("res://data/josefin_slab_license.txt"), FileAccess.get_file_as_string("res://data/quintessential_license.txt"),
-		FileAccess.get_file_as_string("res://data/ships/license.txt"), FileAccess.get_file_as_string("res://data/book/license.txt"),
-		FileAccess.get_file_as_string("res://data/book/felipa_license.txt")]
-	for text in ["English", "Deutsch", "Français"]:  # the numbers the original uses
-		language.add_item(text)
-	language.select(GameData.setting("language", 0))
-	language.item_selected.connect(func(index: int) -> void: GameData.save_setting("language", index))
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	for line: Array in [[_play, 46, _start_game], [_choose, 46, dialog.popup_centered], [_settings, 41, _show_settings], [_quit, 41, get_tree().quit]]:
+		_line(%Lines, line[0], Vector2(280, line[1]), line[2])
+	_play.hide()
+	%Lines.resized.connect(func() -> void: %Shade.offset_top = %Lines.position.y - 70)
+	%Version.text = "Version " + Updater.current_version()
+	_line(start, _licences, Vector2.ZERO, _show_licences)
+	_licences.studs = 0
+	_licences.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_licences.offset_right = -14
+	_licences.offset_bottom = -7
+	_licences.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_licences.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	dialog.dir_selected.connect(_on_folder_chosen)
 	if GameData.folder:
 		_ready_to_play()
 	else:
-		%Choose.grab_focus()
+		_choose.grab_focus()
 	add_child(_updater)
 	_updater.found.connect(_tell_of_update)
 	if GameData.setting("look_for_updates", true):
@@ -65,45 +48,80 @@ func _ready() -> void:
 	get_tree().create_timer(5).timeout.connect(Updater.clean_up)  # by then the program before an update has ended
 
 
-func _show_version() -> void:
-	var version := Label.new()
-	version.text = "Version " + Updater.current_version()
-	version.add_theme_font_size_override("font_size", 13)
-	version.add_theme_color_override("font_color", Color.WHITE)
-	version.add_theme_color_override("font_outline_color", Color(Style.INK, 0.85))
-	version.add_theme_constant_override("outline_size", 5)
-	_corner.add_child(version)
-	_corner.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_corner.add_theme_constant_override("separation", 10)
-	add_child(_corner)
-	_corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 10)
-	_corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+func _line(parent: Control, button: TextButton, size_: Vector2, action: Callable) -> void:
+	button.custom_minimum_size = size_
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.pressed.connect(action)
+	parent.add_child(button)
 
 
 func _tell_of_update(release: Dictionary) -> void:
-	var sign_ := Button.new()
-	sign_.text = "%s is out" % release.version
-	sign_.add_theme_font_size_override("font_size", 13)
-	sign_.add_theme_stylebox_override("normal", SignBox.new(Style.LIT))
-	_corner.add_child(sign_)
-	sign_.pressed.connect(func() -> void:
+	var sign_ := TextButton.new("%s is out" % release.version, 13, true)
+	sign_.studs = 0
+	sign_.add_theme_color_override("font_color", TextButton.STUD)
+	_line(%Corner, sign_, Vector2.ZERO, func() -> void:
 		var page := UpdatePage.new(_updater, release)
-		setup.hide()
-		_corner.hide()
-		add_child(page)
-		page.closed.connect(func(skipped: bool) -> void:
-			page.queue_free()
-			setup.show()
-			_corner.show()
-			if skipped:
-				GameData.save_setting("skipped_update", release.version)
-				sign_.queue_free()
-				play.grab_focus()
-			else:
-				sign_.grab_focus()))
+		_open(page, sign_)
+		page.skipped.connect(func() -> void:
+			GameData.save_setting("skipped_update", release.version)
+			sign_.queue_free()
+			page.closed.emit()
+			_first().grab_focus()))
 	if Updater.argument("--update-test"):
 		sign_.pressed.emit()
 		_updater.install(release)
+
+
+## Shows a page over the painting, with nothing else around it. When it closes, the line that opened it is chosen again.
+func _open(page: Sheet, from: Control) -> void:
+	_show_menu(false)
+	add_child(page)
+	page.closed.connect(func() -> void:
+		page.queue_free()
+		_show_menu(true)
+		from.grab_focus())
+
+
+func _show_menu(shown: bool) -> void:
+	for part: Control in [$Start/Logo, %Lines, %Shade, %Corner, _licences]:
+		part.visible = shown
+
+
+func _first() -> TextButton:
+	return _play if _play.visible else _choose
+
+
+func _show_licences() -> void:
+	var page := Sheet.new(Vector2(438, 580))
+	page.add_title("Licences")
+	page.column.add_theme_constant_override("separation", 8)
+	var text := RichTextLabel.new()
+	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text.focus_mode = Control.FOCUS_ALL  # the arrows move it
+	text.selection_enabled = true
+	text.add_theme_font_size_override("normal_font_size", 12)
+	text.text = _unwrapped("Godot Engine\n\n%s\n\nSound chip emulation (ymfm)\n\n%s\n\nPicture filters\n\n%s\n%s\nRepainted pictures (Real-ESRGAN)\n\n%s\n\nLettering (Josefin Slab)\n\n%s\n\nLettering of the book (Quintessential)\n\n%s\n\nThis window\n\n%s\n\nNew ships\n\n%s\n\nThe book of the introduction\n\n%s\n\nIts script (Felipa)\n\n%s" % [
+		Engine.get_license_text(), FileAccess.get_file_as_string("res://data/ymfm_license.txt"),
+		_notice("res://shaders/painted.gdshader"), _notice("res://shaders/outlines.gdshader"),
+		FileAccess.get_file_as_string("res://data/repaint_license.txt"),
+		FileAccess.get_file_as_string("res://data/josefin_slab_license.txt"), FileAccess.get_file_as_string("res://data/quintessential_license.txt"),
+		FileAccess.get_file_as_string("res://data/ui/license.txt"),
+		FileAccess.get_file_as_string("res://data/ships/license.txt"), FileAccess.get_file_as_string("res://data/book/license.txt"),
+		FileAccess.get_file_as_string("res://data/book/felipa_license.txt")])
+	page.column.add_child(text)
+	page.add_choice("Done", page.closed.emit, 19, 42)
+	_open(page, _licences)
+	text.grab_focus()
+
+
+## Puts the lines of a paragraph together, which are longer than the sheet is wide.
+static func _unwrapped(text: String) -> String:
+	var together := ""
+	var lines := text.split("\n")
+	for i in lines.size():
+		var goes_on := lines[i].length() > 55 and i + 1 < lines.size() and not lines[i + 1].strip_edges().is_empty()
+		together += lines[i].strip_edges() + (" " if goes_on else "\n")
+	return together
 
 
 ## The comment at the top of a shader, which holds its licence.
@@ -116,64 +134,44 @@ static func _notice(path: String) -> String:
 	return text
 
 
+## So that they are there when the game starts.
+func _prepare() -> void:
+	if GameData.folder and GameData.setting("new_graphics", false):
+		NewIcons.prepare()
+		NewPapers.prepare()
+
+
 ## Shows the play button, or the picture browser.
 func _ready_to_play() -> void:
-	if GameData.setting("new_graphics", false):
-		NewIcons.prepare()  # so that they are there when the game starts
-		NewPapers.prepare()
+	_prepare()
 	if "--browse" in OS.get_cmdline_user_args():
 		_browse()
 		return
-	# The other languages are only on the CD.
-	language.visible = not GameData.cd.is_empty()
-	if not language.visible:
-		GameData.save_setting("language", 0)
-	%Ahoy.hide()
-	play.show()
-	_offer_to_continue()
-	play.grab_focus()
-	%Choose.hide()
-	%Another.show()
-
-
-## With the newest of the quick save and the automatic ones, as far as the settings allow them.
-func _offer_to_continue() -> void:
-	var quick: bool = GameData.setting("save_anywhere", false) and FileAccess.file_exists(Game.QUICK_SAVE)
-	var saves := Autosave.all() if Autosave.is_on() else ([] as Array[Dictionary])
-	_autosave = ""
-	if saves and not (quick and FileAccess.get_modified_time(Game.QUICK_SAVE) > saves[0].made):
-		_autosave = saves[0].path
-	%Resume.visible = quick or not _autosave.is_empty()
-	%Resume.text = "Continue autosave" if _autosave else "Continue quick save"
-
-
-## The harbour fills the window, and the signs hang from its beam.
-func _place() -> void:
-	var picture_size := harbour.texture.get_size()
-	var scale_ := maxf(size.x / picture_size.x, size.y / picture_size.y)
-	harbour.size = picture_size * scale_
-	# When the window is narrower, more of the left side goes than of the right, where the signs are.
-	harbour.position.x = clampf(size.x / 2 - harbour.size.x * 0.62, size.x - harbour.size.x, 0)
-	setup.position = harbour.position + SIGNS.position * scale_
-	setup.size = Vector2(SIGNS.size.x * scale_, 0)
+	if GameData.cd.is_empty():
+		GameData.save_setting("language", 0)  # the others are only there
+	message.hide()
+	_choose.hide()
+	_play.show()
+	_play.grab_focus()
 
 
 func _show_settings() -> void:
-	var panel := SettingsPanel.new()
-	add_child(panel)
-	panel.closed.connect(func() -> void:
-		panel.queue_free()
-		%Settings.grab_focus()
-		if GameData.folder:
-			_ready_to_play())
+	var page := SettingsPanel.new()
+	_open(page, _settings)
+	page.closed.connect(_prepare)
+	page.folder_wanted.connect(func() -> void:
+		page.closed.emit()
+		dialog.popup_centered())
 
 
-func _play() -> void:
+func _start_game() -> void:
+	hide()  # not in the window of the game
+	GameWindow.make_large()
 	get_tree().change_scene_to_file("res://src/game.tscn")
 
 
 func _on_folder_chosen(path: String) -> void:
-	%Ahoy.show()
+	message.show()
 	message.text = "Checking the files..."
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -188,9 +186,8 @@ func _on_folder_chosen(path: String) -> void:
 
 
 func _browse() -> void:
-	setup.hide()
-	_corner.hide()
-	harbour.hide()
+	GameWindow.make_large()
+	start.hide()
 	for archive_name in GameData.archive_names():
 		var archive := GameData.archive(archive_name)
 		if archive == null:

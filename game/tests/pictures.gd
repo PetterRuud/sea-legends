@@ -135,7 +135,7 @@ func _painter() -> void:
 	if painter == null:
 		return
 	root.add_child(painter)
-	var picture := (load("res://data/ui/harbour.jpg") as Texture2D).get_image() if ResourceLoader.exists("res://data/ui/harbour.jpg") else Image.create_empty(160, 120, false, Image.FORMAT_RGBA8)
+	var picture := (load("res://data/ui/launcher.webp") as Texture2D).get_image() if ResourceLoader.exists("res://data/ui/launcher.webp") else Image.create_empty(160, 120, false, Image.FORMAT_RGBA8)
 	if picture.is_compressed():
 		picture.decompress()
 	picture.clear_mipmaps()

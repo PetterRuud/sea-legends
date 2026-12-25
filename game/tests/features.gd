@@ -66,7 +66,6 @@ func shot(name: String) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var start_screen_offers := "Continue quick save"
 	out = args[1]
 	process_frame.connect(_stay_awake)
 	var data := root.get_node("GameData")
@@ -175,27 +174,23 @@ func _run() -> void:
 	await wait(0.3)
 	check("settings fill the window", scene.menu._panel.size == Vector2(640, 480), scene.menu._panel.size)
 	await shot("6_settings")
-	var rates := (scene.menu._panel as Node).find_children("*", "OptionButton", true, false).filter(func(b: OptionButton) -> bool: return b.get_item_text(0) == "Screen")
-	check("the frame rate follows the screen at first", rates.size() == 1 and rates[0].selected == 0 and Engine.max_fps == 0, Engine.max_fps)
-	rates[0].select(1)
-	rates[0].item_selected.emit(1)
+	var rate_row := row("Frame rate")
+	check("the frame rate follows the screen at first", rate_row.value() == "Screen" and Engine.max_fps == 0, Engine.max_fps)
+	rate_row.pressed.emit()
 	await wait(0.5)
 	var drawn := Engine.get_process_frames()
 	var since := Time.get_ticks_usec()
 	await wait(2)
 	var rate := (Engine.get_process_frames() - drawn) * 1e6 / (Time.get_ticks_usec() - since)
 	check("and can be limited to 60 at once", data.setting("frame_rate", 0) == 60 and Engine.max_fps == 60 and rate < 62, rate)
-	rates[0].select(0)
-	rates[0].item_selected.emit(0)
+	rate_row.grab_focus()
+	await press(KEY_LEFT)
 	check("and set free again", data.setting("frame_rate", 60) == 0 and Engine.max_fps == 0, Engine.max_fps)
 	scene.menu._panel._tabs.current_tab = 1
 	await wait(0.2)
 	await shot("6_settings_sound")
-	var original := (scene.menu._panel as Node).find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Original keys")
-	check("only the pages of keys can go back to the original's", not original[0].visible)
 	scene.menu._panel._tabs.current_tab = 3
 	await wait(0.2)
-	check("there they can", original[0].visible)
 	await shot("6_settings_keys")
 	# Move "Fire" to F, which nothing else uses.
 	scene.menu._panel._wait_for_key(KEY_ALT)
@@ -208,8 +203,25 @@ func _run() -> void:
 	scene.menu._panel._wait_for_key(KEY_KP_7, "fencing_keys")
 	await press(KEY_E)
 	check("fencing keys change places", data.setting("fencing_keys", {}) == {KEY_KP_7: KEY_E, KEY_KP_9: KEY_Q}, data.setting("fencing_keys", {}))
-	data.save_setting("fencing_keys", {})
-	scene.menu._panel.closed.emit()
+	(row("Up and left").get_parent().get_child(-1) as Button).pressed.emit()
+	check("the original's keys come back, only of this page", data.setting("fencing_keys", {}) == {} and data.setting("keys", {}).size() == 2 and row("Up and left").value() == "Q", data.setting("keys", {}))
+	# With the mouse, on the scaled sheet.
+	scene.menu._panel._tabs.current_tab = 1
+	await wait(0.2)
+	var subtitles: Control = row("Subtitles in the cartoons")
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = root.get_final_transform() * subtitles.get_global_transform_with_canvas() * (subtitles.size / 2)
+		e.global_position = e.position
+		Input.parse_input_event(e)
+		await wait(0.1)
+	check("a click changes a setting", data.setting("subtitles", false) and subtitles.value() == "On")
+	data.save_setting("subtitles", false)
+	await press(KEY_ESCAPE)
+	await wait(0.1)
+	check("Escape leads back to the menu", scene.menu._panel == null and scene.menu.visible and scene.menu.get_child_count() == 1)
 	await press(KEY_F12)
 	check("F12 closes it", not scene.menu.visible)
 	for look in 4:
@@ -694,7 +706,6 @@ func _run() -> void:
 		scene._close_menu()
 		scene._save_on_quit()
 		check("saves when you quit", autosave.all()[0].text == "When you quit", autosave.all())
-		start_screen_offers = "Continue autosave"
 	scene.queue_free()
 	await wait(0.5)
 	var start: Node = load("res://src/main.tscn").instantiate()
@@ -707,19 +718,35 @@ func _run() -> void:
 	await wait(1.5)
 	check("prepared on the start screen", new_icons.is_ready() and new_icons._prepared_for != "" and not new_icons.fonts.is_empty())
 	data.save_setting("new_graphics", false)
-	start._offer_to_continue()
-	check("start screen offers the newest save", start.get_node("%Resume").visible and start.get_node("%Resume").text == start_screen_offers, start.get_node("%Resume").text)
+	check("the start screen is a small upright window", root.content_scale_size == Vector2i(470, 700) and root.size.x < root.size.y and root.unresizable, root.size)
 	await shot("7_start")
-	root.size = Vector2i(1280, 720)
+	start._show_settings()
+	start.get_child(-1)._tabs.current_tab = 2
 	await wait(0.3)
-	await shot("7_start_wide")
-	root.size = Vector2i(1280, 960)
-	start.get_node("%Resume").pressed.emit()
+	check("its settings have the folder", row("Game folder") != null)
+	await shot("7_start_settings")
+	await press(KEY_ESCAPE)
+	await wait(0.1)
+	check("Escape closes them", root.gui_get_focus_owner() == start._settings, root.gui_get_focus_owner())
+	start._play.pressed.emit()
 	start.queue_free()
 	await wait(2)
-	check("and continues it", current_scene != null and current_scene._game.get_time() > saved_at, current_scene._game.get_time() if current_scene else 0)
+	check("Play opens the window of the game", root.content_scale_size == Vector2i(640, 480) and root.size.x > root.size.y and not root.unresizable, root.size)
+	check("and starts it", current_scene != null and current_scene._game.get_time() > 0)
+	data.save_setting("save_anywhere", true)
+	current_scene.quick_load()
+	await wait(0.3)
+	check("where a quick save from before can be loaded", current_scene.notice.text == "Loaded." and absf(current_scene._game.get_time() - saved_at) < 1500, [saved_at, current_scene._game.get_time()])
 	print("failed: ", failed)
 	quit(failed)
+
+
+## A line of the open settings.
+func row(text: String) -> Button:
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button is SettingRow and button.text == text and button.is_inside_tree():
+			return button
+	return null
 
 
 ## The new people and portraits that are shown, and the glass behind the words.

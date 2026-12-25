@@ -2,8 +2,7 @@ class_name Game
 extends Control
 ## The game: shows the picture of the original program, plays its sound and passes on mouse and keyboard.
 
-## The quick save: one snapshot of the whole game. Set `load_at_start` before opening this scene to continue from it, or `autosave_at_start` to
-## continue from an automatic one.
+## The quick save: one snapshot of the whole game.
 const QUICK_SAVE := "user://quick.save"
 const SOUND_RATE := 49716.0  # what the emulated sound card makes
 const SHIPS_AT := 6432  # in what picture_motion of the library returns
@@ -87,9 +86,6 @@ var _notice_until := 0
 
 var _autosave := Autosave.new()
 
-static var load_at_start := false
-static var autosave_at_start := ""
-
 
 func _ready() -> void:
 	theme = Style.theme()
@@ -127,12 +123,6 @@ func _ready() -> void:
 	menu.autosave_chosen.connect(load_autosave)
 	menu.quit_chosen.connect(_quit)
 	_close_menu()
-	if load_at_start:
-		load_at_start = false
-		quick_load()
-	elif autosave_at_start:
-		load_autosave(autosave_at_start)
-	autosave_at_start = ""
 
 
 func _exit_tree() -> void:

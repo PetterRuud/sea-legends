@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c1owo5nxtna5"
-path="res://.godot/imported/switch_off.png-bd515abf530532884206f4a068065b2d.ctex"
+uid="uid://cpkxirndfkftd"
+path="res://.godot/imported/sheet_broad.webp-3d6806e9199cf48abb94281e764d49eb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://data/ui/switch_off.png"
-dest_files=["res://.godot/imported/switch_off.png-bd515abf530532884206f4a068065b2d.ctex"]
+source_file="res://data/ui/sheet_broad.webp"
+dest_files=["res://.godot/imported/sheet_broad.webp-3d6806e9199cf48abb94281e764d49eb.ctex"]
 
 [params]
 

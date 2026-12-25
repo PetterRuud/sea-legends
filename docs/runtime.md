@@ -93,10 +93,13 @@ know when. Leaving through the original's own "Exit Game" makes none, because th
 
 ## The port's own screens
 
-Start screen, port menu (F12), settings and key help share one look, `game/src/style.gd`: wooden signs in iron frames, for everyone and
-independent of "New graphics". `sign_box.gd` draws a sign at any size from one picture, `hanging_signs.gd` hangs a menu of them on chains.
-On the start screen `main.gd` keeps them under the beam of the harbour picture at any shape of window. The pictures in `game/data/ui`
-(harbour, sign, chain) were made with Tripo for this port, then cut out and cleaned; nothing in them is from the original.
+Settings, port menu (F12), key help, update and licences are written on a sheet of paper (`game/src/sheet.gd`), for everyone and independent of
+"New graphics". Everything on it is measured in points of the start screen; in the game the sheet is scaled with the window's height. A line of
+a menu is a `text_button.gd`, a line of the settings a `setting_row.gd`. `art/sheet.py` cuts the paper out of the letter of `art/papers.py`.
+
+`game_window.gd` has the two sizes of the window: the start screen's, small and upright, which cannot be resized, and the game's. The full screen
+waits until the game starts. The start screen's painting (`game/data/ui/launcher.webp`) was made with Tripo for this port and is continued
+above and below by `art/launcher.py`; the name of the game is drawn by `art/logo.py`. Nothing in them is from the original.
 
 ## Wide sea battles
 
@@ -543,7 +546,7 @@ The letter, the ship's log, the book at the start, the treasure maps, the two ma
 - The version is `config/version` in `game/project.godot`. The start screen shows it in the lower left corner, and the macOS app gets it as its own.
 - When the start screen opens, `game/src/updater.gd` asks GitHub for the latest release, unless the player turned that off ("Look for a new version" in
   the settings). It sends nothing but the request. Without an answer nothing is said; a private repository gives none.
-- A newer version shows as a sign beside the version. It opens a page (`game/src/update_page.gd`) with the text of the release and "Update and restart",
+- A newer version shows beside the version. It opens a page (`game/src/update_page.gd`) with the text of the release and "Update and restart",
   "Skip this version" and "Later". Where the update cannot be put in (a folder that cannot be written to, a release without a file for the
   system), it offers the download page instead.
 - An update is only put in if its SHA-256 is the one GitHub keeps. The old files wait in `.sealegends-update` beside the program until the new

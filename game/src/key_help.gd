@@ -1,8 +1,6 @@
 class_name KeyHelp
-extends CenterContainer
+extends Sheet
 ## Lists the keys of the game, with those the player has moved, and the buttons of a controller while one is connected.
-
-signal closed
 
 ## Each page: columns of groups. A group is its title and its rows: what it does, the keys of the original, the controller.
 ## Numbers are keys, texts stay as they are. The order of the first three is that of the runtime's modes.
@@ -74,27 +72,15 @@ var tabs: TabContainer
 
 ## Opens on the page for what is going on: the mode of the runtime.
 func _init(mode := 0, with_pad := not Input.get_connected_joypads().is_empty()) -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	theme = Style.theme()
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	var frame := PanelContainer.new()
-	var board := Style.panel()
-	board.set_content_margin_all(12)
-	frame.add_theme_stylebox_override("panel", board)
-	add_child(frame)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	frame.add_child(column)
+	super(Vector2.ZERO, Vector2(52, 34))
+	add_title("Keys")
 	tabs = TabContainer.new()
+	tabs.tab_alignment = TabBar.ALIGNMENT_CENTER
 	column.add_child(tabs)
 	for title: String in PAGES:
 		tabs.add_child(_page(title, with_pad))
 	tabs.current_tab = clampi(mode, 0, PAGES.size() - 1)
-	var done := Button.new()
-	done.text = "Back"
-	done.pressed.connect(closed.emit)
-	column.add_child(done)
-	done.ready.connect(func() -> void: done.grab_focus.call_deferred())
+	add_choice("Back", closed.emit, 19, 44).grab_focus.call_deferred()
 
 
 ## The words for the keys of a row, as the player has set them.
@@ -111,29 +97,32 @@ static func shown(row: Array) -> bool:
 
 func _page(title: String, with_pad: bool) -> Control:
 	var page := HBoxContainer.new()
-	var size := 13 if with_pad else 14  # three columns must fit in 640 pixels
 	page.name = title
-	page.add_theme_constant_override("separation", 14 if with_pad else 24)
+	page.add_theme_constant_override("separation", 40)
 	for groups: Array in PAGES[title]:
 		var side := VBoxContainer.new()
-		side.custom_minimum_size.x = 240 if with_pad else 272
+		side.custom_minimum_size.x = 370 if with_pad else 270
 		page.add_child(side)
 		for group: Array in groups:
-			side.add_child(_label(group[0], Style.TITLE, 17))
+			side.add_child(_label(group[0], Style.RED, 15))
 			var grid := GridContainer.new()
 			grid.columns = 3 if with_pad else 2
-			grid.add_theme_constant_override("v_separation", 1)
-			grid.add_theme_constant_override("h_separation", 8 if with_pad else 10)
+			grid.add_theme_constant_override("v_separation", 5)
+			grid.add_theme_constant_override("h_separation", 14)
 			side.add_child(grid)
 			for row: Array in group[1]:
 				if not shown(row):
 					continue
-				var what := _label(row[0], Style.PAPER, size)
+				var what := _label(row[0], Style.INK, 14)
 				what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				grid.add_child(what)
-				grid.add_child(_label(keys_of(row), Color.WHITE, size))
+				var keys := _label(keys_of(row), Style.RED, 14)
+				keys.custom_minimum_size.x = 108  # so that they stand below each other in all groups
+				grid.add_child(keys)
 				if with_pad:
-					grid.add_child(_label(row[2], Style.TITLE, size))
+					var on_pad := _label(row[2], Style.PALE, 14)
+					on_pad.custom_minimum_size.x = 96
+					grid.add_child(on_pad)
 	return page
 
 

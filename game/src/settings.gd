@@ -1,8 +1,8 @@
 class_name SettingsPanel
-extends PanelContainer
-## The settings screen, used on the start screen and in the game. Everything is saved at once.
+extends Sheet
+## The settings, on the start screen and in the game. Everything is saved at once.
 
-signal closed
+signal folder_wanted
 
 enum Look { SHARP, SMOOTH, ENHANCED, REPAINTED }
 
@@ -23,7 +23,7 @@ const FENCING := {
 }
 
 var _tabs: TabContainer
-var _keys := {}  # action -> its button
+var _keys := {}  # action -> its row
 var _waiting := KEY_NONE  # the action that gets the next key
 var _group := "keys"  # and the setting it is in
 
@@ -31,20 +31,11 @@ var _group := "keys"  # and the setting it is in
 static func apply() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(GameData.setting("volume", 1.0)))
 	Engine.max_fps = GameData.setting("frame_rate", 0)  # pictures a second; 0: one each time the screen shows one
+	if GameWindow.is_small:
+		return
 	var full: bool = GameData.setting("fullscreen", false)
 	if full != (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
-
-
-## Makes the window as large as fits: a fixed size is too high for small screens and tiny on dense ones.
-static func fit_window() -> void:
-	var window := (Engine.get_main_loop() as SceneTree).root
-	if window.mode != Window.MODE_WINDOWED or window.is_embedded():
-		return
-	var free := DisplayServer.screen_get_usable_rect(window.current_screen)
-	var room := Vector2(free.size) * 0.85
-	window.size = Vector2i(Vector2(4, 3) * floorf(minf(room.x / 4, room.y / 3)))
-	window.position = free.position + (free.size - window.size) / 2
 
 
 ## Which key of the original a pressed key stands for. KEY_NONE: none, because its action was moved elsewhere.
@@ -63,90 +54,67 @@ static func fencing_key(code: Key, bindings: Dictionary) -> Key:
 	return KEY_NONE
 
 
-func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	theme = Style.theme()
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	add_theme_stylebox_override("panel", Style.panel())
-	var column := VBoxContainer.new()
-	# On a wide screen the page stays in the middle.
-	column.custom_minimum_size.x = 600
-	column.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	column.add_theme_constant_override("separation", 10)
-	add_child(column)
+func _init() -> void:
+	super(Vector2(438, 580))
+	add_title("Settings")
 	_tabs = TabContainer.new()
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tabs.tab_alignment = TabBar.ALIGNMENT_CENTER
 	column.add_child(_tabs)
 
 	var rows := _page("Picture")
-	_toggle(rows, "Full screen (Alt+Enter)", "fullscreen", false)
-	var rate := OptionButton.new()
-	for text in ["Screen", "60"]:
-		rate.add_item(text)
-	rate.select(1 if GameData.setting("frame_rate", 0) else 0)
-	rate.item_selected.connect(func(index: int) -> void: _change("frame_rate", 60 * index))
-	_row(rows, "Frame rate (60: less heat, the battery lasts longer)", rate)
-	var look := OptionButton.new()
-	for text in ["Sharp", "Smooth", "Enhanced", "Repainted"]:  # in the order of Look
-		look.add_item(text)
-	look.set_item_disabled(Look.REPAINTED, RenderingServer.get_rendering_device() == null)  # needs a newer graphics card
-	look.select(GameData.setting("look", Look.SHARP))
-	look.item_selected.connect(func(index: int) -> void: _change("look", index))
-	_row(rows, "Style of the picture", look)
-	_toggle(rows, "New graphics (off: as in the original)", "new_graphics", false)
-	_toggle(rows, "Wide sea battles on a wide screen", "wide_battles", true)
+	_toggle(rows, "Full screen", "fullscreen", false, "In the game also Alt+Enter.")
+	var rate := _choice(rows, "Frame rate", ["Screen", "60"], 1 if GameData.setting("frame_rate", 0) else 0,
+			func(index: int) -> void: _change("frame_rate", 60 * index), "Screen: as many pictures as your screen shows. 60: less heat, and the battery lasts longer.")
+	var looks := ["Sharp", "Smooth", "Enhanced", "Repainted"]  # in the order of Look
+	if RenderingServer.get_rendering_device() == null:
+		looks.pop_back()  # needs a newer graphics card
+	_choice(rows, "Style of the picture", looks, mini(GameData.setting("look", Look.SHARP), looks.size() - 1), func(index: int) -> void: _change("look", index))
+	_toggle(rows, "New graphics", "new_graphics", false, "Off: as in the original.")
+	_toggle(rows, "Wide sea battles", "wide_battles", true, "On a wide screen you see more to both sides.")
 	_toggle(rows, "Fill the sides of a wide screen", "sides", false)
 
 	rows = _page("Sound")
-	var volume := HSlider.new()
-	volume.max_value = 1.0
-	volume.step = 0.05
-	volume.value = GameData.setting("volume", 1.0)
-	volume.value_changed.connect(func(v: float) -> void: _change("volume", v))
-	_row(rows, "Volume", volume)
-	_toggle(rows, "Speech and effects without hiss (off: as in the original)", "smooth_sound", false)
-	_toggle(rows, "Subtitles in the cartoons (Untertitel, sous-titres)", "subtitles", false)
+	_slider(rows, "Volume", "volume", 1.0)
+	_toggle(rows, "Speech and effects without hiss", "smooth_sound", false, "Off: as in the original.")
+	_toggle(rows, "Subtitles in the cartoons", "subtitles", false, "Untertitel, sous-titres")
 
 	rows = _page("Game")
+	if GameWindow.is_small and GameData.folder:  # both count when the game starts
+		if GameData.cd:  # the other languages are only there
+			_choice(rows, "Language", ["English", "Deutsch", "Français"], GameData.setting("language", 0), func(index: int) -> void: GameData.save_setting("language", index))
+		var folder := _row(rows, "Game folder", GameData.folder)
+		folder.show_value("Change...")
+		folder.pressed.connect(folder_wanted.emit)
 	_toggle(rows, "Skip the introduction", "skip_intro", false)
-	_toggle(rows, "Large fleets find new crew (off: as in the original)", "recruits", true)
-	_toggle(rows, "Price notebook (off: as in the original)", "notes", true)
-	_toggle(rows, "Crew and Pay in your captain's list (off: as in the original)", "crew_page", true)
-	_toggle(rows, "Days left for the Indian treasure (off: as in the original)", "deadlines", true)
-	_toggle(rows, "Correct mistakes that change how hard battles are (off: as in the original)", "battle_fixes", false)
-	_toggle(rows, "Correct the trade of other ships, prices differ more (off: as in the original)", "trade_fix", false)
-	_toggle(rows, "Save anywhere (off: only in a church, as in the original)", "save_anywhere", false)
-	_toggle(rows, "Autosave: in towns, at sea and when you quit (off: as in the original)", "autosave", false)
-	_toggle(rows, "Look for a new version when the start screen opens", "look_for_updates", true)
+	_toggle(rows, "Save anywhere", "save_anywhere", false, "Off: only in a church, as in the original.")
+	_toggle(rows, "Autosave", "autosave", false, "In towns, at sea and when you quit.")
+	_toggle(rows, "Look for a new version", "look_for_updates", true, "When the start screen opens.")
+	_heading(rows, "Added to the original")
+	_toggle(rows, "Price notebook", "notes", true)
+	_toggle(rows, "Crew and Pay", "crew_page", true, "In your captain's list.")
+	_toggle(rows, "Days left for the treasure", "deadlines", true, "How long the Indian treasure can still be found.")
+	_toggle(rows, "Large fleets find new crew", "recruits", true)
+	_heading(rows, "Corrected in the original")
+	_toggle(rows, "Difficulty of battles", "battle_fixes", false, "Corrects mistakes that change how hard battles are.")
+	_toggle(rows, "Trade of other ships", "trade_fix", false, "Corrects their trade; prices differ more.")
 
 	rows = _page("Keys")
 	for action: Key in ACTIONS:
 		_key_row(rows, ACTIONS[action], "keys", action)
+	_reset_row(rows, "keys")
 
 	rows = _page("Fencing")
-	_heading(rows, "The arrows and the keypad always work too.")
+	var note := _label("The arrows and the keypad always work too.", 12.5, Style.PALE)
+	note.custom_minimum_size.y = 27
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rows.add_child(note)
 	for action: Key in FENCING:
 		_key_row(rows, FENCING[action][0], "fencing_keys", action)
-	var reset := Button.new()
-	reset.text = "Original keys"
-	reset.pressed.connect(func() -> void:
-		GameData.save_setting("keys", {})
-		GameData.save_setting("fencing_keys", {})
-		_show_keys())
+	_reset_row(rows, "fencing_keys")
 	_show_keys()
 
-	var done := Button.new()
-	done.text = "Done"
-	done.pressed.connect(func() -> void: closed.emit())
-	var bottom := HBoxContainer.new()
-	done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bottom.add_child(reset)
-	bottom.add_child(done)
-	column.add_child(bottom)
-	# Only where there are keys.
-	reset.hide()
-	_tabs.tab_changed.connect(func(tab: int) -> void: reset.visible = _tabs.get_tab_title(tab) in ["Keys", "Fencing"])
-	done.grab_focus.call_deferred()
+	add_choice("Done", closed.emit, 19, 50).grab_focus.call_deferred()
 
 
 ## A page of the settings, with a scroll bar when it is long. Returns where its rows go.
@@ -156,31 +124,58 @@ func _page(title: String) -> VBoxContainer:
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_tabs.add_child(scroll)
+	var beside := MarginContainer.new()  # the scroll bar
+	beside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	beside.add_theme_constant_override("margin_right", 10)
+	scroll.add_child(beside)
+	var bar := scroll.get_v_scroll_bar()
+	bar.visibility_changed.connect(func() -> void: beside.add_theme_constant_override("margin_right", 10 if bar.visible else 0))
 	var rows := VBoxContainer.new()
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rows.add_theme_constant_override("separation", 6)
-	scroll.add_child(rows)
+	rows.add_theme_constant_override("separation", 0)
+	beside.add_child(rows)
 	return rows
 
 
-func _row(parent: Control, text: String, control: Control) -> void:
+func _row(rows: Control, text: String, why := "") -> SettingRow:
+	var row := SettingRow.new(text, why)
+	rows.add_child(row)
+	return row
+
+
+func _choice(rows: Control, text: String, names: Array, at: int, change: Callable, why := "") -> SettingRow:
+	var row := _row(rows, text, why)
+	var index := [at]
+	row.show_value(names[at], names[at] == "Off")
+	row.turned.connect(func(by: int) -> void:
+		index[0] = posmod(index[0] + by, names.size())
+		row.show_value(names[index[0]], names[index[0]] == "Off")
+		change.call(index[0]))
+	return row
+
+
+func _toggle(rows: Control, text: String, key: String, default: bool, why := "") -> void:
+	_choice(rows, text, ["Off", "On"], int(GameData.setting(key, default)), func(index: int) -> void: _change(key, index == 1), why)
+
+
+func _slider(rows: Control, text: String, key: String, default: float) -> void:
 	var row := HBoxContainer.new()
-	var label := Label.new()
-	label.text = text
+	row.custom_minimum_size.y = 27
+	rows.add_child(row)
+	var label := _label(text, 14, Style.INK)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	if control is not CheckButton:
-		control.custom_minimum_size.x = 150
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(label)
-	row.add_child(control)
-	parent.add_child(row)
-
-
-func _toggle(parent: Control, text: String, key: String, default: bool) -> void:
-	var box := CheckButton.new()
-	box.button_pressed = GameData.setting(key, default)
-	box.toggled.connect(func(on: bool) -> void: _change(key, on))
-	_row(parent, text, box)
+	var slider := HSlider.new()
+	slider.custom_minimum_size.x = 130
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = GameData.setting(key, default)
+	slider.value_changed.connect(func(v: float) -> void: _change(key, v))
+	slider.focus_entered.connect(label.add_theme_color_override.bind("font_color", Style.RED))
+	slider.focus_exited.connect(label.add_theme_color_override.bind("font_color", Style.INK))
+	slider.mouse_entered.connect(slider.grab_focus)
+	row.add_child(slider)
 
 
 func _change(key: String, value: Variant) -> void:
@@ -188,17 +183,33 @@ func _change(key: String, value: Variant) -> void:
 	apply()
 
 
-func _heading(parent: Control, text: String) -> void:
-	var title := Label.new()
-	title.text = text
-	parent.add_child(title)
+func _heading(rows: Control, text: String) -> void:
+	var title := _label(text, 12.5, Style.RED)
+	title.custom_minimum_size.y = 29
+	title.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	var line := Style._line(Color(Style.RED, 0.47), SIDE_BOTTOM, 1)
+	line.content_margin_bottom = 3
+	title.add_theme_stylebox_override("normal", line)
+	rows.add_child(title)
 
 
-func _key_row(parent: Control, text: String, group: String, action: Key) -> void:
-	var button := Button.new()
-	button.pressed.connect(_wait_for_key.bind(action, group))
-	_keys[action] = button
-	_row(parent, text, button)
+func _label(text: String, size_: float, colour: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", roundi(size_))
+	label.add_theme_color_override("font_color", colour)
+	return label
+
+
+func _key_row(rows: Control, text: String, group: String, action: Key) -> void:
+	_keys[action] = _row(rows, text)
+	_keys[action].pressed.connect(_wait_for_key.bind(action, group))
+
+
+func _reset_row(rows: Control, group: String) -> void:
+	_row(rows, "Original keys").pressed.connect(func() -> void:
+		GameData.save_setting(group, {})
+		_show_keys())
 
 
 ## The key of an action when the player has not moved it.
@@ -222,14 +233,14 @@ static func _printed(code: Key) -> String:
 func _show_keys() -> void:
 	for action: Key in _keys:
 		var bindings: Dictionary = GameData.setting("fencing_keys" if FENCING.has(action) else "keys", {})
-		_keys[action].text = _printed(bindings.get(action, _default(action)))
+		_keys[action].show_value(_printed(bindings.get(action, _default(action))))
 
 
 func _wait_for_key(action: Key, group := "keys") -> void:
 	_show_keys()
 	_waiting = action
 	_group = group
-	_keys[action].text = "Press a key..."
+	_keys[action].show_value("Press a key...", true)
 
 
 func _input(event: InputEvent) -> void:

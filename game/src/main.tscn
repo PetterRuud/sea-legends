@@ -1,26 +1,110 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://src/main.gd" id="1"]
 [ext_resource type="Shader" path="res://shaders/indexed.gdshader" id="2"]
-[ext_resource type="Texture2D" path="res://data/ui/harbour.jpg" id="3"]
-[ext_resource type="Script" path="res://src/hanging_signs.gd" id="4"]
+[ext_resource type="Texture2D" path="res://data/ui/launcher.webp" id="3"]
+[ext_resource type="Texture2D" path="res://data/ui/logo.webp" id="4"]
 
 [sub_resource type="ShaderMaterial" id="mat"]
 shader = ExtResource("2")
 
+[sub_resource type="Gradient" id="dark"]
+colors = PackedColorArray(0.0235, 0.047, 0.102, 0, 0.0235, 0.047, 0.102, 0.6)
+
+[sub_resource type="GradientTexture2D" id="shade"]
+gradient = SubResource("dark")
+width = 4
+height = 128
+fill_to = Vector2(0, 0.45)
+
 [node name="Main" type="Control"]
+texture_filter = 4
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("1")
 
-[node name="Harbour" type="TextureRect" parent="."]
-texture_filter = 4
+[node name="Start" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Painting" type="TextureRect" parent="Start"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 texture = ExtResource("3")
 expand_mode = 1
+stretch_mode = 6
+
+[node name="Shade" type="TextureRect" parent="Start"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 470.0
+texture = SubResource("shade")
+expand_mode = 1
+
+[node name="Logo" type="TextureRect" parent="Start"]
+layout_mode = 0
+offset_left = 104.0
+offset_top = 15.0
+offset_right = 366.0
+offset_bottom = 167.0
+texture = ExtResource("4")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Lines" type="VBoxContainer" parent="Start"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 35.0
+offset_right = -35.0
+offset_bottom = -33.0
+grow_vertical = 0
+theme_override_constants/separation = 0
+alignment = 2
+
+[node name="Message" type="Label" parent="Start/Lines"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.968627, 0.87451, 0.627451, 1)
+theme_override_colors/font_outline_color = Color(0.156863, 0.0705882, 0.0392157, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "Ahoy! This needs the files of your own copy of the original game.
+Choose the folder it is installed in, or the one with its CD."
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="Corner" type="HBoxContainer" parent="Start"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_bottom = -7.0
+grow_vertical = 0
+theme_override_constants/separation = 12
+
+[node name="Version" type="Label" parent="Start/Corner"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.886275, 0.807843, 0.643137, 1)
+theme_override_colors/font_outline_color = Color(0.156863, 0.0705882, 0.0392157, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
 
 [node name="Picture" type="TextureRect" parent="."]
+texture_filter = 1
 material = SubResource("mat")
 offset_right = 640.0
 offset_bottom = 480.0
@@ -30,80 +114,13 @@ offset_left = 8.0
 offset_top = 454.0
 offset_right = 632.0
 offset_bottom = 476.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 12
-
-[node name="Setup" type="VBoxContainer" parent="."]
-script = ExtResource("4")
-
-[node name="Ahoy" type="PanelContainer" parent="Setup"]
-unique_name_in_owner = true
-
-[node name="Message" type="Label" parent="Setup/Ahoy"]
-unique_name_in_owner = true
-theme_override_font_sizes/font_size = 14
-text = "Ahoy! This needs the files of your own copy of the original game.
-
-Choose the folder it is installed in, or the one with its CD."
-autowrap_mode = 2
-
-[node name="Play" type="Button" parent="Setup"]
-unique_name_in_owner = true
-visible = false
-theme_override_font_sizes/font_size = 24
-text = "Play"
-
-[node name="Resume" type="Button" parent="Setup"]
-unique_name_in_owner = true
-visible = false
-text = "Continue quick save"
-
-[node name="Choose" type="Button" parent="Setup"]
-unique_name_in_owner = true
-text = "Choose the folder..."
-
-[node name="Settings" type="Button" parent="Setup"]
-unique_name_in_owner = true
-text = "Settings"
-
-[node name="Language" type="OptionButton" parent="Setup"]
-unique_name_in_owner = true
-visible = false
-alignment = 1
-
-[node name="Quit" type="Button" parent="Setup"]
-unique_name_in_owner = true
-text = "Quit"
-
-[node name="Small" type="HBoxContainer" parent="Setup"]
-theme_override_constants/separation = 4
-
-[node name="Another" type="Button" parent="Setup/Small"]
-unique_name_in_owner = true
-visible = false
-size_flags_horizontal = 3
-size_flags_stretch_ratio = 2.0
-theme_override_font_sizes/font_size = 12
-text = "Use another folder"
-
-[node name="ShowLicences" type="Button" parent="Setup/Small"]
-unique_name_in_owner = true
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 12
-text = "Licences"
 
 [node name="FileDialog" type="FileDialog" parent="."]
 title = "Choose the original game folder"
 file_mode = 2
 access = 2
 use_native_dialog = true
-
-[node name="Licences" type="AcceptDialog" parent="."]
-title = "Licences"
-size = Vector2i(560, 420)
-
-[node name="Text" type="TextEdit" parent="Licences"]
-custom_minimum_size = Vector2(540, 360)
-editable = false
-wrap_mode = 1
