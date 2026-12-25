@@ -45,17 +45,31 @@ static func locate(start: String, depth := 3) -> String:
 	return ""
 
 
-## Finds a CD image at most two levels below a folder.
-static func find_cd(start: String, depth := 2) -> String:
+## Finds the CD image at most two levels below a folder: the first one with the files of the game, else the first one of any CD.
+static func find_cd(start: String) -> String:
+	var other := ""
+	for path in _images(start, 2):
+		var file := FileAccess.open(path, FileAccess.READ)
+		for form: Vector2i in [Vector2i(2352, 16), Vector2i(2048, 0), Vector2i(2352, 24)] if file else []:  # as native/files.h reads them
+			file.seek(16 * form.x + form.y)
+			var begin := file.get_buffer(64 * 2352).hex_encode()  # what the CD is, and then the names of its files
+			if begin.substr(2, 10) != "CD001".to_ascii_buffer().hex_encode():
+				continue
+			if "SCENE.RES".to_ascii_buffer().hex_encode() in begin:
+				return path
+			other = other if other else path
+	return other
+
+
+static func _images(start: String, depth: int) -> PackedStringArray:
+	var found := PackedStringArray()
 	for file_name in DirAccess.get_files_at(start):
 		if file_name.get_extension().to_lower() in ["bin", "iso"]:
-			return start.path_join(file_name)
+			found.append(start.path_join(file_name))
 	if depth > 0:
 		for sub in DirAccess.get_directories_at(start):
-			var found := find_cd(start.path_join(sub), depth - 1)
-			if found:
-				return found
-	return ""
+			found.append_array(_images(start.path_join(sub), depth - 1))
+	return found
 
 
 ## A value from the settings file.
