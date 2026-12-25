@@ -23,7 +23,8 @@ func _init(game: Object) -> void:
 	clip_contents = true
 	hide()
 	if _lines.is_empty() and _task < 0:
-		_task = WorkerThreadPool.add_task(_read.bind(game, GameData.folder.path_join(FILE)))
+		var shared := GameData.archive(FILE)  # its name may be in small letters
+		_task = WorkerThreadPool.add_task(_read.bind(game, shared.path if shared else ""))
 
 
 ## Before the library goes.
