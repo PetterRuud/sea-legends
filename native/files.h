@@ -102,7 +102,7 @@ public:
 			f.f = std::move(out); f.own = true;
 		}
 		if (!n) { fflush(f.f.get()); std::error_code e; fs::resize_file(target(f.name), (u64)f.pos, e); f.size = f.pos; return !e; }
-		seek_to(f.f.get(), f.pos); size_t k = fwrite(in, 1, n, f.f.get()); fflush(f.f.get()); f.pos += k; f.size = std::max(f.size, f.pos); return k == n;
+		seek_to(f.f.get(), f.pos); size_t k = fwrite(in, 1, n, f.f.get()); const bool kept = !fflush(f.f.get()); f.pos += k; f.size = std::max(f.size, f.pos); return k == n && kept;
 	}
 	bool remove(const std::string &dos) {
 		auto [drive, name] = split(dos); if (drive != 'C') return false; fs::path p = find(user, name), q = gone_.count(name) ? fs::path() : find(game, name);
