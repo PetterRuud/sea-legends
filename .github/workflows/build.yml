@@ -131,8 +131,57 @@ jobs:
           done
           ls -l release
       - uses: actions/upload-artifact@v7
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         with: { name: release, path: release, if-no-files-found: error, retention-days: 7 }
+
+  # Before a release, or when started by hand: the Mac app is signed and Apple checks it (tools/sign_macos.sh). It needs the secrets named in
+  # DEVELOPMENT.md. Without them it warns, and the app stays as it is: macOS then asks the player to allow it.
+  sign:
+    needs: export
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: release, path: release }
+      # The certificate goes into a keychain of its own, with Apple's certificate above it. The machine is thrown away afterwards, with both.
+      - name: Sign and notarise
+        id: sign
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE" ] || [ -z "$MACOS_CERTIFICATE_PASSWORD" ] || [ -z "$NOTARY_KEY" ] || [ -z "$NOTARY_KEY_ID" ]; then
+            echo "::warning::The secrets for signing are not all set: macOS will warn about this app"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -base64 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain"
+          printf '%s' "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "::error::MACOS_CERTIFICATE has no Developer ID Application certificate with its private key"
+            exit 1
+          fi
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          SIGN_IDENTITY="$identity" NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8" tools/sign_macos.sh release/*-macOS-universal.zip
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.sign.outputs.signed == 'true'
+        with: { name: release, path: release, if-no-files-found: error, retention-days: 7, overwrite: true }
 
   # Before a release, or when started by hand: the app opens on Windows and Linux, and the new pictures can be drawn there. The machines have no
   # graphics card, so this takes long. What it looked like is in the files "looks-*".
@@ -198,7 +247,7 @@ jobs:
         with: { name: "looks-${{ matrix.name }}", path: looks, retention-days: 7 }
 
   release:
-    needs: [export, start]
+    needs: [export, start, sign]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-22.04
     permissions:

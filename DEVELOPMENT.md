@@ -100,6 +100,17 @@ With the original:
 - To make a release: set `config/version`, commit, tag that commit `v<version>` with a message that tells players what is new, and push the tag. GitHub Actions
   builds the three files and makes a draft of the release. Players see it once it is published there. The names of the files must stay as
   they are in `build.yml`: the updater looks for them.
+- For a release the Mac app is signed and Apple checks it (`tools/sign_macos.sh`, the job `sign` in `build.yml`), so that it opens like any other app. To try
+  it without a release: `gh workflow run build.yml`; the result is in the file `release` of that run. It needs these secrets of the repository
+  (Settings, Secrets and variables, Actions). Without them the job only warns, and macOS asks the player to allow the app.
+
+  | Secret | |
+  |---|---|
+  | `MACOS_CERTIFICATE` | the Developer ID Application certificate with its private key, saved from Keychain Access as `.p12`, in base64 (`base64 -i cert.p12`) |
+  | `MACOS_CERTIFICATE_PASSWORD` | the password of that `.p12` |
+  | `NOTARY_KEY` | a key of the App Store Connect API: the text of its `.p8` file |
+  | `NOTARY_KEY_ID` | the ID of that key |
+  | `NOTARY_ISSUER_ID` | only for the key of a team: the issuer ID above the list of keys |
 - To see the page without a release, start from the source with `-- --fake-update=0.9.0`. To try a whole update, export two versions, serve the newer one
   and a `latest.json` like GitHub's from your own computer, and start the older with `-- --update-test=<address of latest.json>`.
 
@@ -130,6 +141,7 @@ else of `docs/`, when one of them changes on `main`. That needs Settings, Pages,
   count. Before the first release the downloads are not links.
 - It loads nothing from others. Look at it from a web server (`python3 -m http.server -d docs`); opened as a file, some browsers leave out the font.
 - `share.jpg` is what others show with a link to the page, 1200 x 630. `art/web_painting.py` makes the painting at the top.
+- The icon is that of the app: `art/app_icon.py` makes all of them, `game/data/icon.png` for Windows and Linux, `icon_mac.png` with a Mac's margins.
 
 ## Art
 
