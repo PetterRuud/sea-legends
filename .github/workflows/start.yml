@@ -15,34 +15,31 @@ jobs:
           - { system: windows-latest, name: windows }
           - { system: ubuntu-22.04, name: linux }
     runs-on: ${{ matrix.system }}
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { name: "SeaLegends-${{ matrix.name }}", path: app, run-id: 51703760375, github-token: "${{ github.token }}" }
+        with: { name: "library-${{ matrix.system }}", path: game/bin, run-id: 51703760375, github-token: "${{ github.token }}" }
       - if: matrix.name == 'linux'
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libgl1-mesa-dri imagemagick >/dev/null
-          mkdir out; ls -la app; chmod 755 app/SeaLegends.x86_64
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libgl1-mesa-dri >/dev/null
+          curl -fsSLo g.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip; unzip -q g.zip; mv Godot_v4.8-stable_linux.x86_64 godot
+          mkdir -p out game/.godot; echo "res://sealegends.gdextension" > game/.godot/extension_list.cfg
+          time ./godot --headless --path game --import > out/import.log 2>&1
           for m in vulkan opengl3; do
-            xvfb-run -a -s "-screen 0 1920x1080x24" bash -c "app/SeaLegends.x86_64 --rendering-driver $m > out/$m.log 2>&1 & p=\$!; sleep 45; import -window root out/$m.png; kill -0 \$p && echo '$m still runs'; kill \$p; wait \$p; echo exit \$?" || true
-            tail -40 out/$m.log
+            time timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24" ./godot --path game --rendering-driver $m -s tests/pictures.gd -- $PWD/out/$m > out/$m.log 2>&1 || echo "exit $?"
+            grep -v "ALSA\|^ok .*gdshader" out/$m.log | head -60
           done
       - if: matrix.name == 'windows'
-        shell: pwsh
+        shell: bash
         run: |
-          mkdir out | Out-Null; dir app
-          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-          foreach ($m in 'default','d3d12','vulkan','opengl3') {
-            $a = @('--log-file', "$PWD\out\$m.log"); if ($m -ne 'default') { $a += '--rendering-driver', $m }
-            $p = Start-Process -PassThru -FilePath "$PWD\app\SeaLegends.exe" -ArgumentList $a -RedirectStandardError "out\$m.err" -RedirectStandardOutput "out\$m.txt"
-            Start-Sleep 45
-            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save("$PWD\out\$m.png")
-            "$m runs: $(-not $p.HasExited) exit: $($p.ExitCode) title: $((Get-Process -Id $p.Id -ErrorAction SilentlyContinue).MainWindowTitle)"
-            if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() }
-            Get-Content "out\$m.txt","out\$m.err","out\$m.log" -ErrorAction SilentlyContinue | Select-Object -First 40
-          }
+          curl -fsSLo g.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip; 7z x -y g.zip > /dev/null
+          mkdir -p out game/.godot; echo "res://sealegends.gdextension" > game/.godot/extension_list.cfg
+          time ./Godot_v4.8-stable_win64_console.exe --headless --path game --import > out/import.log 2>&1
+          for m in d3d12 opengl3; do
+            time timeout 900 ./Godot_v4.8-stable_win64_console.exe --path game --rendering-driver $m -s tests/pictures.gd -- "$(cygpath -w $PWD/out/$m)" > out/$m.log 2>&1 || echo "exit $?"
+            grep -v "^ok .*gdshader" out/$m.log | head -60
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "start-${{ matrix.name }}", path: out, retention-days: 3 }
