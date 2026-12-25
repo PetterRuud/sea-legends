@@ -1,16 +1,16 @@
-# The ships, the boat, the forts and the houses of the port seen from straight above, for the map of a battle with "New graphics":
+# The boat, the forts and the houses of the port seen from straight above, for the map of a battle with "New graphics":
 #   blender -b --factory-startup -P art/battle_map_things.py -- <folder for the pictures> [names]
 # Writes <name>.png, as it looks in light from everywhere, and <name>_way.png, which way its surface faces (red to the right, green to the top of the
 # picture). The light from one side is added by game/shaders/battle_map_things.gdshader, as the things turn. The bow, or the front, is at the top.
-# art/battle_map.py puts them together. The models are those of game/data/ships and game/data/land; see there for what they are made from.
+# art/battle_map.py puts them together. The ships are the original's own, from the player's files. The models are those of game/data/ships and game/data/land; see there for what they are made from.
 import bpy, math, os, re, sys
+from mathutils import Matrix
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'game')
 args = sys.argv[sys.argv.index('--') + 1:]; OUT = args[0]; os.makedirs(OUT, exist_ok=True)
-SHIPS = ['warship', 'hooker', 'pinnace', 'galleon', 'fluyt', 'pink', 'batship', 'brig', 'frigate', 'wargal']  # in the order of the game
-THINGS = SHIPS + ['boat', 'fort_stone', 'fort_tower', 'fort_wood', 'house_0', 'house_1', 'house_2', 'house_3', 'house_4']
+THINGS = ['boat', 'fort_stone', 'fort_tower', 'fort_wood', 'house_0', 'house_1', 'house_2', 'house_3', 'house_4']
 SIZE, FILL = 640, .90  # pixels of a picture, and how much of it the thing takes
-HIDDEN = ('flag', 'pennant', 'glow', 'foam')  # the map has flags of its own
+HIDDEN = ('flag', 'pennant', 'glow', 'foam', 'oar', 'crew')  # the map has flags of its own, and oars and men only make so small a boat hard to see
 STRENGTH = {k: float(v) * .75 for k, v in re.findall(r'^\t(\w+) = \{strength = ([\d.]+)', open(f'{ROOT}/src/new_ships.gd').read(), re.M)}  # how light a hull is: the light here is a little stronger than that of the game
 
 
@@ -40,6 +40,7 @@ def show(name):
         if kind == 'sail' and 'custom_normal' in o.data.attributes: o.data.attributes.remove(o.data.attributes['custom_normal'])  # they face the other way in Blender
         for s in o.material_slots: dress(s, name)
         if land: o.location = (0, 0, 0)
+        if name == 'boat': o.matrix_world = Matrix.Diagonal((1.45, 1, 1, 1)) @ o.matrix_world  # so wide is the original's
     bpy.context.view_layer.update(); parts = [o for o in sc.objects if o.type == 'MESH']
     at = [[(o.matrix_world @ v.co)[i] for o in parts for v in o.data.vertices] for i in range(3)]; lo, hi = [min(a) for a in at], [max(a) for a in at]; wide, long = hi[0] - lo[0], hi[1] - lo[1]
     print('SIZE', name, round(wide, 2), round(long, 2), 'metres')

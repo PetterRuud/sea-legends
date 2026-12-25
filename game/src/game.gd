@@ -642,7 +642,7 @@ func _prepare_battle_map() -> void:
 	if on == (_battle_map != null):
 		return
 	if on:
-		_battle_map = NewBattleMap.new(_game)
+		_battle_map = NewBattleMap.new(_game, _painter)
 		picture.add_child(_battle_map)
 		_set_battle_width()
 	else:

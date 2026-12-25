@@ -1,7 +1,7 @@
 # The map of the Caribbean Sea for "New graphics", the land of the voyages and what lies on the map.
 #   uv run --with numpy,scipy,numba,opencv-python-headless,pillow,pyshp,tifffile,imagecodecs python art/sea_map.py <folder> [sea voyage marks]
 # <folder> has ne_10m_land, ne_10m_minor_islands and ne_10m_lakes of naturalearthdata.com, and N30W105.tif to N15W060.tif, the surface of ETOPO 2022 at 15 seconds
-# by NOAA, all in the public domain. Writes game/data/papers/sea.webp (with names), sea_plain.webp, voyage.webp (transparent where the sea is) and marks.webp (see marks()).
+# by NOAA, all in the public domain. Writes game/data/papers/sea.webp (with names), sea_plain.webp, voyage.webp (transparent where the sea is), date.webp (the box for the date) and marks.webp (see marks()).
 # The first three also have _sides, see art/papers.py. The numbers on the frame of the map and its line are drawn by game/src/new_papers.gd, as they go with the window.
 # All places are pixels of the original's 640x480; the towns, the names and the lines of the degrees lie where the original has them, and the coasts are bent to that.
 import os, sys
@@ -159,10 +159,14 @@ def sea(land):
 	return out
 
 def voyage(land):
-	"""The land grey and white as in the original, with its shadow on the sea, and the box for the date."""
+	"""The land grey and white as in the original, with its shadow on the sea."""
 	L = land.on; z, ux, uy, s = land.slope(6); z2, ux2, uy2, s2 = land.slope(16); dark = .5 * (ux * .62 + uy * .78) * np.clip(s / 60, 0, 1) ** .8 + .6 * (ux2 * .62 + uy2 * .78) * np.clip(s2 / 30, 0, 1) ** .8; c = rgb('d9d8d2')[None, None] * (1 + .035 * fbm(H, W, 220, 5, 5))[..., None]; c = mix(c, rgb('f4f3ee')[None, None], np.clip(-dark * 1.1 + .25 * np.clip(z2 / 2600, 0, 1), 0, .8)); c = mix(c, rgb('8c8c8a')[None, None], np.clip(dark * 1.25, 0, .72)).astype(np.float32)
 	e = land.outline(4.6); e[:12][L[:12] < .4] = 0; e *= .85; c = mix(np.clip(c, 0, 1), rgb('2b2a28')[None, None], e); a = np.maximum(L, e); s = cv2.warpAffine(cv2.GaussianBlur(L, (0, 0), 10), np.float32([[1, 0, 7], [0, 1, 9]]), (W, H)) * .34
-	p, q, v, shadow = box(413, 428, 638.5, 478, 9, 'a56c38', ((0, 7, True), (27, 5, False))); c = c * (1 - .5 * shadow)[..., None]; s = 1 - (1 - s) * (1 - .5 * shadow); full = a + s * (1 - a); c = c * (a / np.maximum(full, 1e-3))[..., None]; c[p[1]:q[1], p[0]:q[0]] = v; full[p[1]:q[1], p[0]:q[0]] = 1; return np.dstack([c, full])
+	full = a + s * (1 - a); return np.dstack([c * (a / np.maximum(full, 1e-3))[..., None], full])
+
+def date():
+	"""The box for the date of a voyage with its shadow, 10 pixels of the original's further on each side: it goes with the corner of the window."""
+	(x, y), (r, b), v, shadow = box(413, 418, 638.5, 468, 9, 'a56c38', ((0, 7, True), (27, 5, False))); m = int(10 * S); o = np.dstack([np.zeros((H, W, 3), np.float32), .5 * shadow]); o[y:b, x:r] = np.dstack([v, np.ones(v.shape[:2])]); return o[y - m:b + m, x - m:r + m]
 
 # --- what lies on the map
 def soft(a, k): return np.clip(a * k + .5, 0, 1)
@@ -223,5 +227,5 @@ if __name__ == '__main__':
 	what = sys.argv[2:] or ['sea', 'voyage', 'marks']; land = Land(sys.argv[1]) if 'sea' in what or 'voyage' in what else None
 	if 'sea' in what:
 		for n, p in sea(land).items(): save(p, n)
-	if 'voyage' in what: save(voyage(land), 'voyage')
+	if 'voyage' in what: save(voyage(land), 'voyage'); write_webp(date(), 'date')
 	if 'marks' in what: write_webp(marks(), 'marks', 95)

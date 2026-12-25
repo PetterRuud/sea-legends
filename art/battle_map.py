@@ -1,4 +1,4 @@
-"""Makes the pictures of the map of a battle for "New graphics", game/data/map: things.webp and things_way.webp (ships, boat, forts and houses from above), frame.webp (the
+"""Makes the pictures of the map of a battle for "New graphics", game/data/map: things.webp and things_way.webp (boat, forts and houses from above), frame.webp (the
 golden chain), wood.webp, grain.webp (waves, sand and woods), paper.webp (the scroll) and signs.webp (the middle button, the wind arrow and the flags). Nothing in them is from the original; its sizes are kept.
 usage: uv run --with numpy --with pillow --with scipy art/battle_map.py <folder of battle_map_things.py> <picture of battle_map_frame.py> <folder with sapele_veneer_02_diffuse.jpg of Poly Haven> game/data/map
 game/src/new_battle_map.gd has the same places as here."""
@@ -12,8 +12,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import buttons, frame as icon_frame
 
 UNIT = 6  # pixels for one of the original's
-THINGS = ["warship", "hooker", "pinnace", "galleon", "fluyt", "pink", "batship", "brig", "frigate", "wargal", "boat", "fort_stone", "fort_tower", "fort_wood", "house_0", "house_1", "house_2", "house_3", "house_4"]
-CELL, COLUMNS = 320, 7
+THINGS = ["boat", "fort_stone", "fort_tower", "fort_wood", "house_0", "house_1", "house_2", "house_3", "house_4"]
+CELL, COLUMNS = 320, 3
 # As in art/battle_map_frame.py.
 RUN, HIGH = 72, 12
 PLACES = {"along": (0, 0, RUN, HIGH), "along_blue": (80, 0, RUN, HIGH), "down": (0, 80, HIGH, RUN), "down_blue": (20, 80, HIGH, RUN), "corner": (40, 20, 20, 20), "top": (70, 20, 60, 30), "bottom": (70, 60, 60, 30)}
@@ -43,7 +43,7 @@ def grown(a, turns=12):  # colour a little further than the edge, so that nothin
 def things(folder, out):
     rows = -(-len(THINGS) // COLUMNS); look, way = np.zeros((rows * CELL, COLUMNS * CELL, 4), np.float32), np.full((rows * CELL, COLUMNS * CELL, 3), (.5, .5, 1), np.float32)
     for i, name in enumerate(THINGS):
-        a, b = load(folder / f"{name}.png"), load(folder / f"{name}_way.png"); y, x = i // COLUMNS * CELL, i % COLUMNS * CELL; ys, xs = np.nonzero(a[..., 3] > .3); n = a.shape[0]
+        a, b = load(folder / f"{name}.png"), load(folder / f"{name}_way.png"); a[..., :3] = np.minimum(a[..., :3] * ((1.5, 1.3, 1.05) if name == "boat" else 1), 1); y, x = i // COLUMNS * CELL, i % COLUMNS * CELL; ys, xs = np.nonzero(a[..., 3] > .3); n = a.shape[0]
         look[y:y + CELL, x:x + CELL] = grown(smaller(a, CELL, CELL)); w = grown(smaller(b, CELL, CELL)); way[y:y + CELL, x:x + CELL] = np.where(w[..., :3].sum(-1, keepdims=True) > .1, w[..., :3], (.5, .5, 1))
         print(f"{name}: {(xs.max() + 1 - xs.min()) / n:.3f} x {(ys.max() + 1 - ys.min()) / n:.3f} of its cell")
     save(look, out / "things.webp", 88); save(way, out / "things_way.webp", 85)

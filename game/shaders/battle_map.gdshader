@@ -11,6 +11,7 @@ uniform vec2 middle;  // of the world, in points of the heights
 uniform vec4 area;  // the corner and the size of what is drawn, in points of the heights from the middle
 uniform float zoom = 1.0;  // 1 when a pixel of the original is 200 units of the world
 uniform float relief = 0.07;  // how much light and shadow the hills have
+uniform bool large = false;  // on the large map all water is as in the original's picture of the sea: light at the upper left, dark at the lower right
 uniform float detail = 1.0;  // how much one sees of the waves and the grain
 uniform vec4 limits = vec4(-1.0, -1.0, 1e6, 1e6);  // where the battle can be, in the same points; darker outside
 
@@ -22,6 +23,12 @@ const float METRES = 0.42;  // in one step of the original's heights
 
 vec3 of_height(float h) {
 	return texture(ramp, vec2(h / 255.0, 0.5)).rgb;
+}
+
+// The colour of the original's picture of the sea at a place of the large map, without its waves: fitted to it.
+vec3 open_sea(vec2 at) {
+	return (vec3(74.7, 162.1, 197.7) + at.x * vec3(-40.3, -59.0, -70.0) + at.y * vec3(-33.1, -47.1, -56.0) + at.x * at.y * vec3(29.4, 40.7, 47.8)
+			+ at.x * at.x * vec3(5.5, 5.4, 7.9) + at.y * at.y * vec3(2.4, 0.9, 2.0)) / 255.0;
 }
 
 // Heights as a smooth surface (cubic B-splines): x and y how fast they rise from one point to the next, and z the height.
@@ -77,7 +84,7 @@ void fragment() {
 		exact = near.z + 0.6 * (near.z - soft.z);
 		exact_rise = near.xy + 0.6 * (near.xy - soft.xy);
 	}
-	vec3 sea = of_height(clamp(exact + light.r * 0.8, 0.0, 39.6)) * (1.0 + 0.17 * light.r);
+	vec3 sea = (large ? open_sea(UV) : of_height(clamp(exact + light.r * 0.8, 0.0, 39.6))) * (1.0 + 0.17 * light.r);
 	vec3 c = sea;
 	if (exact > COAST - 3.0) {
 		float hills = smoothstep(44.0, 56.0, h);

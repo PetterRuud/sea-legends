@@ -349,11 +349,15 @@ The map of F8 (0x690b0 opens it, 0x65170 draws it, 0x673f0 has its keys and mous
   wide window the program is not changed at all.
 - The colours of the ground are the original's for each height (`shaders/battle_map.gdshader`), and so are the hills and the coast: they come from its own 800x800
   heights (`Ground::map`), not from the finer ones of `land.h`, whose ridges and sandbanks belong to the view from the deck. The original's map has each height at the
-  upper left corner of its place. The sea ends at a height of 39; the four blues change at 10, 21 and 31. The original shows them on the small map only, the new one
-  on both. The hills are smoothed more than the coast and the depths, where islands and ponds of a single place have to stay as large as they are. Colours,
+  upper left corner of its place. The sea ends at a height of 39. On the small map it has the original's four blues, which change at 10, 21 and 31. On the large map
+  the original lays the same picture of the sea under everything, light at the upper left and dark at the lower right; `open_sea` in the shader has its colours, over
+  the whole width of the window. The hills are smoothed more than the coast and the depths, where islands and ponds of a single place have to stay as large as they are. Colours,
   sizes and places are constants in `new_battle_map.gd`, measured in the original's pictures.
 - The map moves smoothly to a new place or scale. The game's own steps are the same.
-- Ships, forts and houses are our own models from above, rendered once with their surface and the direction it looks in (`art/battle_map_things.py`), so that
+- The ships are the original's three, without guns, with some and with many (`ship1-00.spr`, `ship2-00.spr`, `ship3-00.spr` in `MENUMAP.RES`; 0x63620 says which kind
+  of ship has which). They are read from the player's files, painted once more by `painter.gd` and turned; the original has a picture for each of the 16 directions,
+  with the same drawing. What one can click on are its pictures too (0x64950), so it is what one sees.
+- Forts, houses and rowing boats are our own models from above, rendered once with their surface and the direction it looks in (`art/battle_map_things.py`), so that
   the light comes from the upper left however they turn. `art/battle_map_frame.py` makes the golden chain, `art/battle_map.py` wood, scroll, flags and the
   grain, and puts everything together in `game/data/map`.
 
@@ -523,7 +527,7 @@ The letter, the ship's log, the book at the start, the treasure maps, the two ma
 - `picture_paper` gives the name of the page, the tint, the marks and the mask of what is in front. It costs about 0.3 ms for each picture that changes, up to 1 ms when the page is new.
 - The chart of a voyage is drawn over the world of a battle. `int 0xf0` at four places (0x5e45a, 0x5e480, 0x5e4fa, 0x5e528) keeps the world without the chart, the way in pixels
   and the date, so our land lies over the new sky, sea and ship. The way is that of the original, drawn as a line. The original's chart is only left out when ours is read
-  (`set_voyages`).
+  (`set_voyages`). The date stands in the lower right corner of the window, however wide that is.
 - `game/src/new_papers.gd` draws it all. The pictures are in `game/data/papers`, at 4.5 pixels for one of the original's 640x480, 16:9; `<name>_sides` has the rest up to 2.4:1 and is only read for
   such a window. A page is shown when all its files are there, until then the original's. They are read in threads,
   the letter, the log and the chart already when the icon, the map or the deck that leads to them is on the screen, and let go 30 seconds after they were last needed.

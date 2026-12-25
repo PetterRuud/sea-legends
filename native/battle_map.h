@@ -39,7 +39,7 @@ public:
 	explicit BattleMap(M &machine) : m(machine) {}
 	bool wanted() const { return more_ >= 0; }
 	// more: how many pixels of the original wider the new map is at each side, or -1 when there is none.
-	void set(int more) { remove(); more_ = std::min(more, 400); if (more_ < 0) view = {}; insert(); }
+	void set(int more) { remove(); more_ = std::min(more, 1000); if (more_ < 0) view = {}; insert(); }
 	void insert() { // Leaves the code alone when it is not the known one, or when the game is just in the middle of one of the places.
 		if (hooked_ || more_ <= 0) return; for (auto &h : HOOKS) if (m.eip > S + h.at && m.eip < S + h.at + h.was.size() || memcmp(&m.mem[S + h.at], h.was.data(), h.was.size())) return;
 		for (auto &h : HOOKS) { memset(&m.mem[S + h.at], 0x90, h.was.size()); m.mem[S + h.at] = 0xcd; m.mem[S + h.at + 1] = 0xf1; } hooked_ = true;

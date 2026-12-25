@@ -53,7 +53,10 @@ const FLAG_SCALE := 1.25 / 8
 const FLAG_AT := Vector2(-0.7, -3)  # its pole is a pixel from the corner of the frame
 const DATE := Color("ffe9c8")
 const DATE_SHADOW := Color("2a1408")
-const DATE_AT := Vector2(435, 457)
+const DATE_AT := Vector2(22, 29)  # in its box
+const DATE_BOX := Vector2(225.5, 50)
+const DATE_ROOM := 10.0  # around the box in date.webp, for its shadow
+const DATE_FROM_CORNER := Vector2(1.5, 2)  # as far as in the original
 const DATE_WIDTH := 184.0
 const INK := Color("1c1c84")  # of the text on the scrolls
 
@@ -258,11 +261,13 @@ func _files(main: String) -> Array[String]:
 		if _seen.position.x < TREASURE.position.x - 0.5:
 			files.append("board_sides")
 		return files
+	if main == "voyage":
+		files.append("date")
 	if main.begins_with("sea"):
 		files.append_array(["sea_plain" if main == "sea" else "sea", "marks", FLAGS])  # one can change between the two at any time
 	if main != "start" and _seen.position.x < WIDE.position.x - 0.5:
 		for file: String in files.duplicate():
-			if file not in ["marks", FLAGS]:
+			if file not in ["marks", "date", FLAGS]:
 				files.append(file + "_sides")
 	return files
 
@@ -473,5 +478,8 @@ func _draw_voyage(from: Vector2) -> void:
 	var high := 19
 	while high > 10 and font.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, high).x > DATE_WIDTH:
 		high -= 1
-	draw_string(font, DATE_AT + from + Vector2(0.6, 0.44), _text, HORIZONTAL_ALIGNMENT_LEFT, -1, high, DATE_SHADOW)
-	draw_string(font, DATE_AT + from, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, high, DATE)
+	# In the lower right corner of what one sees, however wide that is.
+	var corner := Vector2(minf(_seen.end.x + from.x, size.x), 480) - DATE_FROM_CORNER - DATE_BOX
+	draw_texture_rect(_textures["date"], Rect2(corner - Vector2.ONE * DATE_ROOM, DATE_BOX + 2 * Vector2.ONE * DATE_ROOM), false)
+	draw_string(font, corner + DATE_AT + Vector2(0.6, 0.44), _text, HORIZONTAL_ALIGNMENT_LEFT, -1, high, DATE_SHADOW)
+	draw_string(font, corner + DATE_AT, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, high, DATE)

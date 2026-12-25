@@ -39,13 +39,23 @@ const LARGE: Array[Array] = [
 	[195, "dba272"], [197, "e2b088"], [199, "e8bc9b"], [201, "eec8ac"], [203, "f3d6c3"], [205, "f0ddd2"], [207, "e6ded9"], [210, "dadada"], [216, "b2b2b2"],
 ]
 
-## The cells of things.webp, in the order of art/battle_map.py, and how many pixels of the original a cell is wide at 100 percent, so that all are as large as there. The pink is very thin.
-const CELLS := Vector2(7, 3)
-const BOAT := 10
-const FORT := 11
-const HOUSE := 14
-const SPANS: Array[float] = [36, 36, 36, 36, 36, 42, 36, 36, 36, 36, 12, 27.8, 27.8, 27.8, 23, 22, 33, 30, 38]
+## The cells of things.webp, in the order of art/battle_map.py, and how many pixels of the original a cell is wide at 100 percent, so that all are as large as there.
+const BOAT := 0
+const FORT := 1
+const HOUSE := 4
+const SPANS: Array[float] = [9, 27.8, 27.8, 27.8, 23, 22, 33, 30, 38]
 const ROOM := 0.25  # around a cell, for the shadow and the lines
+## How wide the dark edge is, in pixels of the original. There all have one of a whole pixel, which makes small things easy to see. The ships' pictures have a quarter of it themselves.
+const EDGE := 0.42
+const BOAT_EDGE := 1.0
+const SHIP_EDGE := 0.6
+
+## The ships are the original's own, of which it has three, seen from above and four times as large as it shows them: without guns, with some and with many. Which of
+## them each kind of ship is, as 0x63620 has it. What one can click on are the very same pictures (0x64950).
+const SHIPS: Array[String] = ["ship1-00.spr", "ship2-00.spr", "ship3-00.spr"]
+const SHIP_OF: Array[int] = [2, 1, 0, 0, 0, 1, 2, 1, 2, 1]
+const SHIP_CELL := 128
+const SHIP_SPAN := 32.0
 
 ## In signs.webp, in its pixels: 6 for one of the original's.
 const FINE := 6.0
@@ -80,6 +90,9 @@ const BUTTON_PLACES: Array[Vector2] = [Vector2(542, 435), Vector2(512, 375), Vec
 var more := 0  # how many pixels wider than the original at each side
 
 var _game: Object
+var _painter: Painter  # null if this computer cannot
+var _ships: Texture2D
+var _ships_job: Painter.Job
 var _coming: Files
 var _files: Dictionary[String, Texture2D] = {}
 var _told := PackedInt32Array()  # what the library said last
@@ -96,6 +109,7 @@ var _panel := Control.new()
 var _signs := Control.new()  # the wind and the marks on the small map
 var _field := Control.new()  # the large map; nothing is seen beside it
 var _on_ground := Control.new()
+var _at_sea := Control.new()
 var _flags := Control.new()
 var _front := Control.new()
 var _dark := ColorRect.new()  # while the original fades
@@ -105,15 +119,17 @@ var _text: NewText
 var _lines := []  # of the text, as they were drawn
 
 
-func _init(game: Object) -> void:
+## `painter` may be null.
+func _init(game: Object, painter: Painter) -> void:
 	_game = game
+	_painter = painter
 	set_anchors_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for node: Control in [_panel, _ground, _small, _signs, _field, _front, _dark, _pointer]:
 		node.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(node)
-	for node: Control in [_on_ground, _flags]:
+	for node: Control in [_on_ground, _at_sea, _flags]:
 		node.mouse_filter = MOUSE_FILTER_IGNORE
 		_field.add_child(node)
 	_field.clip_contents = true
@@ -122,8 +138,12 @@ func _init(game: Object) -> void:
 		made.shader = load("res://shaders/battle_map.gdshader")
 		made.set_shader_parameter("ramp", _make_ramp(node == _ground))
 		node.material = made
-	_on_ground.material = ShaderMaterial.new()
-	(_on_ground.material as ShaderMaterial).shader = load("res://shaders/battle_map_things.gdshader")
+	for node: Control in [_on_ground, _at_sea]:
+		node.material = ShaderMaterial.new()
+		(node.material as ShaderMaterial).shader = load("res://shaders/battle_map_things.gdshader")
+	(_at_sea.material as ShaderMaterial).set_shader_parameter("grid", Vector2(SHIPS.size(), 1))
+	(_at_sea.material as ShaderMaterial).set_shader_parameter("light", false)
+	(_ground.material as ShaderMaterial).set_shader_parameter("large", true)
 	_pointer.material = ShaderMaterial.new()
 	(_pointer.material as ShaderMaterial).shader = load("res://shaders/battle_map_pointer.gdshader")
 	_pointer.texture_filter = TEXTURE_FILTER_LINEAR
@@ -133,12 +153,15 @@ func _init(game: Object) -> void:
 	_panel.draw.connect(_draw_panel)
 	_signs.draw.connect(_draw_signs)
 	_on_ground.draw.connect(_draw_things)
+	_at_sea.draw.connect(_draw_ships)
 	_flags.draw.connect(_draw_flags)
 	_front.draw.connect(_draw_front)
 	hide()
 
 
 func _exit_tree() -> void:
+	if _ships_job:
+		_ships_job.cancelled = true
 	_game.set_battle_map(-1)
 
 
@@ -163,8 +186,48 @@ func _near(on: bool) -> bool:
 	if _files.is_empty() and _coming.is_ready():
 		for file in FILES:
 			_files[file] = _coming.take(FOLDER + file)
+		if _ships == null:
+			_make_ships()
 		_give_pictures(_files["grain.webp"], _files["things_way.webp"])
 	return not _files.is_empty()
+
+
+## Takes the ships from the player's files. They are larger there than on the original's map, but not large enough for this one, so painter.gd paints them once more.
+func _make_ships() -> void:
+	var archive: ResArchive = GameData.archive("MENUMAP.RES")
+	var found := {}
+	if archive:
+		for entry in archive.entries:
+			found[entry.name.to_lower()] = entry
+	var sheet := Image.create_empty(SHIPS.size() * SHIP_CELL, SHIP_CELL, false, Image.FORMAT_RGBA8)
+	var palette: PackedByteArray = archive.read(found["menumap.pal"]) if found.has("menumap.pal") else PackedByteArray()
+	for i in SHIPS.size():
+		var sprite := SpriteImage.decode(archive.read(found[SHIPS[i]])) if found.has(SHIPS[i]) else null
+		if sprite == null or palette.size() < 768:
+			continue
+		var colours := PackedByteArray()
+		colours.resize(4 * sprite.pixels.size())
+		for k in sprite.pixels.size():
+			var colour := sprite.pixels[k]
+			if colour:
+				for part in 3:
+					colours[4 * k + part] = palette[3 * colour + part] * 255 / 63
+				colours[4 * k + 3] = 255
+		var one := Image.create_from_data(sprite.width, sprite.height, false, Image.FORMAT_RGBA8, colours)
+		sheet.blit_rect(one, Rect2i(Vector2i.ZERO, one.get_size()), Vector2i(i * SHIP_CELL, 0) + (Vector2i.ONE * SHIP_CELL - one.get_size()) / 2)
+	if is_instance_valid(_painter):
+		_ships_job = _painter.paint(sheet, 0, true)
+		_ships_job.finished.connect(func() -> void:
+			_ships = _ships_job.texture
+			_ships_job = null
+			# The painter makes wood a little lighter and more orange.
+			(_at_sea.material as ShaderMaterial).set_shader_parameter("tone", Vector3(0.88, 0.85, 0.91))
+			(_at_sea.material as ShaderMaterial).set_shader_parameter("tone_more", Vector3(0.039, 0.055, 0.029))
+			_at_sea.queue_redraw())
+	var larger := sheet.duplicate() as Image
+	larger.resize(sheet.get_width() * Painter.SCALE, sheet.get_height() * Painter.SCALE, Image.INTERPOLATE_CUBIC)
+	larger.generate_mipmaps()
+	_ships = ImageTexture.create_from_image(larger)
 
 
 func _give_pictures(grain: Texture2D, way: Texture2D) -> void:
@@ -247,6 +310,7 @@ func _show(numbers: PackedInt32Array, things: PackedInt32Array, ground: Dictiona
 		_move()
 	_signs.queue_redraw()
 	_on_ground.queue_redraw()
+	_at_sea.queue_redraw()
 	_flags.queue_redraw()
 
 
@@ -260,7 +324,7 @@ func _lay_out(ground: Dictionary) -> void:
 	_ground.size = field.size
 	_field.position = field.position
 	_field.size = field.size
-	for node: Control in [_on_ground, _flags]:
+	for node: Control in [_on_ground, _at_sea, _flags]:
 		node.position = -field.position
 	_small.position = SMALL.position + Vector2(more, 0)
 	_small.size = SMALL.size
@@ -315,39 +379,44 @@ func _process(delta: float) -> void:
 		_sizes[i] *= pow(maxf(_things[i * EACH + 4], 1) / _sizes[i], near)
 	_move()
 	_on_ground.queue_redraw()
+	_at_sea.queue_redraw()
 	_flags.queue_redraw()
 
 
 # --- things on the map
 
+## Houses and forts first, then what sails.
 func _draw_things() -> void:
 	var sheet := _files["things.webp"]
+	for i in _sizes.size():
+		var kind := _things[i * EACH + 2]
+		if kind == 14:
+			_draw_thing(_on_ground, sheet, i, HOUSE + clampi(_things[i * EACH + 8], 0, 4), EDGE, true)
+		elif kind >= 10 and kind <= 12:
+			_draw_thing(_on_ground, sheet, i, FORT + kind - 10, EDGE, false)  # as in the original
+	for i in _sizes.size():
+		if _things[i * EACH + 2] == 13:
+			_draw_thing(_on_ground, sheet, i, BOAT, BOAT_EDGE, true)
+
+
+func _draw_ships() -> void:
+	for i in _sizes.size():
+		var kind := _things[i * EACH + 2]
+		if kind >= 0 and kind < SHIP_OF.size():
+			_draw_thing(_at_sea, _ships, i, SHIP_OF[kind], SHIP_EDGE, true)
+
+
+func _draw_thing(on: Control, sheet: Texture2D, i: int, cell: int, edge: float, turns: bool) -> void:
+	var wide := (SHIP_SPAN if on == _at_sea else SPANS[cell]) * _sizes[i] / 100
+	var here := _on_screen(i * EACH)
+	if not _large().grow(wide).has_point(here):
+		return
 	var whole := sheet.get_size()
-	var source := Rect2(-ROOM * whole, (1 + 2 * ROOM) * whole)
-	# Houses and forts first, then what sails.
-	for turn in 2:
-		for i in _sizes.size():
-			var at := i * EACH
-			var kind := _things[at + 2]
-			if (kind <= 9 or kind == 13) != (turn == 1):
-				continue
-			var cell := kind
-			var angle := _things[at + 3] * TAU / 16
-			if kind == 13:
-				cell = BOAT
-			elif kind == 14:
-				cell = HOUSE + clampi(_things[at + 8], 0, 4)
-			elif kind >= 10:
-				cell = FORT + kind - 10
-				angle = 0  # as in the original
-			var wide := SPANS[clampi(cell, 0, SPANS.size() - 1)] * _sizes[i] / 100
-			var here := _on_screen(at)
-			if not _large().grow(wide).has_point(here):
-				continue
-			_on_ground.draw_set_transform(here, angle)
-			var chosen := i == _told[N.CHOSEN] and _told[N.BLINK] != 0
-			_on_ground.draw_texture_rect_region(sheet, Rect2(-Vector2.ONE * wide * (0.5 + ROOM), Vector2.ONE * wide * (1 + 2 * ROOM)), source, Color(1 / wide, cell / 32.0, 1.0 if chosen else 0.0), false, false)
-	_on_ground.draw_set_transform(Vector2.ZERO)
+	var chosen := i == _told[N.CHOSEN] and _told[N.BLINK] != 0
+	on.draw_set_transform(here, _things[i * EACH + 3] * TAU / 16 if turns else 0.0)
+	on.draw_texture_rect_region(sheet, Rect2(-Vector2.ONE * wide * (0.5 + ROOM), Vector2.ONE * wide * (1 + 2 * ROOM)), Rect2(-ROOM * whole, (1 + 2 * ROOM) * whole),
+			Color(1 / wide, cell / 32.0, 1.0 if chosen else 0.0, edge / 4), false, false)
+	on.draw_set_transform(Vector2.ZERO)
 
 
 ## They are as large on every map.

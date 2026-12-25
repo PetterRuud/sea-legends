@@ -140,6 +140,7 @@ func _run() -> void:
 	check("and the game goes on", game.is_running() == 1)
 
 	# The controller, if the system lets the test pretend there is one.
+	scene._pointer = Vector2(320, 240)  # the real mouse may be over the window
 	var before: Vector2 = scene._pointer
 	scene.pad._read(0, 0, 0.1, {})
 	axis(JOY_AXIS_LEFT_X, 1.0)
@@ -1078,6 +1079,7 @@ func _papers_and_maps(game: Object, data: Node, sea: String, book: String) -> vo
 	papers.page = "voyage"
 	papers._update()
 	check("the chart of a voyage stays within the sea behind it", papers.clip_contents)
+	check("and has a box for the date, which goes with the window", papers._needed().has("date"), papers._needed())
 
 
 ## The original's picture has a hole where the new sea is. Neither a save at sea nor loading it may show that. And the new sea has none, also when the eye is hardly above a wave.
@@ -1245,6 +1247,16 @@ func _map_of_battle(game: Object, data: Node) -> void:
 	await wait(1)
 	check("the panel's buttons are where they are drawn", m._told[m.N.X] > before, [before, m._told[m.N.X]])
 	await _point_at_things(game, m, 40 - m.more)  # some are beyond the original's map now
+	await wait_for(func() -> bool: return m._ships_job == null, 30)
+	check("the ships are the original's, larger", m._ships_job == null and m._ships.get_width() == 4 * m.SHIPS.size() * m.SHIP_CELL, m._ships.get_size())
+	before = m._told[m.N.X]
+	m.set_width(1707)  # a screen of 32:9
+	await wait(0.3)
+	await click(game, Vector2i(524 + m.more, 387))
+	await wait(1)
+	check("also on a very wide screen", m.more == 534 and m._told[m.N.X] < before, [m.more, before, m._told[m.N.X]])
+	scene._set_battle_width()
+	await wait(0.3)
 	before = m._told[m.N.SCALE]
 	data.save_setting("new_graphics", false)
 	scene._close_menu()
@@ -1266,9 +1278,14 @@ func _point_at_things(game: Object, m: Variant, left: int) -> void:
 	for i in m._sizes.size():
 		var at: Vector2 = m._on_screen(i * m.EACH)
 		if m._things[i * m.EACH + 2] != 14 and at.y > 60 and at.y < 420 and at.x > left and at.x < 440 + m.more:  # nothing is told about houses
-			game.mouse(floori(at.x), int(at.y), 0)
-			await wait(0.3)
-			both.append([floori(at.x), m._told[m.N.HOVER] == i, scene._pointers._now[0].y if scene._pointers._now else -1000.0])
+			var ends := [Vector2.ZERO]
+			if m._things[i * m.EACH + 2] <= 9:  # a ship as far as it is drawn
+				var bow := Vector2(0, -11 * m._sizes[i] / 100).rotated(m._things[i * m.EACH + 3] * TAU / 16)
+				ends = [bow, -bow, Vector2.ZERO]
+			for end: Vector2 in ends:
+				game.mouse(floori(at.x + end.x), floori(at.y + end.y), 0)
+				await wait(0.3)
+				both.append([floori(at.x + end.x), m._told[m.N.HOVER] == i, scene._pointers._now[0].y if scene._pointers._now else -1000.0])
 	check("the pointer is on what one sees", both.size() > 1 and both.all(func(b: Array) -> bool: return b[1]), both)
 	check("and drawn there", both.all(func(b: Array) -> bool: return absf(b[0] - b[2]) < 25), both)
 

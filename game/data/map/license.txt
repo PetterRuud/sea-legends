@@ -1,4 +1,4 @@
-The ships, houses and forts are the port's own models seen from above; for what those are made of see the license.txt of
+The boat, houses and forts are the port's own models seen from above; for what those are made of see the license.txt of
 their folders (ships, land). The wood is made from the texture "Sapele Veneer 02" by Poly Haven (https://polyhaven.com),
 which is in the public domain (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/). The golden chain with its
 stones, the scroll, the flags, the arrow, the button and the grain of the ground are made for this port, by the scripts
