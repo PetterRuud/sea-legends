@@ -243,13 +243,7 @@ func quick_save() -> void:
 	if not GameData.setting("save_anywhere", false):
 		return
 	var data: PackedByteArray = _game.save_state()
-	var file := FileAccess.open_compressed(QUICK_SAVE + ".new", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
-	if data.is_empty() or file == null or not file.store_buffer(data):
-		return _tell("The game could not be saved.")
-	file.close()
-	# The old save stays until the new one is complete.
-	var err := DirAccess.rename_absolute(QUICK_SAVE + ".new", QUICK_SAVE)
-	_tell("Saved." if err == OK else "The game could not be saved.")
+	_tell("Saved." if data and Autosave.replace(QUICK_SAVE, data) else "The game could not be saved.")
 
 
 func quick_load() -> void:

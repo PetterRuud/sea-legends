@@ -96,15 +96,27 @@ func save(game: Object, text: String) -> void:
 
 
 static func _write(path: String, text: String, made: float, data: PackedByteArray) -> void:
+	var words := text.to_utf8_buffer()
+	var all := PackedByteArray()
+	all.resize(12)
+	all.encode_double(0, made)
+	all.encode_u32(8, words.size())
+	all.append_array(words)
+	all.append_array(data)
+	replace(path, all)
+
+
+## Writes a file, compressed. The old one stays until the new one is complete. That is only known when it is read again: a disk that is full makes no error here.
+static func replace(path: String, data: PackedByteArray) -> bool:
 	var file := FileAccess.open_compressed(path + ".new", FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if file == null:
-		return
-	file.store_double(made)
-	file.store_pascal_string(text)
-	var good := file.store_buffer(data)
+		return false
+	file.store_buffer(data)
 	file.close()
-	# The old one stays until the new one is complete.
-	if good:
-		DirAccess.rename_absolute(path + ".new", path)
-	else:
-		DirAccess.remove_absolute(path + ".new")
+	file = FileAccess.open_compressed(path + ".new", FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var good := file != null and file.get_buffer(data.size()) == data
+	file = null
+	if good and DirAccess.rename_absolute(path + ".new", path) == OK:
+		return true
+	DirAccess.remove_absolute(path + ".new")
+	return false
