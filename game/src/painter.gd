@@ -38,8 +38,9 @@ class Job:
 	var _pixels := PackedByteArray()  # of the result
 	var _task := -1
 
-	## Those who wait for it often hold it themselves, and then neither would ever be freed.
+	## Those who wait for it often hold it themselves, and so do its own steps; then neither would ever be freed.
 	func _let_go() -> void:
+		_steps.clear()
 		for one in finished.get_connections():
 			finished.disconnect(one["callable"])
 
@@ -297,6 +298,7 @@ func _notification(what: int) -> void:
 			WorkerThreadPool.wait_for_task_completion(job._task)
 	for job in _jobs + _reading:
 		_drop(job)
+		job._let_go()
 	for net: Repaint in [_painting, _drawing]:
 		if net:
 			net.free_all()

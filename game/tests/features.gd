@@ -543,6 +543,7 @@ func _run() -> void:
 				jobs[2].cancelled = true
 				await wait_for(func() -> bool: return scene._painter.is_idle(), 60)
 				check("the painter keeps to the order", order == [1, 0] and jobs[0].texture.get_size() == Vector2(1200, 160), order)
+				check("and lets go of what nobody needs", jobs[2]._steps.is_empty())  # they hold it, and with it its picture
 				var middle: Color = jobs[1].image.get_pixel(600, 80)
 				check("and to the colours", absf(middle.r - 0.8) + absf(middle.g - 0.4) + absf(middle.b - 0.2) < 0.1 and middle.a == 1, middle)
 				check("and cuts out", jobs[1].image.get_pixel(20, 80).a == 0 and jobs[0].image.get_pixel(20, 80).a == 1)
