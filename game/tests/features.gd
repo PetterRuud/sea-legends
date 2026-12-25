@@ -398,6 +398,7 @@ func _run() -> void:
 		check("nothing of it stays on the graphics card", held < 200, held)
 		for ship in NewShips.NAMES:
 			var glow := PackedVector3Array()
+			var poles := PackedFloat32Array([0, 0, 0, 0, 0])
 			var model := (load("res://data/ships/%s.glb" % ship) as PackedScene).instantiate()
 			var mesh := (model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
 			for i in mesh.get_surface_count():
@@ -405,7 +406,14 @@ func _run() -> void:
 					var corners: PackedVector3Array = mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
 					for k in range(0, corners.size(), 4):
 						glow.append(corners[k])
+				elif mesh.surface_get_material(i).resource_name in ["flag", "pennant"]:
+					var arrays := mesh.surface_get_arrays(i)
+					for k in arrays[Mesh.ARRAY_VERTEX].size():
+						if arrays[Mesh.ARRAY_TEX_UV][k].x < 0.001:  # as in ship_sail.gdshader
+							var seed_of: float = arrays[Mesh.ARRAY_COLOR][k].g
+							poles[int(seed_of > 0.5) if mesh.surface_get_material(i).resource_name == "flag" else 2 + roundi((seed_of - 0.1) / 0.3)] = arrays[Mesh.ARRAY_VERTEX][k].z
 			model.free()
+			check("the flags of the %s are where its model has them" % ship, range(5).all(func(i: int) -> bool: return absf(poles[i] - NewShips.POLES[ship][i]) < 0.01), poles)
 			var lamps := PackedVector3Array(NewShips.LAMPS[ship])
 			check("the lanterns of the %s are where its model has them" % ship, glow.size() == lamps.size() and range(glow.size()).all(func(i: int) -> bool: return glow[i].distance_to(lamps[i]) < 0.001), glow)
 		var middle := InputEventMouseMotion.new()

@@ -53,6 +53,7 @@ var _plants: Dictionary[Vector2i, Array] = {}  # the two nodes of each square
 var _plant_materials: Array[ShaderMaterial] = []
 var _thing_materials: Array[ShaderMaterial] = []
 var _standing: Array[Node3D] = []  # rocks, houses, forts and the original's trees
+var _fort_flags: Array[Node3D] = []  # some of them
 var _models: Dictionary[String, Mesh] = {}
 var _flag := _make_flag()
 var _flag_materials: Array[ShaderMaterial] = []  # of each country
@@ -310,6 +311,8 @@ func _look_from(canvas: Vector2, horizon: float, roll: float, behind: float) -> 
 	_eyes[1].far = maxf(behind, 1)
 	_lay_pieces(atan(canvas.x / 2 / NewShips.FOCUS) + 0.1, behind)
 	_plant()
+	for flag in _fort_flags:
+		flag.rotation.y = -Vector2(_sky.numbers[21], -_sky.numbers[22]).angle()
 	_over_material.set_shader_parameter("rest", _sky.rest)
 	_over_material.set_shader_parameter("bright", _sky.bright)
 	if not visible and _hidden:
@@ -525,6 +528,7 @@ func _place_things() -> void:
 	for node in _standing:
 		node.queue_free()
 	_standing.clear()
+	_fort_flags.clear()
 	var trees := PackedFloat32Array()
 	var rocks: Dictionary[int, Array] = {}
 	for at in range(0, _things.size(), NUMBERS):
@@ -552,11 +556,12 @@ func _place_things() -> void:
 				var flag := MeshInstance3D.new()
 				flag.mesh = _flag
 				flag.material_override = _flag_materials[clampi(_things[at + 6], 0, 5)]
-				var wind := Vector2(_sky.numbers[21], -_sky.numbers[22])
-				flag.transform = Transform3D(Basis(Vector3.UP, -wind.angle()).scaled(Vector3.ONE * FORT_SIZE), turned * POLES[clampi(kind - FORT, 0, 2)])
+				flag.position = turned * POLES[clampi(kind - FORT, 0, 2)]
+				flag.scale = Vector3.ONE * FORT_SIZE
 				flag.extra_cull_margin = 10
 				_view.add_child(flag)
 				_standing.append(flag)
+				_fort_flags.append(flag)
 		elif kind >= TREE:
 			if y > 0.4:
 				trees.append_array([1, 0, 0, x, 0, 1, 0, y - 0.1, 0, 0, 1, z, kind - TREE, some, 0.9 + 0.2 * more, 0.95 + 0.25 * some])

@@ -40,6 +40,19 @@ const LAMPS: Dictionary[String, Array] = {
 	frigate = [Vector3(-2.3, 7.0183, 23.9), Vector3(2.3, 7.0183, 23.9)],
 	wargal = [Vector3(-3.3, 15.1311, 26.88), Vector3(3.3, 15.1311, 26.88)],
 }
+## How far behind the middle the poles of the flags stand, on the highest mast and at the stern, and those of the pennants, on each mast from the bow; 0 without one.
+const POLES: Dictionary[String, Array] = {
+	warship = [9.2, 27.726, -6.3, 0, 18.9],
+	hooker = [3.9, 17.878, 0, 0, 0],
+	pinnace = [8.7, 27.478, 0, 0, 0],
+	galleon = [1.25, 29.84, -14.85, 1.25, 12.95],
+	fluyt = [5.45, 24.215, -8.85, 5.45, 0],
+	pink = [0.05, 11.839, -8.35, 0.05, 0],
+	batship = [11.6, 36.25, -11.7, 11.6, 0],
+	brig = [8.1, 19.954, -5.5, 0, 0],
+	frigate = [5.15, 24.34, 0, 0, 0],
+	wargal = [4.0, 28.04, -10.3, 4.0, 0],
+}
 ## How light the hull of each class is, and the colour of its pennants, as the original's ships have them.
 const COLOURS := {
 	warship = {strength = 1.1, pennant = Color(0.55, 0.85, 0.85)},
@@ -59,6 +72,7 @@ class Ship:
 	var node := MeshInstance3D.new()
 	var materials: Array[ShaderMaterial] = []
 	var flags: Array[ShaderMaterial] = []  # some of them
+	var pennants: Array[ShaderMaterial] = []
 	var foam: ShaderMaterial
 	var size := Vector3.ONE  # width, height, length
 	var seen := true
@@ -99,6 +113,7 @@ var _smoke := NewSmoke.new()  # stands among them
 var _pieces := NewPieces.new()  # swim there
 var _sky: NewSky
 var _on := false
+var _wind := Vector2.ZERO  # where the flags blow to, to the east and north
 var _rests := 0.0  # seconds since it was seen
 var _hidden := -1  # pictures until they can be seen, see AHEAD; -1: not everything is read
 var _until := 0  # but not before
@@ -247,10 +262,13 @@ func _make(kind: int) -> Ship:
 			"flag":
 				m.set_shader_parameter("kind", 1)
 				m.set_shader_parameter("flags", _take("flags.webp"))
+				m.set_shader_parameter("poles", PackedFloat32Array(POLES[NAMES[kind]]))
 				made.flags.append(m)
 			"pennant":
 				m.set_shader_parameter("kind", 2)
 				m.set_shader_parameter("colour", colours["pennant"])
+				m.set_shader_parameter("poles", PackedFloat32Array(POLES[NAMES[kind]]))
+				made.pennants.append(m)
 			"lamp":
 				m.set_shader_parameter("glass", true)
 				m.set_shader_parameter("colour", Color(0.45, 0.5, 0.5))
@@ -300,6 +318,8 @@ func move(sky: NewSky, now: PackedFloat32Array) -> void:
 	for id in _ships:
 		_ships[id].seen = false
 	var n := sky.numbers
+	if not _on or _wind.is_zero_approx():
+		_wind = Vector2(n[21], n[22]).normalized()
 	var canvas := Vector2(2.0 * n[0], 480)
 	var horizon := n[18] / 65536.0 * 2.4
 	var roll := n[7] * 2.4 / 320
@@ -380,6 +400,9 @@ func move(sky: NewSky, now: PackedFloat32Array) -> void:
 		ship.set_all("haze", (1 - exp(-away / 5000)) * 0.75)
 		for flag in ship.flags:
 			flag.set_shader_parameter("country", clampi(int(now[at + 2]), 0, 5) if hull >= 100 else -1)
+		if not _wind.is_zero_approx():
+			for cloth: ShaderMaterial in ship.flags + ship.pennants:
+				cloth.set_shader_parameter("wind", _wind.angle_to(ship.bow))
 		ship.foam.set_shader_parameter("much", 1 - sunk)
 		var wide := absf(sin(bow - looks)) * ship.size.z + absf(cos(bow - looks)) * ship.size.x
 		mirrored.append(Vector4(FOCUS * side, horizon + FOCUS * (eye - water) / away, FOCUS * wide / 2 / away, 0.5 * smoothstep(12, 45, away) if kind == BOAT else 0.42 * (1 - sunk)))
@@ -439,6 +462,7 @@ func _fit() -> void:
 
 ## When another moment of the game is loaded.
 func forget() -> void:
+	_wind = Vector2.ZERO
 	_smoke.clear()
 	_pieces.clear()
 
@@ -464,6 +488,9 @@ func _process(delta: float) -> void:
 	if _rests > REST and _view.size != SMALL:
 		_view.size = SMALL
 	if _on:
+		var blows := Vector2(_sky.numbers[21], _sky.numbers[22])
+		if not blows.is_zero_approx():
+			_wind = Vector2.from_angle(lerp_angle(_wind.angle(), blows.angle(), 1 - exp(-2 * delta)))
 		for id in _ships:
 			if _ships[id].rowing:
 				_ships[id].row(delta)

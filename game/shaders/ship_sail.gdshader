@@ -9,6 +9,8 @@ uniform sampler2D flags : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform int kind = 0;  // 0 sail, 1 flag of a country, 2 pennant
 uniform int country = 0;  // less than 0: no flag
 uniform vec3 colour : source_color = vec3(1.0);
+uniform float wind = 0.5;  // where it blows to, from the bow to starboard
+uniform float poles[5];  // how far behind the middle those of the flags stand (highest mast, stern) and of the pennants (each mast)
 
 varying float lost;
 varying float seed;
@@ -23,6 +25,12 @@ void vertex() {
 		float t = TIME * (kind == 1 ? 5.0 : 6.5) - UV.x * (kind == 1 ? 7.0 : 13.0) + seed * 20.0;
 		VERTEX += NORMAL * sin(t) * (kind == 1 ? 0.28 : 0.22) * UV.x;
 		VERTEX.y += cos(t * 0.8) * 0.12 * UV.x;
+		// They turn around their poles. In the models all of them blow ahead and a little to starboard, as in the original's pictures.
+		int pole = kind == 1 ? int(seed > 0.5) : clamp(int(round((seed - 0.1) / 0.3)), 0, 2) + 2;
+		float turn = wind - (kind == 2 ? 0.45 : pole == 0 ? 0.5 : 0.55);
+		mat2 turned = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn)));
+		VERTEX.xz = turned * (VERTEX.xz - vec2(0.0, poles[pole])) + vec2(0.0, poles[pole]);
+		NORMAL.xz = turned * NORMAL.xz;
 	}
 	vec4 world = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	spot = spot_of(world.xyz);
