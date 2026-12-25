@@ -790,9 +790,10 @@ func _input(event: InputEvent) -> void:
 			_open_menu()
 	elif event is InputEventKey:
 		var key := event as InputEventKey
-		if key.pressed and not key.echo and key.physical_keycode == KEY_ENTER and key.alt_pressed:
-			GameData.save_setting("fullscreen", not GameData.setting("fullscreen", false))
-			SettingsPanel.apply()
+		if key.pressed and key.physical_keycode == KEY_ENTER and key.alt_pressed:
+			if not key.echo:
+				GameData.save_setting("fullscreen", not GameData.setting("fullscreen", false))
+				SettingsPanel.apply()
 			return
 		if key.pressed and key.ctrl_pressed and key.physical_keycode in [KEY_S, KEY_L, KEY_F, KEY_H]:
 			if not key.echo:
