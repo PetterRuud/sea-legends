@@ -112,6 +112,8 @@ func _ready() -> void:
 	resized.connect(_set_battle_width)
 	var error: String = _game.start(GameData.folder, GameData.cd, ProjectSettings.globalize_path("user://game"), true, GameData.setting("language", 0))
 	if error:
+		_game.free()
+		_game = null  # else the next frame takes it for a game that has ended, and closes the window
 		return _fail(error)
 	var stream := AudioStreamGenerator.new()
 	stream.mix_rate = SOUND_RATE
