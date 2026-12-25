@@ -276,7 +276,8 @@ const Method METHODS[] = {
 void call(void *data, GDExtensionClassInstancePtr self, Args a, GDExtensionInt n, Ret r, GDExtensionCallError *e) {
 	const Method &m = *(const Method *)data;
 	if (n != (GDExtensionInt)m.args.size()) { e->error = n < (GDExtensionInt)m.args.size() ? GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS : GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS; e->expected = (int32_t)m.args.size(); return; }
-	m.call(*(Game *)self, a, r); e->error = GDEXTENSION_CALL_OK;
+	// Some of them run the game for a moment. When that ends with an error, or did before, the thread of the game is the one that says so.
+	try { m.call(*(Game *)self, a, r); } catch (std::exception &) {} e->error = GDEXTENSION_CALL_OK;
 }
 GDExtensionObjectPtr create(void *, GDExtensionBool) {
 	API(GDExtensionInterfaceClassdbConstructObject2, classdb_construct_object2); API(GDExtensionInterfaceObjectSetInstance, object_set_instance);

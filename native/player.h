@@ -96,7 +96,7 @@ public:
 	// Returns an error text, or nothing.
 	std::string resume(std::vector<u8> d) {
 		std::lock_guard<Turns> l(machine_lock_); if (!running) return "The game is not running.";
-		try { machine->resume(std::move(d)); } catch (std::exception &e) { return e.what(); } next_picture_ = 0; playing = machine->playing(); { std::lock_guard<std::mutex> q(lock_); input_.clear(); sound_.clear(); } show(); return "";
+		try { machine->resume(std::move(d)); next_picture_ = 0; playing = machine->playing(); { std::lock_guard<std::mutex> q(lock_); input_.clear(); sound_.clear(); } show(); } catch (std::exception &e) { return e.what(); } return "";
 	}
 
 private:
