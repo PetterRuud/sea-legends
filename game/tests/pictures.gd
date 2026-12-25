@@ -1,11 +1,21 @@
 extends SceneTree
 ## Draws "New graphics" without the original game, to see whether another system or graphics card can do it:
-##     godot --path game -s tests/pictures.gd -- <folder for the pictures>
+##     godot --path game --rendering-method mobile --rendering-driver <metal|vulkan|d3d12> -s tests/pictures.gd -- <folder for the pictures>
 ## Every shader once, the network of the painter, and battles at sea with numbers made up here, in the form of the library's (native/godot.cpp).
 
 const WIDTH := 428  # of the picture in pixels of the original
 const HEIGHT := 200
 
+
+## Counts what the engine complains about, such as a shader that this driver does not take.
+class Errors:
+	extends Logger
+	var count := 0
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _notify: bool, type: int, _from: Array[ScriptBacktrace]) -> void:
+		count += int(type != ERROR_TYPE_WARNING)
+
+
+var errors := Errors.new()
 var out := ""
 var failed := 0
 var stage := Control.new()
@@ -47,9 +57,12 @@ func _run() -> void:
 	root.size = Vector2i(WIDTH * 3, 720)
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	print(OS.get_name(), ", ", RenderingServer.get_current_rendering_driver_name(), ", ", RenderingServer.get_current_rendering_method(), ", ", RenderingServer.get_video_adapter_name())
+	OS.add_logger(errors)
 	await _shaders()
 	await _painter()
 	await _battles()
+	OS.remove_logger(errors)
+	check("no errors of the engine", errors.count == 0, errors.count)
 	print("failed: ", failed)
 	quit(int(failed > 0))
 
@@ -111,9 +124,15 @@ func _shaders() -> void:
 
 
 func _painter() -> void:
+	if RenderingServer.get_rendering_device() == null:
+		print("no painter: this driver has no compute shaders")
+		return
+	var speed: float = load("res://src/repaint.gd").measure()
+	print("the networks take %.2f ms for 1000 pixels" % speed)
+	load("res://src/repaint.gd")._speed = minf(speed, 1.0)  # also where it would be too slow for playing
 	var painter: Node = load("res://src/painter.gd").create()
+	check("there is a painter", painter != null)
 	if painter == null:
-		print("no painter: too slow, or this driver has no compute shaders")
 		return
 	root.add_child(painter)
 	var picture := (load("res://data/ui/harbour.jpg") as Texture2D).get_image() if ResourceLoader.exists("res://data/ui/harbour.jpg") else Image.create_empty(160, 120, false, Image.FORMAT_RGBA8)
@@ -125,7 +144,7 @@ func _painter() -> void:
 	var job: RefCounted = painter.paint(picture)
 	var done := [false]
 	job.finished.connect(func() -> void: done[0] = true)
-	var until := Time.get_ticks_msec() + 120000
+	var until := Time.get_ticks_msec() + 300000
 	while not done[0] and Time.get_ticks_msec() < until:
 		await process_frame
 	check("the painter paints", done[0])

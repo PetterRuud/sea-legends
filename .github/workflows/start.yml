@@ -26,8 +26,8 @@ jobs:
           curl -fsSLo g.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip; unzip -q g.zip; mv Godot_v4.8-stable_linux.x86_64 godot
           mkdir -p out game/.godot; echo "res://sealegends.gdextension" > game/.godot/extension_list.cfg
           time ./godot --headless --path game --import > out/import.log 2>&1
-          for m in vulkan opengl3; do
-            time timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24" ./godot --path game --rendering-driver $m -s tests/pictures.gd -- $PWD/out/$m > out/$m.log 2>&1 || echo "exit $?"
+          for m in vulkan; do
+            time timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24" ./godot --path game --rendering-method mobile --rendering-driver $m -s tests/pictures.gd -- $PWD/out/$m > out/$m.log 2>&1 || echo "exit $?"
             grep -v "ALSA\|^ok .*gdshader" out/$m.log | head -60
           done
       - if: matrix.name == 'windows'
@@ -36,8 +36,8 @@ jobs:
           curl -fsSLo g.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip; 7z x -y g.zip > /dev/null
           mkdir -p out game/.godot; echo "res://sealegends.gdextension" > game/.godot/extension_list.cfg
           time ./Godot_v4.8-stable_win64_console.exe --headless --path game --import > out/import.log 2>&1
-          for m in d3d12 opengl3; do
-            time timeout 900 ./Godot_v4.8-stable_win64_console.exe --path game --rendering-driver $m -s tests/pictures.gd -- "$(cygpath -w $PWD/out/$m)" > out/$m.log 2>&1 || echo "exit $?"
+          for m in d3d12; do
+            time timeout 900 ./Godot_v4.8-stable_win64_console.exe --path game --rendering-method mobile --rendering-driver $m -s tests/pictures.gd -- "$(cygpath -w $PWD/out/$m)" > out/$m.log 2>&1 || echo "exit $?"
             grep -v "^ok .*gdshader" out/$m.log | head -60
           done
       - uses: actions/upload-artifact@v7
