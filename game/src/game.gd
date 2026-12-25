@@ -11,6 +11,7 @@ const UNKNOWN := 300  # milliseconds; then it is a picture of the original that 
 const UNKNOWN_LOADED := 1500  # a game may have been saved on the way out of a place, and then only the next one is known
 const UNKNOWN_AT_SEA := 4000  # there everything is new, and before it only a pattern with ships
 const SEA := NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART | NewLand.ART | NewPieces.ART  # for set_deck_art
+const BEHIND := 10  # pictures a second while another window is in front: the game stands still then
 const SEA_STAYS := 10.0  # seconds in a town; elsewhere longer, because after a battle the voyage goes on
 const SCANCODES := {
 	KEY_ESCAPE: 0x01, KEY_1: 0x02, KEY_2: 0x03, KEY_3: 0x04, KEY_4: 0x05, KEY_5: 0x06, KEY_6: 0x07, KEY_7: 0x08, KEY_8: 0x09,
@@ -964,7 +965,9 @@ func _notification(what: int) -> void:
 		# Their release goes to another window, for example Alt in Alt+Tab.
 		_release_keys()
 		_focused = false
+		Engine.max_fps = BEHIND
 		_update_pause()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_focused = true
+		Engine.max_fps = GameData.setting("frame_rate", 0)
 		_update_pause()

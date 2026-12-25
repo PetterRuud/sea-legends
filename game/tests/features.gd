@@ -31,6 +31,7 @@ func wait_for(what: Callable, seconds := 10.0) -> void:
 func _stay_awake() -> void:
 	if is_instance_valid(scene) and scene.get("_focused") == false and scene.get("_game"):
 		scene._focused = true
+		Engine.max_fps = 0
 		scene._update_pause()
 
 

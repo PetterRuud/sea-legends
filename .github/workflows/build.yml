@@ -43,8 +43,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: game/.godot/imported
-          key: import-${{ runner.os }}-${{ steps.files.outputs.key }}
-          restore-keys: import-${{ runner.os }}-
+          key: import2-${{ runner.os }}-${{ steps.files.outputs.key }}
+          restore-keys: import2-${{ runner.os }}-
       - name: Load it in Godot
         run: |
           curl -fsSLo godot.zip "$GODOT/Godot_v4.8-stable_${{ matrix.godot }}"
@@ -94,8 +94,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: game/.godot/imported
-          key: import-${{ runner.os }}-${{ steps.files.outputs.key }}
-          restore-keys: import-${{ runner.os }}-
+          key: import2-${{ runner.os }}-${{ steps.files.outputs.key }}
+          restore-keys: import2-${{ runner.os }}-
       - name: Export
         run: |
           mkdir -p export/macos export/windows export/linux
@@ -210,8 +210,8 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: game/.godot/imported
-          key: import-${{ runner.os }}-${{ steps.files.outputs.key }}
-          restore-keys: import-${{ runner.os }}-
+          key: import2-${{ runner.os }}-${{ steps.files.outputs.key }}
+          restore-keys: import2-${{ runner.os }}-
       - if: matrix.name == 'linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers imagemagick >/dev/null
       - name: Open the app (Linux)

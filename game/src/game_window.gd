@@ -10,6 +10,8 @@ static var is_small := false  # the full screen waits until the game starts
 static func make_small() -> void:
 	var window := _root()
 	is_small = true
+	Engine.max_fps = 0
+	OS.low_processor_usage_mode = true  # nothing moves there: it is only drawn again when something changes
 	window.content_scale_size = START
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	if window.is_embedded():
@@ -25,6 +27,7 @@ static func make_small() -> void:
 static func make_large() -> void:
 	var window := _root()
 	is_small = false
+	OS.low_processor_usage_mode = false
 	window.content_scale_size = GAME
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND  # wider than the picture, which stays 4:3
 	window.unresizable = false

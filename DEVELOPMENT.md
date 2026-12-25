@@ -145,6 +145,9 @@ else of `docs/`, when one of them changes on `main`. That needs Settings, Pages,
 
 ## Art
 
+Large pictures are imported as Basis Universal, with `rdo_quality_loss` 1: a quarter smaller in the download than with 0, and no difference to see. Small ones
+are lossy WebP. Only pictures that hold numbers, such as the clouds, stay lossless.
+
 Each file in `art/` makes one part of `game/data/`; what it needs and how to start it is written at its top. Where pictures, models and fonts come from, and
 their licences, is in the `license.txt` beside them. The pictures in the README are in `docs/images/`: only our own ships, sea, land, maps and windows.
 
