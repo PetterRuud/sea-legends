@@ -27,7 +27,7 @@ template <class M> class Wide {
 		{ PANEL_WIND, { 0x89, 0xe5 } }, { PANEL_SHIP, { 0x89, 0xe5 } }, { PANEL_DEPTH, { 0x89, 0xe5 } }, { PANEL_WORDS, { 0x89, 0xe5 } },
 	};
 	struct Change { u32 at, was, now; int size; };
-	M &m; std::vector<Change> changes_; int w_ = 0, next_ = 0; bool hooked_ = false, active_ = false, drawn_ = false, deck_ = false;
+	M &m; std::vector<Change> changes_; int w_ = 0, next_ = 0; bool hooked_ = false, active_ = false, drawn_ = false, deck_ = false; int since_ = 0; double replaced_ = 0; // since_: 1: the game has begun a picture since the memory was replaced (at replaced_, ms), 2: and finished it
 	struct Kept { u32 at, value; }; std::vector<Kept> kept_;
 	struct { bool on = false; u32 r[8], right, corner, at, x; } sky_;
 	// A picture of the game: u16 0x400, u32 size, u16 width, height, then runs (0x40 | n, colour) and n colours (n, ...). 0 is transparent.
@@ -346,13 +346,15 @@ public:
 	// The width from the next frame on; 320 is the original.
 	void width(int w) { next_ = w; if (w <= 320) shown_.clear(); }
 	void reset() { hooked_ = false; insert(); } // after the memory was replaced
-	void insert() { // the hooks. Leaves the code alone when it is not the known one.
-		active_ = drawn_ = false; haze_ = colours_at_ = 0; sky_.on = false; deck_now_ = deck_shown_ = {}; sea_now_ = sea_shown_ = {}; copying_ = false; shown_.clear(); if (hooked_) return;
-		for (auto &h : HOOKS) if (memcmp(&m.mem[S + h.at], h.was.data(), h.was.size())) return;
+	void insert() { active_ = drawn_ = false; since_ = 0; replaced_ = m.ms(); haze_ = colours_at_ = 0; sky_.on = false; deck_now_ = deck_shown_ = {}; sea_now_ = sea_shown_ = {}; copying_ = false; shown_.clear(); again(); }
+	void again() { // the hooks: also after a snapshot, when the picture stays on the screen. Leaves the code alone when it is not the known one.
+		if (hooked_) return; for (auto &h : HOOKS) if (memcmp(&m.mem[S + h.at], h.was.data(), h.was.size())) return;
 		for (auto &h : HOOKS) { memset(&m.mem[S + h.at], 0x90, h.was.size()); m.mem[S + h.at] = 0xcd; m.mem[S + h.at + 1] = 0xfd; } hooked_ = true;
 	}
 	void remove() { if (!hooked_) return; for (auto &h : HOOKS) memcpy(&m.mem[S + h.at], h.was.data(), h.was.size()); hooked_ = false; }
-	void stop() { own_colours(); end(); deck_now_ = {}; } // whatever is still changed for a picture that never was finished
+	void stop() { if (!active()) return; own_colours(); end(); deck_now_ = {}; sea_now_ = {}; hide(); } // whatever is still changed for a picture that never was finished
+	// A snapshot that was made with a new sea has a hole there: whether nothing else is on the screen (own, 320x200) yet after it was loaded. Not for long: with a question on the screen the game draws no other.
+	bool waits(const u8 *own) const { return hooked_ && since_ < 2 && m.ms() - replaced_ < 500 && std::count(own, own + 64000, OPEN) > 8000; }
 	void hide() { shown_.clear(); deck_shown_ = {}; sea_shown_ = {}; }
 	// The picture on the screen with its sides, or nothing when it has none now. own: the 320x200 pixels of the screen.
 	bool picture(const u8 *own, std::vector<u8> &px, int &w) {
@@ -385,7 +387,7 @@ public:
 	}
 	void hook() {
 		switch (m.eip - 2 - S) {
-			case WORLD: finished_ = false; done_.clear(); deck_now_ = {}; sea_now_ = {}; before_.clear(); behind_.clear(); if (art_ & SEA && !haze_) { haze_ = m.template rd<u32>(S + HAZE); m.template wr<u32>(S + HAZE, KEY); } begin(); { u32 to = m.template rd<u32>(m.r[2] + 0x10); call(to - S, WORLD_END); } return;
+			case WORLD: since_ = std::max(since_, 1); finished_ = false; done_.clear(); deck_now_ = {}; sea_now_ = {}; before_.clear(); behind_.clear(); if (art_ & SEA && !haze_) { haze_ = m.template rd<u32>(S + HAZE); m.template wr<u32>(S + HAZE, KEY); } begin(); { u32 to = m.template rd<u32>(m.r[2] + 0x10); call(to - S, WORLD_END); } return;
 			case WORLD_END: if (art_ & LAND && sea_now_.on) land_things(); own_colours(); finish(); messages(); end(); deck_ = false; call(0x19540, 0x51341); return;
 			case SKY: if (third_sky()) { m.eip = S + SKY_PANEL; return; } sky_done(); call(0x50870, 0x16350); return;
 			case ROLL_DECK: deck_ = active_; gun_ = {}; roll(); call(0x11fd0, 0x2ea4b); return;
@@ -397,7 +399,7 @@ public:
 			case GUN1_RIGHT: case GUN1_LEFT: if (leave_out()) { deck_now_.guns = (int)m.r[7]; m.eip += 3; return; } call(DRAW, m.eip - 2 - S + 5); return;
 			case GUN2_RIGHT: case GUN2_LEFT: if (leave_out()) { m.eip += 3; return; } if (deck_) gun_ = sprite(m.r[3]); call(DRAW, m.eip - 2 - S + 5); return;
 			case GUN3: if (leave_out()) { m.eip = S + GUN3 + 5; return; } if (!deck_ || !gun_.w) { call(DRAW, GUN3 + 5); return; } whole_guns(view_, (int)m.r[7]); m.eip = S + GUN3 + 5; return;
-			case SHOW: end(); if (m.template rd<u32>(m.r[4]) == S + SHOWN) { end_front(); copying_ = true; } under_ = m.papers.finished(m.template rd<u32>(m.r[4])); sea_ends(); show(); under_ = nullptr; push(m.r[3]); push(m.r[2]); return;
+			case SHOW: if (since_) since_ = 2; end(); if (m.template rd<u32>(m.r[4]) == S + SHOWN) { end_front(); copying_ = true; } else if (sea_now_.on && !leave_out()) deck_shown_ = {}; /* a voyage, also straight after a battle */ under_ = m.papers.finished(m.template rd<u32>(m.r[4])); sea_ends(); show(); under_ = nullptr; push(m.r[3]); push(m.r[2]); return;
 			case SKY_END: if (art_ & SEA) sea_begins(m.template rd<u32>(m.r[5] - 4)); m.r[4] = m.r[5]; return;
 			case STRIP: strip(m.r[0], (int)m.r[2]); push(m.r[5]); m.r[5] = m.r[4]; m.eip++; return;
 			case THING: if (ship(m.r[6]) || boat(m.r[6]) || effect(m.r[6]) || piece(m.r[6]) || land(m.r[6])) { m.r[4] += 4; m.eip += 3; return; } call(DRAW_THING, THING + 5); return;
@@ -410,7 +412,7 @@ public:
 				if (panel(m.eip - 2 - S, m.r[0])) { m.eip = m.template rd<u32>(m.r[4] + 20); m.r[4] += 24; return; }
 				m.r[5] = m.r[4]; return;
 			case SHOWN: copying_ = false; call(0x85910, SHOWN + 5); return;
-			case DUEL: case MENU: own_colours(); finish(); end(); end_front(); sea_ends(); push(m.r[3]); push(m.r[1]); return;
+			case DUEL: case MENU: since_ = 2; own_colours(); finish(); end(); end_front(); sea_ends(); push(m.r[3]); push(m.r[1]); return;
 		}
 		throw Fault("int 0xfd");
 	}

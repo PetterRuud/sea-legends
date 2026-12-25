@@ -14,6 +14,7 @@ uniform float focus_lines = 240.0;
 uniform float horizon = 108.0;
 uniform float roll = 0.0;
 uniform float swell = 1.0;
+uniform float nearer = 1.0;  // more when the eye is hardly above the waves: the grid has to go on so much nearer to it to reach the lower end of the picture
 uniform float rough = 1.0;
 
 uniform vec3 deep = vec3(0.04, 0.17, 0.31);
@@ -60,12 +61,15 @@ float cloudy(vec2 p, float pixel_size) {
 
 void vertex() {
 	float down = pow(UV.y, 1.5) * 2.4 * (picture.y - horizon) + 0.02;  // lines below the horizon, for a flat sea
+	float end = max(UV.y * 2.0 - 1.0, 0.0);
+	down *= mix(1.0, nearer, end * end);
 	float d = focus_lines * eye / (78.0 * down);
 	place = mix(left_end, right_end, UV.x) * d;
 	distance_now = d;
 	float h = sea_at(eye_at + place) * swell;
 	pixel.x = UV.x * picture.x;
-	pixel.y = horizon + down * (1.0 - 40.0 * h / eye) - roll * (pixel.x - picture.x * 0.5) / 160.0;
+	float high = 1.0 - 40.0 * h / eye;
+	pixel.y = horizon + down * (UV.y < 1.0 ? high : max(high, 1.0)) - roll * (pixel.x - picture.x * 0.5) / 160.0;  // the last row: also from within a wave
 	VERTEX = pixel * vec2(2.0, 2.4);
 }
 
