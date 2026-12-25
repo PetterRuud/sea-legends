@@ -389,6 +389,7 @@ func _run() -> void:
 			await shot("11_land")
 			await _map_of_battle(game, data)
 			await _moves_between_steps(game)
+			await _saves_at_sea(game)
 			var boat := PackedFloat32Array([0.0, 1.0]).to_byte_array()
 			boat = PackedInt32Array([77, NewShips.BOAT, 0, 5, 0, 100, 300, 3000, 300]).to_byte_array() + boat
 			scene.set_process(false)
@@ -539,6 +540,11 @@ func _run() -> void:
 			await wait(2)
 			check("text of a conversation", scene._icons.text.texts().size() == 1, scene._icons.text.texts())
 			check("the people of a conversation", people() == ["pers1300", "hero13", "glass"], people())
+			var glass: Control = scene._people._layers.filter(func(layer: Control) -> bool: return layer.visible and layer.kind == 2)[0]
+			(glass.material as ShaderMaterial).set_shader_parameter("figure", true)  # as after a place where a figure was in this layer
+			glass.queue_redraw()
+			await wait(0.1)
+			check("the glass is not drawn as a figure", (glass.material as ShaderMaterial).get_shader_parameter("figure") == false)
 			if scene._painter:
 				await wait_for(all_painted, 60)
 				check("they are painted anew", all_painted(), scene._people._pictures.keys())
@@ -1069,6 +1075,54 @@ func _papers_and_maps(game: Object, data: Node, sea: String, book: String) -> vo
 	await wait(0.3)
 	check("with nothing of the original's on it", papers.marks.is_empty() and scene._icons._words.texts().size() == 3, scene._icons._words.texts())
 	await shot("13_start")
+	papers.page = "voyage"
+	papers._update()
+	check("the chart of a voyage stays within the sea behind it", papers.clip_contents)
+
+
+## The original's picture has a hole where the new sea is. Neither a save at sea nor loading it may show that. And the new sea has none, also when the eye is hardly above a wave.
+func _saves_at_sea(game: Object) -> void:
+	await wait_for(func() -> bool: return not game.picture_sea().is_empty(), 5)
+	var saved: PackedByteArray = game.save_state()
+	for what: String in ["a save", "loading it"]:
+		if what == "loading it":
+			check("loads a save made at sea", game.load_state(saved) == "")
+		var without := 0
+		for i in 60:
+			await process_frame
+			without += int(game.picture_sea().is_empty())
+		check("the new sea stays during " + what, without == 0, without)
+	# Only the sea, and over the whole picture, without the deck and the land: near that the waves are flat. The scene puts everything back with the next picture.
+	var sky: Node = scene._sky
+	var parts: Array = scene.picture.get_children().filter(func(part: CanvasItem) -> bool: return part.visible and part != sky) + [sky._sky]
+	scene.set_process(false)
+	for part: CanvasItem in parts:
+		part.hide()
+	sky.set_land({})
+	sky._set_all("all_free", true)
+	var deck_at: Variant = sky._materials[1].get_shader_parameter("deck_at")
+	sky._set_all("deck_at", Vector4.ZERO)
+	var under: float = sky.wave(Vector2(sky.numbers[13], sky.numbers[14]) / 65536) / NewShips.RISE
+	for eye: float in [44 * under, 36 * under]:
+		sky.numbers[17] = eye
+		sky._look()
+		var seen: Array[Image] = []
+		for on: bool in [false, true]:
+			sky.visible = on
+			await process_frame; RenderingServer.force_draw(false)
+			await process_frame; RenderingServer.force_draw(false)
+			seen.append(root.get_texture().get_image())
+		var holes := 0
+		for x in range(0, seen[0].get_width(), 4):
+			holes += int(seen[0].get_pixel(x, seen[0].get_height() - 2) == seen[1].get_pixel(x, seen[1].get_height() - 2))
+		check("the sea reaches the lower end from " + ("hardly above a wave" if eye > 40 * under else "within one"), under > 0 and holes == 0, [under, holes])
+		await shot("11_low_%d" % (eye / under))
+	for part: CanvasItem in parts:
+		part.show()
+	sky.show()
+	sky._set_all("all_free", sky.all_free)
+	sky._set_all("deck_at", deck_at if deck_at else Vector4.ZERO)
+	scene.set_process(true)
 
 
 ## The introduction and the credits, from the main menu.

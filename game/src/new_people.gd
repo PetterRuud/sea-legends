@@ -69,6 +69,7 @@ class Layer:
 			NewWords.place(self)
 
 	func _draw() -> void:
+		(material as ShaderMaterial).set_shader_parameter("figure", kind == Kind.FIGURE)  # also for the glass: another time a figure may have been in this layer
 		if kind == Kind.GLASS:
 			# Half the colour of the glass and half of what is behind it, and a line around it.
 			draw_rect(part, Color(tint, 0.5))
@@ -76,7 +77,6 @@ class Layer:
 			return
 		if picture == null or picture.texture == null:
 			return
-		(material as ShaderMaterial).set_shader_parameter("figure", kind == Kind.FIGURE)
 		modulate.a = picture.shown
 		if kind == Kind.PORTRAIT:
 			draw_rect(part.grow(-WOOD / 2.0), behind)

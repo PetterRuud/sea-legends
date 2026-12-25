@@ -142,6 +142,8 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   that:
   - The sea (`shaders/sea.gdshader`) is a grid over the same heights, seen from the same place, but smooth between them. Twelve small waves,
     what they mirror, light and foam are made in the shader. Waves smaller than a pixel are left out, or the distance would flicker.
+    When the eye is hardly above a wave, the grid goes on nearer to it (`nearer`), or the sky would show below the sea.
+  - A snapshot made at sea has a hole where the new sea is. After it is loaded, the last picture stays until the game has drawn a new one, half a second at most (`Wide::waits`).
   - The clouds are pictures of the whole horizon, 360 x 45 degrees, for four kinds of weather, made by `art/sky.py`; nothing in them is
     from the original. They hold how much cloud there is, how far away, and how it is lit from eight places of the sun, so one picture works for
     all hours. Colours by the hour are in `new_sky.gd`.

@@ -142,7 +142,8 @@ private:
 	}
 
 public:
-	void insert() { hooked_ = copying_ = fresh_ = sails_ = false; world_.clear(); if (!wanted_) return; for (auto &h : HOOKS) if (memcmp(&m.mem[S + h.at], h.was, 5)) return; for (auto &h : HOOKS) { u8 *p = &m.mem[S + h.at]; memset(p, 0x90, 5); p[0] = 0xcd; p[1] = 0xf0; } hooked_ = true; }
+	void insert() { hooked_ = copying_ = fresh_ = sails_ = false; world_.clear(); again(); }
+	void again() { if (!wanted_ || hooked_) return; for (auto &h : HOOKS) if (memcmp(&m.mem[S + h.at], h.was, 5)) return; for (auto &h : HOOKS) { u8 *p = &m.mem[S + h.at]; memset(p, 0x90, 5); p[0] = 0xcd; p[1] = 0xf0; } hooked_ = true; }
 	void remove() { if (hooked_) for (auto &h : HOOKS) memcpy(&m.mem[S + h.at], h.was, 5); hooked_ = false; }
 	void reset() { insert(); hide(); } // after the memory was replaced
 	void hide() { sails_ = copying_ = false; if (page && page->w != W) page = nullptr; } // the screen is another one

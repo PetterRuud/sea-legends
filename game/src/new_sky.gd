@@ -265,6 +265,8 @@ func _look() -> void:
 	sea.set_shader_parameter("eye_at", Vector2(n[13], n[14]) / 65536)
 	sea.set_shader_parameter("world", Vector2(n[13], n[14]) / 65536 + Vector2(n[15], n[16]))
 	sea.set_shader_parameter("eye", maxf(n[17], 1))
+	var above := 1 - 40 * wave(Vector2(n[13], n[14]) / 65536) / NewShips.RISE / maxf(n[17], 1)
+	sea.set_shader_parameter("nearer", clampf(0.7 / maxf(above, 0.001), 1, 100))
 	sea.set_shader_parameter("focus_lines", n[19])
 	sea.set_shader_parameter("rough", clampf(n[4] / 600.0, 0.5, 1.6))
 	sea.set_shader_parameter("foam_from", lerpf(0.8, 0.64, clampf((n[4] - 300) / 600.0, 0, 1)))

@@ -71,7 +71,7 @@ public:
 	std::vector<u8> snapshot() {
 		for (int i = 0; wide_.active() && !quit && i < 20000; i++) run_ms(0.25); // not while the code is changed for a wide picture; that takes a moment
 		wide_.stop(); const bool duel = duel_.save_begins(); duel_.remove();
-		wide_.remove(); notes_.remove(); crew_.remove(); deadline.remove(); repairs.remove(); moments.remove(); scripts_.remove(); battle_map.remove(); papers.remove(); State s; state(s); s.seal(); wide_.insert(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); duel_.insert(); if (duel) duel_.save_ends(vram_.data()); battle_map.insert(); papers.insert(); return std::move(s.data);
+		wide_.remove(); notes_.remove(); crew_.remove(); deadline.remove(); repairs.remove(); moments.remove(); scripts_.remove(); battle_map.remove(); papers.remove(); State s; state(s); s.seal(); wide_.again(); notes_.insert(); crew_.insert(); deadline.insert(); repairs.insert(); moments.insert(); scripts_.insert(); duel_.insert(); if (duel) duel_.save_ends(vram_.data()); battle_map.insert(); papers.again(); return std::move(s.data);
 	}
 	// Continues from a snapshot. When it cannot be used, this throws and nothing has changed.
 	void resume(std::vector<u8> d) {
@@ -168,7 +168,7 @@ public:
 	// The picture as RGBA. Returns false while the screen is in text mode. other: whether the pixels, the sky or the sea are not those of the last call; if they are, rgba and sea stay as they are,
 	// and else only the rows that are not are done again, so rgba has to be the same each time.
 	bool picture(std::vector<u8> &rgba, int &w, int &h, bool *other = nullptr) {
-		std::vector<u8> px, own; if (!indices(px, w, h)) return false; const bool world = mode_ == 0x13 && !planar_; const u32 drawn = world ? wide_.drawn() : 0; if (drawn) own = px;
+		const bool world = mode_ == 0x13 && !planar_; if (world && wide_.waits(vram_.data())) return false; std::vector<u8> px, own; if (!indices(px, w, h)) return false; const u32 drawn = world ? wide_.drawn() : 0; if (drawn) own = px;
 		point(px, w, h); replace(px, w, h); target = texts.on() && w == 640 && h == 480 && (pointer.shape >= 0 || !pointers.on()) ? hover.look(mx_, my_, mb_ != 0) : Target(); if (battle_map.view.on) pointer.x += battle_map.by(); if (world) wide_.blue(screen(), px, w), papers.voyage(vram_.data(), pal_);
 		const size_t row = w, size = row * h; Last &l = last_; const bool kept = other && rgba.size() == size * 4 && l.px.size() == size && l.w == w && !memcmp(l.pal, pal_, sizeof pal_);
 		if (other) *other = !kept || drawn != l.drawn || (drawn && memcmp(l.light, light_, sizeof light_)) || own != l.own || px != l.px; if (other && !*other) return true;

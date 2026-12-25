@@ -273,6 +273,7 @@ func _update() -> void:
 		_read_picture(file)
 		ready_now = ready_now and _textures[file] != null
 	visible = ready_now
+	clip_contents = page == "voyage"  # which is as wide as the sea behind it, and that is only so with "Wide sea battles"
 	if ready_now:
 		(material as ShaderMaterial).set_shader_parameter("middle", _middle())
 		queue_redraw()
@@ -298,9 +299,13 @@ func _look_after() -> void:
 			var near: String = NEAR.get(icon, "")
 			if near:
 				needed.append_array(_files(near))
-	# A voyage begins from the map or the deck. The original's chart is only left out when there is ours.
+	if is_instance_valid(_people) and _people.has(BOATSWAIN):
+		needed.append_array(_files("sea"))  # he shows the map
+	if NewBook.PAGES.has(str(_game.picture_film()).get_slice(" ", 0)):
+		needed.append_array(_files("start"))  # these films end at the book
+	# A voyage begins from the map or the deck, or goes on when a battle has faded out. The original's chart is only left out when there is ours.
 	var chart := _files("voyage")
-	if leads_to_sea() or is_instance_valid(_sky) and _sky.visible and _sky.is_outside():
+	if leads_to_sea() or is_instance_valid(_sky) and _sky.visible and (_sky.is_outside() or _sky.bright < 1):
 		needed.append_array(chart)
 	for file in needed:
 		_until[file] = now + KEEP
