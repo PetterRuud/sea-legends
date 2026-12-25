@@ -37,6 +37,7 @@ const EXTENDED := {  # these send E0 first
 @onready var pad: Node = $Pad
 
 var _game: Object
+var _stopped: Object  # the same after an error: "New graphics" still speaks to it until the window closes
 var _texture: ImageTexture
 var _sides: ImageTexture
 var _fill_sides := false
@@ -141,6 +142,8 @@ func _exit_tree() -> void:
 	if _game:
 		_game.stop()
 		_game.free()
+	if _stopped:
+		_stopped.free()
 	Autosave.wait()
 	Files.stop()
 
@@ -234,7 +237,7 @@ func _process(delta: float) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_fail("The game stopped unexpectedly:\n" + error)
 		_drop_films()
-		_game.free()
+		_stopped = _game
 		_game = null
 
 
