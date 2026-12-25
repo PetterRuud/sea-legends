@@ -42,16 +42,16 @@ const LAMPS: Dictionary[String, Array] = {
 }
 ## How light the hull of each class is, and the colour of its pennants, as the original's ships have them.
 const COLOURS := {
-	warship = {strength = 1.2, pennant = Color(0.55, 0.85, 0.85)},
+	warship = {strength = 1.1, pennant = Color(0.55, 0.85, 0.85)},
 	hooker = {strength = 1.2, pennant = Color(0.8, 0.2, 0.15)},
 	pinnace = {strength = 1.2, pennant = Color(0.8, 0.2, 0.15)},
-	galleon = {strength = 1.2, pennant = Color(0.50, 0.78, 0.88)},
-	fluyt = {strength = 1.2, pennant = Color(0.18, 0.58, 0.16)},
+	galleon = {strength = 1.6, pennant = Color(0.50, 0.78, 0.88)},
+	fluyt = {strength = 1.35, pennant = Color(0.18, 0.58, 0.16)},
 	pink = {strength = 1.2, pennant = Color(0.85, 0.16, 0.14)},
 	batship = {strength = 1.2, pennant = Color(0.52, 0.80, 0.90)},
-	brig = {strength = 1.2, pennant = Color(0.22, 0.60, 0.18)},
-	frigate = {strength = 1.2, pennant = Color(0.52, 0.78, 0.86)},
-	wargal = {strength = 1.2, pennant = Color(0.18, 0.55, 0.16)},
+	brig = {strength = 1.15, pennant = Color(0.22, 0.60, 0.18)},
+	frigate = {strength = 1.6, pennant = Color(0.52, 0.78, 0.86)},
+	wargal = {strength = 1.4, pennant = Color(0.18, 0.55, 0.16)},
 }
 
 class Ship:
