@@ -7,6 +7,9 @@ const QUICK_SAVE := "user://quick.save"
 const SOUND_RATE := 49716.0  # what the emulated sound card makes
 const SHIPS_AT := 6432  # in what picture_motion of the library returns
 const REPAINT_AT_ONCE := 45.0  # milliseconds
+const UNKNOWN := 300  # milliseconds; then it is a picture of the original that there is no new one for
+const UNKNOWN_LOADED := 1500  # a game may have been saved on the way out of a place, and then only the next one is known
+const UNKNOWN_AT_SEA := 4000  # there everything is new, and before it only a pattern with ships
 const SEA := NewDeck.VIEWS | NewSky.ART | NewShips.ART | NewSmoke.ART | NewLand.ART | NewPieces.ART  # for set_deck_art
 const SEA_STAYS := 10.0  # seconds in a town; elsewhere longer, because after a battle the voyage goes on
 const SCANCODES := {
@@ -66,6 +69,8 @@ var _sea_ready := false  # what these need has been read
 var _sea_left := 0.0  # seconds since the sea was near
 var _leaving: Array = []  # what was there for it
 var _waiting: PackedByteArray  # the first picture of the sea, until then
+var _loaded := -UNKNOWN_LOADED  # when a game was loaded
+var _unknown := 0  # when a picture began that nothing new was found for, see _original_seen()
 var _pages: NewPages  # the menus, also with "New graphics"
 var _duel: NewDuel
 var _films: NewFilms  # with "New graphics" or subtitles
@@ -73,6 +78,7 @@ var _panels: NewPanels  # with "New graphics", and so is this
 var _pointers: NewPointers
 var _papers: NewPapers  # with "New graphics"
 var _hover: NewHover  # and this
+var _curtain: Curtain  # and this: it hides what of the original would be seen while the new pictures are read
 var _buttons := 0
 var _held := {}  # keys the game believes are down
 var _pointer := Vector2(320, 240)
@@ -168,12 +174,17 @@ func _process(delta: float) -> void:
 		_leaving.pop_back().queue_free()  # one at a time: to give all of it back in one picture would make that late
 	if _places:
 		_look_after_sea(delta)
+	if Curtain.asked and _waiting.is_empty():
+		_game.look_again()
 	var pixels := _take_picture()
 	var moved := PackedFloat32Array()  # the battle or voyage between two steps of the game, see native/motion.h
 	if pixels:
+		Curtain.asked = false
 		if _films:
 			_films.show_film(_game.picture_film())
 		show_picture(pixels, _game.picture_width(), _game.picture_height(), _game.picture_changes() if _repaint else PackedVector2Array())
+		if _unknown and _is_dark():
+			_unknown = 0
 		if _pages:
 			_pages.show_page(_game.picture_page(), pixels)
 		if _places:
@@ -206,7 +217,7 @@ func _process(delta: float) -> void:
 		if _battle_map:
 			_battle_map.show_map(_game.picture_battle_map(), _game.get_mode() == 1, _icons, _land)
 		if _papers:
-			_papers.show_paper(_game.picture_paper(), _sky, _icons, _people)
+			_papers.show_paper(_game.picture_paper(), _sky, _icons, _people, _places)
 	elif _repaint and _stale and not _is_covered():
 		_repaint_rest()
 	if _deck and moved.is_empty() and _sky.visible:
@@ -248,19 +259,26 @@ func quick_load() -> void:
 		return _tell("There is no quick save yet.")
 	var error: String = _game.load_state(file.get_buffer(file.get_length()))
 	if error.is_empty():
-		_autosave.loaded()
-		if _ships:
-			_ships.forget()
+		_was_loaded()
 	_tell(error if error else "Loaded.")
 
 
 func load_autosave(path: String) -> void:
 	var error: String = _game.load_state(Autosave.read(path))
 	if error.is_empty():
-		_autosave.loaded()
-		if _ships:
-			_ships.forget()
+		_was_loaded()
 	_tell(error if error else "Loaded.")
+
+
+func _was_loaded() -> void:
+	_autosave.loaded()
+	_loaded = Time.get_ticks_msec()
+	_unknown = 0
+	_sea_ready = false
+	_waiting = PackedByteArray()  # from before
+	_update_pause()
+	if _ships:
+		_ships.forget()
 
 
 func _save_on_quit() -> void:
@@ -300,6 +318,7 @@ func _update_fast() -> void:
 
 func _open_menu(keys_only := false) -> void:
 	_release_keys()
+	Curtain.before_menu = get_viewport().get_texture().get_image()
 	if keys_only:
 		menu.show_keys(_game.get_mode())
 	else:
@@ -336,6 +355,9 @@ func _close_menu() -> void:
 	_prepare_panels()
 	_prepare_battle_map()
 	_prepare_films()
+	_prepare_curtain()
+	if _curtain == null:
+		Curtain.before_menu = null
 	_prepare_repaint()
 	_choose_shader()
 	_fill_sides = GameData.setting("sides", false)
@@ -372,8 +394,8 @@ func show_picture(pixels: PackedByteArray, width: int, height: int, changes := P
 		picture.offset_left = -half
 		picture.offset_right = half
 		_choose_shader()
+	_pixels = pixels
 	if _repaint:
-		_pixels = pixels
 		if _is_covered():
 			_stale = true  # nobody sees it
 		else:
@@ -533,6 +555,16 @@ func _prepare_deck() -> void:
 func _look_after_sea(delta: float) -> void:
 	var mode: int = _game.get_mode()
 	_places.at_sea = mode == 1
+	# What is painted for later: first what is near, then the men of the sword fights, then all others.
+	var resting := mode != 0 or _films.covers()
+	var fights := _duel != null and not _duel.men.is_done()
+	if _painter:
+		_painter.resting = resting
+	for one: Control in [_places, _people]:
+		one.resting = resting
+		one.only_near = fights
+	if fights:
+		_duel.nearer = not resting and (_places.has_near_left() or _people.has_near_left())
 	var near: bool = mode == 1 or _papers and _papers.leads_to_sea() or mode == 2 and _deck
 	# The first time ever, or after an update, the system needs some seconds for the programs of the ships. So they come once at the start, where nobody waits for them.
 	if _shaders_new:
@@ -554,6 +586,8 @@ func _look_after_sea(delta: float) -> void:
 		_sky.expect(_places.weather())
 	if _ships and _panels:
 		_panels.expect(_ships.kinds())
+	if _panels:
+		_panels.soon = _deck != null
 
 
 func _open_sea() -> void:
@@ -586,13 +620,14 @@ func _close_sea() -> void:
 ## The newest picture. The first one of the sea waits until everything on it can be shown, and the game with it: after another moment was loaded. So does that of a sword fight.
 func _take_picture() -> PackedByteArray:
 	var pixels: PackedByteArray = _waiting if _waiting else _game.take_picture()
+	var waited := not _waiting.is_empty()
 	if pixels and _deck and not (_sea_ready and _sky.visible):
 		var sea: PackedByteArray = _game.picture_sea()
 		if sea:
 			var weather := NewSky.weather_of(sea)
 			_sky.expect(weather)
 			_deck.expect(_game.picture_deck())
-			_sea_ready = _sky.has(weather) and _deck.is_ready() and _ships.is_ready()
+			_sea_ready = _sky.has(weather) and _deck.is_ready() and _ships.is_ready() and _papers.has_chart()
 			if not _sea_ready:
 				_waiting = pixels
 				_ships.hurry()
@@ -604,9 +639,11 @@ func _take_picture() -> PackedByteArray:
 		_waiting = PackedByteArray() if _duel.is_ready() else pixels  # when it is ready the game goes on, and draws the next one without the original's fight
 		_update_pause()
 		return PackedByteArray()
-	if _waiting:
+	if waited:
 		_waiting = PackedByteArray()
 		_update_pause()
+		_game.look_again()  # it was made before all was there
+		return _game.take_picture()
 	return pixels
 
 
@@ -694,6 +731,64 @@ func _drop_films() -> void:
 		picture.remove_child(_films)
 		_films.queue_free()
 		_films = null
+
+
+## In front of the picture, behind the messages and the menu.
+func _prepare_curtain() -> void:
+	if (_people != null) == (_curtain != null):
+		return
+	if _people:
+		_curtain = Curtain.new(_waits, menu)
+		add_child(_curtain)
+		move_child(_curtain, picture.get_index() + 1)
+	else:
+		_curtain.queue_free()
+		_curtain = null
+
+
+## What of the original would be seen now, although there is something new for it that comes in a moment. Nothing, if all is as it should be.
+func _waits() -> String:
+	if _game == null or _people == null:
+		return ""
+	if _waiting:  # the last picture stays anyway; but so all others have time for this
+		return "fight" if _duel and _game.picture_duel() else "sea"
+	var what := _original_seen()
+	if what.is_empty() and Curtain.asked:
+		what = "a new picture"
+	return "" if what and _is_dark() else what
+
+
+func _original_seen() -> String:
+	if _icons_wanted:
+		return "icons"
+	if _films.waits():
+		return "film"
+	if _films.covers():
+		_unknown = 0
+		return ""
+	for one: Array in [["map of a battle", _battle_map], ["paper", _papers], ["page", _pages], ["place", _places], ["people", _people], ["panels", _panels]]:
+		if one[1].waits():
+			return one[0]
+	if NewFrames.waits():
+		return "frame"
+	# Straight after a change of the screen the original's picture may be there in parts, and is not known yet.
+	if [_places, _pages, _papers, _sky, _duel, _battle_map].any(func(one: Control) -> bool: return one != null and one.visible):
+		_unknown = 0
+	elif _unknown == 0:
+		_unknown = Time.get_ticks_msec()
+	var at_sea: bool = _game.get_mode() == 1 and (_texture == null or _texture.get_height() == 200)
+	var longest := UNKNOWN_AT_SEA if at_sea else UNKNOWN_LOADED if _unknown - _loaded < UNKNOWN_LOADED else UNKNOWN
+	return "unknown" if _unknown and Time.get_ticks_msec() - _unknown < longest else ""
+
+
+## Whether there is nothing to be seen of the original's picture, as between two places.
+func _is_dark() -> bool:
+	if _pixels.is_empty():
+		return false
+	var small := Image.create_from_data(int(_texture.get_width()), int(_texture.get_height()), false, Image.FORMAT_RGBA8, _pixels)
+	small.resize(32, 24, Image.INTERPOLATE_BILINEAR)
+	small.convert(Image.FORMAT_L8)
+	return Array(small.get_data()).max() < 6
 
 
 func _light_ships(light: Color) -> void:

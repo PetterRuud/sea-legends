@@ -370,8 +370,9 @@ public:
 	}
 	void remove() { if (!hooked_) return; for (auto &h : HOOKS) memcpy(&m.mem[S + h.at], h.was.data(), h.was.size()); hooked_ = false; }
 	void stop() { if (!active()) return; own_colours(); end(); deck_now_ = {}; sea_now_ = {}; hide(); } // whatever is still changed for a picture that never was finished
-	// A snapshot that was made with a new sea has a hole there: whether nothing else is on the screen (own, 320x200) yet after it was loaded. Not for long: with a question on the screen the game draws no other.
-	bool waits(const u8 *own) const { return hooked_ && since_ < 2 && m.ms() - replaced_ < 500 && std::count(own, own + 64000, OPEN) > 8000; }
+	// A snapshot has the picture as it was drawn then, with the original's deck, sea and ships or with a hole there: whether nothing else is on the screen (own, 320x200) yet after it was loaded. Not for long: with a
+	// question on the screen the game draws no other.
+	bool waits(const u8 *own) const { return hooked_ && since_ < 2 && m.ms() - replaced_ < 1500 && (art_ || std::count(own, own + 64000, OPEN) > 8000); }
 	void hide() { shown_.clear(); deck_shown_ = {}; sea_shown_ = {}; }
 	// The picture on the screen with its sides, or nothing when it has none now. own: the 320x200 pixels of the screen.
 	bool picture(const u8 *own, std::vector<u8> &px, int &w) {
@@ -379,7 +380,7 @@ public:
 		px = shown_; for (int y = 0; y < 200; y++) memcpy(&px[w * y + (w - 320) / 2], own + 320 * y, 320); return true;
 	}
 	void art(u32 views) { art_ = views; }
-	void art(u32 views, bool on) { art_ = on ? art_ | views : art_ & ~views; }
+	void art(u32 views, bool on) { if (on && views & ~art_) since_ = 0, replaced_ = m.ms(); art_ = on ? art_ | views : art_ & ~views; } // the picture on the screen still has them
 	// What is left of the sea in the picture as it is shown, for when no new one is painted there. own: the 320x200 pixels of the screen.
 	void blue(const u8 *own, std::vector<u8> &px, int w) const {
 		if (!sea_shown_.on || sea_px_.size() != 64000 || px.size() != (size_t)200 * w) return;

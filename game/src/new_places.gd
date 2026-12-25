@@ -2,8 +2,9 @@ class_name NewPlaces
 extends Control
 ## The towns and rooms with "New graphics": the original's own painting, made sharper and four times as large on the player's graphics card (painter.gd), with
 ## the new sky behind it, the light of the hour, a little haze on far hills, and by night lit windows and candles. The library says which place is seen and
-## what lies on top of it (native/places.h). Until a painting is ready the original's is shown in the same light, and then it changes softly. Lies over the
-## picture and under the people, with the same coordinates. What there is to know of each place is in places.json: it was written by hand.
+## what lies on top of it (native/places.h). Each painting is made once and kept; when there is time, also those of places where the player was never. If one is not
+## ready when it should be seen the curtain waits for it (curtain.gd); if that takes too long the original's is shown in the same light, and then it changes softly.
+## Lies over the picture and under the people, with the same coordinates. What there is to know of each place is in places.json: it was written by hand.
 
 const ARCHIVE := "SCENE.RES"
 const THINGS := "THINGS.RES"
@@ -11,14 +12,17 @@ const TABLE := "res://data/places/places.json"
 const SIZE := Vector2i(640, 480)
 ## The paintings that are made are kept here, one small file for each place. Another number, and all are made again.
 const FOLDER := "user://places"
+const FOLDER_OF_THINGS := "user://things"
 const VERSION := 1
-const QUALITY := 0.92
 const PAINTED := 3  # kept in memory, 26 MB each
 const KEEP := 8  # places known
 const REST := 6.0  # seconds at sea until the paintings go
 const BLEND := 0.4  # seconds
 const HOUR := 1.0  # seconds, when the time changes while one looks
 const PRIORITY := -100  # after the people, who take the painter much less time
+const SEEN := 1  # everybody waits for this one
+const FIRST := 0  # where a new game begins
+const SCROLLS := "res://data/papers/marks.webp"
 const PAD := 8  # pixels of the place that are painted around a thing
 
 ## How dark a closed room is by night: with candles, and without.
@@ -52,6 +56,7 @@ class Thing:
 	var part := Rect2i()
 	var source: Image
 	var original: ImageTexture
+	var file := ""  # as above
 	var painted: Texture2D
 	var ready := 0.0
 	var job: Painter.Job
@@ -59,7 +64,11 @@ class Thing:
 
 signal light_changed(values: Dictionary)  ## for the people: uniforms of place_light.gdshaderinc, or nothing
 
+var scroll := Rect2()  ## the one with a name, on the picture, and its light
+var scroll_light := Color.WHITE
 var at_sea := false
+var resting := false  ## no time to paint ahead
+var only_near := false  ## or only what is near
 var _game: Object
 var _painter: Painter
 var _table := {}
@@ -73,6 +82,8 @@ var _clock := 0
 var _task := -1  # another thread reads
 var _reading: Place
 var _saving := {}  # task: true
+var _left := Kept.Left.new()  # numbers of places
+var _ahead: Place  # one of them, while it is painted
 var _hour := 12.0  # as it is shown
 var _true_hour := 12
 var _weather := 0
@@ -89,6 +100,8 @@ var _last := PackedByteArray()
 var _sky := MeshInstance2D.new()  # the shader puts the corners in their place, and works out much of the sky only there
 var _painting := ColorRect.new()
 var _flames := Control.new()
+var _scroll := Control.new()
+var _scrolls := Files.new([SCROLLS])
 var _top := TextureRect.new()
 
 
@@ -103,6 +116,10 @@ func _init(game: Object, painter: Painter) -> void:
 	var things := GameData.archive(THINGS)
 	if things:
 		_things = ResArchive.open(things.path)
+	var there := Kept.all(FOLDER, VERSION)
+	for number: String in _table:
+		if painter and not there.has("%02d" % number.to_int()):
+			_left.add(number.to_int(), number.to_int())
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	clip_contents = true
@@ -116,6 +133,13 @@ func _init(game: Object, painter: Painter) -> void:
 			node.mouse_filter = MOUSE_FILTER_IGNORE
 			node.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		add_child(node)
+	_scroll.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_scroll.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_scroll)
+	move_child(_scroll, _top.get_index())
+	_scroll.draw.connect(func() -> void:
+		if scroll.has_area() and _scrolls.is_ready():
+			NewPapers.draw_scroll(_scroll, _scrolls.take(SCROLLS), scroll.position, scroll.size.y))
 	_give(_sky, "goes_on", 0.0)
 	_flames.draw.connect(_draw_flames)
 	_top.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -131,7 +155,7 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(task)
 	_saving.clear()
 	_task = -1
-	for place: Place in _places.values():
+	for place: Place in _places.values() + ([_ahead] if _ahead else []):
 		_stop(place)
 	light_changed.emit({})
 
@@ -146,9 +170,9 @@ func show_place(data: PackedByteArray, picture: Texture2D) -> void:
 	if data == _last:
 		return
 	_last = data
-	var n: Array[int] = [-1, -1, _true_hour, _weather, 256, _weather, -1, 0, 0, 0, 0]
-	if data.size() >= 22:
-		for i in 11:
+	var n: Array[int] = [-1, -1, _true_hour, _weather, 256, _weather, -1, 0, 0, 0, 0, 0, 0, 0, 0, 256, 256, 256]
+	if data.size() >= 36:
+		for i in 18:
 			n[i] = data.decode_s16(2 * i)
 	_wanted = n[0]
 	_take_clouds(NewSky.WEATHERS[n[5]])
@@ -165,7 +189,11 @@ func show_place(data: PackedByteArray, picture: Texture2D) -> void:
 	if thing != _thing:
 		_thing = thing
 		_show_thing()
-	_cover(Rect2i(n[7], n[8], n[9], n[10]), data.slice(22))
+	_cover(Rect2i(n[7], n[8], n[9], n[10]), data.slice(36))
+	scroll = Rect2(n[11], n[12], n[13], n[14])
+	scroll_light = Color(n[15] / 256.0, n[16] / 256.0, n[17] / 256.0)
+	_scroll.self_modulate = scroll_light
+	_scroll.queue_redraw()
 	_update()
 
 
@@ -177,6 +205,13 @@ func weather() -> String:
 ## Whether nothing can be seen of the picture itself.
 func covers() -> bool:
 	return visible
+
+
+## Whether the original's painting would be seen now, but not for long. See curtain.gd.
+func waits() -> bool:
+	if _now == null:
+		return _scenes != null and _table.has(str(_wanted)) and not _places.has(_wanted)
+	return _clouds.is_empty() or scroll.has_area() and not _scrolls.is_ready() or _painter and (_now.ready < 1 or _thing and _thing.ready < 1)
 
 
 func _cover(part: Rect2i, front: PackedByteArray) -> void:
@@ -202,8 +237,7 @@ func _show_thing() -> void:
 func _enter(place: Place) -> void:
 	_clock += 1
 	place.used = _clock
-	if place.painted:
-		place.ready = 1.0
+	place.ready = 1.0 if place.painted else 0.0
 	var about := place.about
 	_give(_painting, "original", place.original)
 	_give(_painting, "marks", place.marks)
@@ -255,6 +289,8 @@ func _forget_some() -> void:
 
 
 func _stop(place: Place) -> void:
+	if place.job:
+		_left.add(place.number, place.number)
 	for one: RefCounted in [place] + place.things:
 		if one.job:
 			one.job.cancelled = true
@@ -319,13 +355,18 @@ func _process(delta: float) -> void:
 	if not is_equal_approx(_hour, _true_hour):  # forward, unless the clock was put back
 		var left := fposmod(_true_hour - _hour, 24.0)
 		_hour = float(_true_hour) if left > 12 else fposmod(_hour + minf(left, delta * maxf(left, 1) / HOUR), 24.0)
+	var more := 1.0 if Curtain.closed else delta / BLEND
+	if Curtain.closed:
+		for one: RefCounted in [_now, _thing]:
+			if one and one.job:
+				one.job.priority = SEEN
 	if _now.painted and _now.ready < 1:
-		_now.ready = minf(1, _now.ready + delta / BLEND)
+		_now.ready = minf(1, _now.ready + more)
 		changed = true
 	if _thing and _thing.painted and _thing.ready < 1:
-		_thing.ready = minf(1, _thing.ready + delta / BLEND)
+		_thing.ready = minf(1, _thing.ready + more)
 		_give(_painting, "thing_ready", _thing.ready)
-	if _thing and _thing.painted == null and _thing.job == null and _painter:
+	if _thing and _thing.painted == null and _thing.job == null and (_now.looked or _now.painted) and _painter:
 		_paint_thing(_thing)
 	if changed:
 		_update()
@@ -336,17 +377,18 @@ func _read_next() -> void:
 	if _scenes == null:
 		return
 	if _wanted >= 0 and not _places.has(_wanted) and _table.has(str(_wanted)):
-		var place := Place.new()
-		place.number = _wanted
-		place.about = _table[str(_wanted)]
-		_reading = place
-		_task = WorkerThreadPool.add_task(prepare.bind(place, _scenes, _things))
+		if _ahead and _ahead.number == _wanted:
+			_add(_ahead)
+			_ahead = null
+		else:
+			_read(_wanted)
 		return
 	var next: Place = _places.get(_wanted, _now)  # for a moment on the way out it is in no place
 	if next == null or (next.painted == null and next.job == null):
 		for other: Place in _places.values():
 			_stop(other)
 	if next == null or next.painted or next.job:
+		_paint_ahead()
 		return
 	if not next.looked:
 		_reading = next
@@ -355,34 +397,79 @@ func _read_next() -> void:
 		_paint(next)
 
 
-func _was_read(place: Place) -> void:
-	if not _places.has(place.number):
-		if place.pixels.is_empty():
-			_table.erase(str(place.number))  # it is not as it should be: the original's picture stays
-			return
-		_places[place.number] = place
-		_clock += 1
-		place.used = _clock
-		_game.add_place(place.number, place.pixels)
+func _read(number: int) -> Place:
+	_reading = Place.new()
+	_reading.number = number
+	_reading.about = _table[str(number)]
+	_task = WorkerThreadPool.add_task(prepare.bind(_reading, _scenes, _things))
+	return _reading
+
+
+## The nearest of those that were not painted yet, when nobody else needs the painter.
+func _paint_ahead() -> void:
+	if _painter == null or resting or _ahead or _saving or not _painter.is_idle():
 		return
-	if place == _now and place.painted:
+	var number: Variant = _left.next(_near(), only_near)
+	if number != null:
+		_left.erase(number)
+		if not _places.has(number):
+			_ahead = _read(number)
+
+
+func _near() -> int:
+	return _wanted if _wanted >= 0 else FIRST
+
+
+## Whether a place that is near has no painting yet.
+func has_near_left() -> bool:
+	return _ahead != null or _left.next(_near(), true) != null
+
+
+func _was_read(place: Place) -> void:
+	if place.pixels.is_empty():
+		_table.erase(str(place.number))  # it is not as it should be: the original's picture stays
+		if place == _ahead:
+			_ahead = null
+	elif place == _ahead:
+		_paint(place, Painter.AHEAD)
+	elif not _places.has(place.number):
+		_add(place)
+	elif place == _now:
 		_give(_painting, "painted", place.painted)
+		_show_thing()
 
 
-func _paint(place: Place) -> void:
-	place.job = _painter.paint(place.source.duplicate(), PRIORITY, has_sky(place.about))
+func _add(place: Place) -> void:
+	_places[place.number] = place
+	_clock += 1
+	place.used = _clock
+	if place.job:
+		place.job.priority = PRIORITY
+	_game.add_place(place.number, place.pixels)
+	_last = PackedByteArray()  # the library may have known it all the time, and tells the same again
+	if _now == null:
+		Curtain.ask()
+
+
+func _paint(place: Place, priority := PRIORITY) -> void:
+	place.job = _painter.paint(place.source.duplicate(), priority, has_sky(place.about))
+	_left.erase(place.number)
 	place.job.finished.connect(func() -> void:  # must not hold the job itself, or neither would ever be freed
 		var job := place.job
 		place.job = null
+		_saving[WorkerThreadPool.add_task(Kept.write.bind(job.image, place.file))] = true
+		if place == _ahead:
+			_ahead = null
+			return
 		place.painted = job.texture
 		if place == _now:
-			_give(_painting, "painted", place.painted)
-		_saving[WorkerThreadPool.add_task(_keep.bind(job.image, place.file))] = true)
+			_give(_painting, "painted", place.painted))
 
 
 func _paint_thing(thing: Thing) -> void:
 	thing.job = _painter.paint(thing.source.duplicate(), PRIORITY + 1, true)
 	thing.job.finished.connect(func() -> void:
+		_saving[WorkerThreadPool.add_task(Kept.write.bind(thing.job.image, thing.file))] = true
 		thing.painted = thing.job.texture
 		thing.job = null
 		if thing == _thing:
@@ -410,10 +497,7 @@ static func prepare(place: Place, scenes: ResArchive, things: ResArchive) -> voi
 	place.original = ImageTexture.create_from_image(place.source)
 	place.marks = ImageTexture.create_from_image(marks_of(place.about))
 	place.glow = ImageTexture.create_from_image(glow_of(place.about))
-	var hash_ := HashingContext.new()
-	hash_.start(HashingContext.HASH_MD5)
-	hash_.update(place.source.get_data())
-	place.file = FOLDER.path_join("%d_%02d_%s.webp" % [VERSION, place.number, hash_.finish().hex_encode().left(8)])
+	place.file = Kept.file_of(FOLDER, VERSION, "%02d" % place.number, place.source.get_data())
 	place.pixels = pixels.duplicate()
 	for about: Array in place.about.get("things", []):  # name in THINGS.RES, and where the game draws it
 		var found := things.find(about[0]) if things else null
@@ -436,6 +520,7 @@ static func prepare(place: Place, scenes: ResArchive, things: ResArchive) -> voi
 				with.append(c if c else pixels[y * SIZE.x + x])
 		thing.source = _coloured(with, thing.part.size, words)
 		thing.original = ImageTexture.create_from_image(thing.source)
+		thing.file = Kept.file_of(FOLDER_OF_THINGS, VERSION, "%02d-%d" % [place.number, place.things.size()], thing.source.get_data())
 		place.things.append(thing)
 
 
@@ -447,26 +532,21 @@ static func _coloured(pixels: PackedByteArray, size_: Vector2i, words: PackedInt
 	return Image.create_from_data(size_.x, size_.y, false, Image.FORMAT_RGBA8, out.to_byte_array())
 
 
-## The painting, if it was made before. Called by another thread.
+## The paintings, if they were made before. Called by another thread.
 static func _look(place: Place) -> void:
-	if FileAccess.file_exists(place.file):
-		var image := Image.load_from_file(place.file)
-		if image and image.get_size() == SIZE * Painter.SCALE:
-			image.convert(Image.FORMAT_RGBA8)
-			image.generate_mipmaps()
-			place.painted = Files.upload(image)
+	for thing in place.things:
+		if thing.painted == null:
+			thing.painted = _kept(thing.file, thing.source.get_size())
+	place.painted = _kept(place.file, SIZE)
 	place.looked = true
 
 
-## Writes a painting, and removes those of other versions of it. Called by another thread.
-static func _keep(image: Image, file: String) -> void:
-	DirAccess.make_dir_recursive_absolute(FOLDER)
-	var number := file.get_file().get_slice("_", 1)
-	for old in DirAccess.get_files_at(FOLDER):
-		if old.get_extension() == "webp" and (old.get_slice("_", 0) != str(VERSION) or old.get_slice("_", 1) == number):
-			DirAccess.remove_absolute(FOLDER.path_join(old))
-	if image.save_webp(file + ".part", true, QUALITY) != OK or DirAccess.rename_absolute(file + ".part", file) != OK:
-		push_warning("The painting of a place cannot be kept in " + FOLDER)
+static func _kept(file: String, size_: Vector2i) -> Texture2D:
+	var image := Kept.read(file, size_ * Painter.SCALE)
+	if image == null:
+		return null
+	image.generate_mipmaps()
+	return Files.upload(image)
 
 
 ## Red: far hills. Green: windows with a lamp behind them, most in the middle. Blue: how bright what is lit there is in the painting, see place.gdshader.

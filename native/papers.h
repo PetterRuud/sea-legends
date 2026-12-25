@@ -121,6 +121,16 @@ public:
 		u64 now[3] = {}, was[3] = {}; for (int c = 0; c < 256; c++) for (int k = 0; k < 3; k++) now[k] += (u64)paper.count[c] * palette[3 * c + k], was[k] += (u64)paper.count[c] * paper.colours[3 * c + k];
 		for (int k = 0; k < 3; k++) p->tint[k] = was[k] ? std::min(2.f, (float)now[k] / was[k]) : 1; page = std::move(p); return true;
 	}
+	// The scroll with the hour and the name of the way out that is pointed at, in a town. The game uses the same as on the map of the sea, and remembers where the last one was. What covers it stays in front.
+	void sign(const std::vector<u8> &px, const std::vector<u8> &ink, int (&at)[4], std::vector<u8> &front) const {
+		const Sprite *up = sprite("scup"), *down = sprite("scdown"); const Area a = { get<s16>(0xce238), get<s16>(0xce23a), get<s16>(0xce23c), get<s16>(0xce23e) };
+		if (!up || !down || a.x1 - a.x0 != up->w + 9 || a.y1 - a.y0 < up->h + down->h || a.x0 < 0 || a.y0 < 0 || a.x1 >= W || a.y1 >= H || front.size() != W * H) return;
+		std::vector<u8> own(W * H); scroll(own, a, *up, *down); int seen = 0, fits = 0; const bool text = ink.size() == px.size();
+		auto each = [&](auto f) { for (int y = a.y0; y <= a.y1; y++) for (int x = a.x0; x <= a.x1; x++) if (const int i = y * W + x; own[i]) f(i, text && ink[i]); };
+		each([&](int i, bool letter) { if (!letter) seen++, fits += px[i] == own[i]; }); if (fits * 2 < seen) return;
+		each([&](int i, bool letter) { front[i] = !letter && px[i] != own[i]; }); at[0] = a.x0; at[1] = a.y0; at[2] = a.x1 - a.x0; at[3] = a.y1 - a.y0;
+	}
+	static int paper(const u8 *palette, int k) { static constexpr int DAY[] = { 54, 54, 63 }; return palette[3 * 0x30 + k] * 256 / DAY[k]; } // how bright it is
 	// The pointer is in front of everything.
 	template <class C> void cover(const std::vector<C> &pointer) { if (!page || pointer.empty() || page->w != W) return; auto p = std::make_shared<Page>(*page); for (auto &c : pointer) p->front[c.y * W + c.x] = ON_TOP; page = std::move(p); }
 
@@ -129,7 +139,7 @@ private:
 	static bool least_known(const std::string &name) { return name.compare(0, 5, "trmap") != 0; } // the icons know the others, or need not
 	enum : u32 { WORLD = 0x5e45a, WAY = 0x5e480, DATE = 0x5e4fa, SHOWN = 0x5e528 };
 	struct Hook { u32 at; u8 was[5]; }; static constexpr Hook HOOKS[] = { { WORLD, { 0xe8, 0x71, 0x29, 0xff, 0xff } }, { WAY, { 0xe8, 0x9b, 0xe4, 0xff, 0xff } }, { DATE, { 0xe8, 0xb1, 0x12, 0x02, 0x00 } }, { SHOWN, { 0xb8, 0x01, 0x00, 0x00, 0x00 } } };
-	bool wanted_ = false, hooked_ = false, fresh_ = false, copying_ = false, sails_ = false; std::vector<u8> world_, whole_, screen_; Page now_, shown_; // world_: the picture without the chart; whole_: with it, as it went to the screen; copying_: it is on its way there
+	bool wanted_ = false, hooked_ = false, fresh_ = false, copying_ = false, sails_ = false; double since_ = 0; std::vector<u8> world_, whole_, screen_; Page now_, shown_; // world_: the picture without the chart; whole_: with it, as it went to the screen; copying_: it is on its way there
 	void call(u32 to, u32 back) { m.r[4] -= 4; m.template wr<u32>(m.r[4], S + back); m.eip = S + to; }
 	int variable(const char *name) const { // of the game's scripts
 		const u32 list = get<u32>(0x14e684); if (!list) return 0; const u32 data = get<u32>(list - S) - S, n = get<u32>(list - S + 8); const size_t size = strlen(name) + 1; if (n > 5000) return 0;
@@ -142,7 +152,7 @@ private:
 	}
 
 public:
-	void insert() { hooked_ = copying_ = fresh_ = sails_ = false; world_.clear(); again(); }
+	void insert() { since_ = m.ms(); hooked_ = copying_ = fresh_ = sails_ = false; world_.clear(); again(); }
 	void again() { if (!wanted_ || hooked_) return; for (auto &h : HOOKS) if (memcmp(&m.mem[S + h.at], h.was, 5)) return; for (auto &h : HOOKS) { u8 *p = &m.mem[S + h.at]; memset(p, 0x90, 5); p[0] = 0xcd; p[1] = 0xf0; } hooked_ = true; }
 	void remove() { if (hooked_) for (auto &h : HOOKS) memcpy(&m.mem[S + h.at], h.was, 5); hooked_ = false; }
 	void reset() { insert(); hide(); } // after the memory was replaced
@@ -150,9 +160,11 @@ public:
 	void set_voyages(bool on) { if (on == wanted_) return; remove(); wanted_ = on; insert(); hide(); }
 	// The game is about to copy a finished picture to the screen, back: where it goes on after that. Returns the world without the chart, or null if there is none.
 	const u8 *finished(u32 back) {
-		if (back != S + SHOWN) { sails_ = false; return nullptr; } if (!hooked_ || world_.size() != 64000) return nullptr;
+		if (back != S + SHOWN) { sails_ = false; since_ = -1e9; return nullptr; } if (!hooked_) return nullptr; if (world_.size() != 64000) { since_ = m.ms(); return nullptr; } // it was drawn before we were there
 		whole_.assign(surface(), surface() + 64000); shown_ = now_; sails_ = copying_ = true; return world_.data();
 	}
+	// Whether the original's chart may still be on the screen, after a snapshot was loaded at sea or when ours has just come. The game draws the next picture soon, of the voyage or of a battle.
+	bool waits() const { return hooked_ && !sails_ && m.ms() - since_ < 600 && variable("town") == -1; }
 	// The 320x200 pixels of the screen without the chart of a voyage.
 	const u8 *without(const u8 *own) {
 		if (!sails_) return own; screen_.resize(64000); int left = 0; u8 *to = screen_.data(); const u8 *a = whole_.data(), *b = world_.data(); const bool all = copying_; for (int i = 0; i < 64000; i++) { const u8 out = (own[i] == a[i]) | all; to[i] = out ? b[i] : own[i]; left += out; }

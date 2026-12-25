@@ -114,6 +114,8 @@ func _run() -> void:
 	check("Q is a diagonal while fencing", settings.fencing_key(KEY_Q, {}) == KEY_KP_7)
 	check("a moved diagonal", settings.fencing_key(KEY_U, {KEY_KP_7: KEY_U}) == KEY_KP_7 and settings.fencing_key(KEY_Q, {KEY_KP_7: KEY_U}) == KEY_NONE)
 
+	_kept_paintings()
+
 	scene = load("res://src/game.tscn").instantiate()
 	root.add_child(scene)
 	await wait(7)
@@ -608,6 +610,14 @@ func _run() -> void:
 				jobs[2].cancelled = true
 				await wait_for(func() -> bool: return scene._painter.is_idle(), 60)
 				check("the painter keeps to the order", order == [1, 0] and jobs[0].texture.get_size() == Vector2(1200, 160), order)
+				scene._painter.set_process(false)
+				var later: Painter.Job = scene._painter.paint(picture, Painter.AHEAD)
+				scene._painter.resting = true
+				check("what is for later waits, and nobody for it", scene._painter.is_idle() and scene._painter._next() == null)
+				scene._painter.resting = false
+				check("until there is time", scene._painter._next() == later)
+				later.cancelled = true
+				scene._painter.set_process(true)
 				check("and lets go of what nobody needs", jobs[2]._steps.is_empty())  # they hold it, and with it its picture
 				var middle: Color = jobs[1].image.get_pixel(600, 80)
 				check("and to the colours", absf(middle.r - 0.8) + absf(middle.g - 0.4) + absf(middle.b - 0.2) < 0.1 and middle.a == 1, middle)
@@ -955,6 +965,34 @@ func _new_duel(game: Object, data: Node, fence: String) -> void:
 	check("and the new one again", scene._duel.visible)
 
 
+## The files of what the painter has made, and the order in which it makes what is not needed yet.
+func _kept_paintings() -> void:
+	var folder := "user://test_kept"
+	var image := Image.create_empty(16, 8, false, Image.FORMAT_RGBA8)
+	image.fill(Color.RED)
+	var file := Kept.file_of(folder, 2, "one", PackedByteArray([1]))
+	check("nothing is kept at first", Kept.read(file, image.get_size()) == null and Kept.all(folder, 2).is_empty())
+	for old: String in [Kept.file_of(folder, 1, "two", PackedByteArray([1])), Kept.file_of(folder, 2, "one", PackedByteArray([2])), Kept.file_of(folder, 2, "three", PackedByteArray([1])), file]:
+		Kept.write(image, old)
+	check("a painting is kept until there is a newer one", Kept.all(folder, 2).keys() == ["one", "three"] and Kept.find(folder, 2, "one") == file, DirAccess.get_files_at(folder))
+	check("and nothing else is left there", DirAccess.get_files_at(folder).size() == 2)
+	var read := Kept.read(file, image.get_size())
+	check("and read again", read != null and read.get_pixel(5, 5).r > 0.9)
+	check("but not in another size", Kept.read(file, Vector2i(8, 8)) == null)
+	for one in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(one))
+	DirAccess.remove_absolute(folder)
+	var left := Kept.Left.new()
+	for place: int in [3, 20, 11]:
+		left.add("in %d" % place, place)
+	check("first what is near", left.next(12) == "in 11" and left.next(40) == "in 20" and left.next(40, true) == null and left.next(21, true) == "in 20")
+	left.erase("in 11")
+	check("then the next", left.next(12) == "in 20" and left.size() == 2, left.next(12))
+	var people: GDScript = load("res://src/new_people.gd")  # its name here would have it read before GameData is there
+	var dawn: Color = people.calm(Color(0.11, 0.08, 1.27))
+	check("no blue faces early in the morning", dawn.b - dawn.g < 0.31 and dawn.b > dawn.r and people.calm(Color(0.6, 0.59, 0.5)) == Color(0.6, 0.59, 0.5), dawn)
+
+
 ## The place behind the people, from the room to the street in front of it.
 func _towns_and_rooms(game: Object, data: Node, room: String, menu: String) -> void:
 	var places: Control = scene._places
@@ -971,23 +1009,32 @@ func _towns_and_rooms(game: Object, data: Node, room: String, menu: String) -> v
 	data.save_setting("new_graphics", false)
 	scene._close_menu()
 	await wait(0.3)
-	check("no new places when it is off", scene._places == null and game.picture_place().is_empty())
+	check("no new places when it is off", scene._places == null and game.picture_place().is_empty() and scene._curtain == null)
 	data.save_setting("new_graphics", true)
 	scene._close_menu()
 	places = scene._places
+	var seen_too_early := []
+	var look := func() -> void:  # at each picture that is drawn
+		if not Curtain.closed and is_instance_valid(places) and (places._now == null and places._wanted == 13 or places._now and places._now.number == 13 and places._now.ready < 1):
+			seen_too_early.append(Time.get_ticks_msec())
 	check("loads the room again", game.load_state(FileAccess.get_file_as_bytes(room)) == "")
+	RenderingServer.frame_post_draw.connect(look)
 	var seen := func(number: int) -> bool: return places._now != null and places._now.number == number and places.visible
 	await wait_for(seen.bind(13), 5)
 	check("the room is recognised", seen.call(13), places._wanted)
 	check("lies under the people", places.get_index() < scene._people.get_index() and scene._people._light.has("in_place"), scene._people._light)
 	await wait_for(all_painted, 60)
 	await wait_for(func() -> bool: return places._now.ready == 1 or scene._painter == null, 60)
+	RenderingServer.frame_post_draw.disconnect(look)
+	if scene._painter:
+		check("the original's is never seen before it", seen_too_early.is_empty() and Array(scene._curtain.log_).any(func(one: String) -> bool: return "place" in one), [seen_too_early.size(), scene._curtain.log_, "%.2f ms for 1000 pixels" % scene._painter._speed])
 	var kept := []
 	if scene._painter:
 		check("it is painted, after the people", all_painted() and places._now.painted.get_size() == Vector2(2560, 1920), places._now.ready)
 		await wait_for(func() -> bool: return places._saving.is_empty())
 		kept = DirAccess.get_files_at(folder)
-		check("and kept", kept.size() == 1 and kept[0].begins_with("1_13_"), kept)
+		kept = kept.filter(func(one: String) -> bool: return one.begins_with("1_13_"))  # there may be others that were painted ahead
+		check("and kept", kept.size() == 1, DirAccess.get_files_at(folder))
 	scene.move_pointer(Vector2(300, 200) - scene._pointer)
 	await wait(0.3)
 	var front: Image = places._front_image
@@ -1002,6 +1049,21 @@ func _towns_and_rooms(game: Object, data: Node, room: String, menu: String) -> v
 		await wait_for(func() -> bool: return places._now.ready == 1, 60)
 		check("it is painted too", places._now.ready == 1 and places._now.painted.get_image().get_pixel(1100, 200).a == 0)
 	await shot("13_street")
+	var pointed := Vector2i.ZERO
+	for y in range(420, 120, -60):
+		for x in range(40, 640, 60):
+			if places.scroll.has_area():
+				break
+			pointed = Vector2i(x, y)
+			game.mouse(x, y, 0)
+			await wait(0.12)
+	check("the name of a way out is on a new scroll", places.scroll.size == Vector2(209, 62) and places._scrolls.is_ready(), [pointed, places.scroll])
+	check("with dark letters on it", scene._icons.text.scrolls == [places.scroll] and scene._icons.text._runs.any(func(run: Dictionary) -> bool: return places.scroll.has_point(run.at)), scene._icons.text.scrolls)
+	check("nothing of the original's lies there", places._front_image.get_region(Rect2i(places.scroll)).get_data().count(255) < 200, places._front_image.get_region(Rect2i(places.scroll)).get_data().count(255))
+	await shot("13_scroll")
+	game.mouse(400, 420, 0)  # no way out, and no sky
+	await wait_for(func() -> bool: return not places.scroll.has_area(), 3)
+	check("and goes with it", scene._icons.text.scrolls.is_empty())
 	var there := new_sky_at(places)
 	check("the new sky is wherever the original has its own", there.x == there.y and there.y > 100, there)
 	scene.set_process(false)
@@ -1021,6 +1083,15 @@ func _towns_and_rooms(game: Object, data: Node, room: String, menu: String) -> v
 		places._now.looked = false
 		await wait_for(func() -> bool: return places._now.painted != null, 5)
 		check("or read from its file", places._now.job == null and file.get_file() == kept[0], file)
+	scene._open_menu()
+	await wait(0.3)
+	var before := Curtain.before_menu
+	scene.menu.closed.emit()
+	Curtain.ask()
+	scene._curtain._look()
+	check("the port's menu is not seen any more while something new is read", Curtain.closed and Curtain.before_menu == null and scene._curtain._shown.get_image().get_data() == before.get_data())
+	await wait(0.3)
+	check("only for a moment", not Curtain.closed and not Curtain.asked)
 	game.load_state(FileAccess.get_file_as_bytes(menu))
 	await wait_for(func() -> bool: return not places.visible, 5)
 	check("no place in the menu", places._now == null and not places.visible and scene._people._light.is_empty())

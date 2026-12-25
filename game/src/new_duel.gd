@@ -11,6 +11,7 @@ const STORM := 1
 
 const STEP := 100.0  # milliseconds of the game's time
 const LATE := STEP / 2
+const PAINTS := 8000  # milliseconds that a fight waits for the paintings of its two men, if there was no time for them before
 const SLIDE: Array[int] = [0, 5, 15, 30, 40, 45]  # of the camera, for each step of its way to the next place
 const HERO_Y := 4.0
 const ENEMY_X: Array[float] = [0, 0, 0, 10]  # for each opponent
@@ -66,6 +67,7 @@ class Way:
 
 
 var men: DuelMen
+var nearer := false  ## there is something else to paint first
 var _game: Object
 var _painter: Painter
 var _sky: NewSky
@@ -81,6 +83,7 @@ var _numbers := PackedInt32Array()  # the newest, as View in native/duel.h
 var _on := false
 var _files: Files
 var _left := 0.0  # seconds since the last fight
+var _began := 0
 var _clock := 0.0  # of the game, but even
 var _heard := 0.0
 var _rate := 1.0
@@ -150,7 +153,7 @@ func holds(data: PackedByteArray) -> bool:
 
 ## What `picture_duel` of the library returned with the newest picture, and that picture. busy: whether the graphics card has more important things to do.
 func show_duel(data: PackedByteArray, picture: Texture2D, busy: bool) -> void:
-	men.resting = busy or not data.is_empty() and men.has_all(data.decode_s32(4 * (ENEMY + KIND)))
+	men.resting = busy or nearer or not data.is_empty() and men.has_all(data.decode_s32(4 * (ENEMY + KIND)))
 	if data.is_empty():
 		if _on:
 			_on = false
@@ -200,6 +203,7 @@ func _cover(bits: PackedByteArray, picture: Texture2D) -> void:
 ## A fight begins: all that it needs is read in the background.
 func _begin() -> void:
 	men.open(_numbers[ENEMY + KIND])
+	_began = Time.get_ticks_msec()
 	_clock = _numbers[WHEN]
 	_heard = _clock
 	for way: Way in [_camera] + _ways:
@@ -238,7 +242,7 @@ func _weather() -> String:
 
 
 func is_ready() -> bool:
-	return _files.is_ready() and men.is_good() and men.is_ready()
+	return _files.is_ready() and men.is_good() and men.is_ready() and (men.has_all(_numbers[ENEMY + KIND]) or Time.get_ticks_msec() - _began > PAINTS)
 
 
 ## Gives everything back.

@@ -1,11 +1,11 @@
 class_name NewFrames
 ## The pictures of the ten ships and the twenty towns in their wooden frame, 142x105 pixels of the original: on the page of a town, in the box for saving, and on the sea
 ## map. The ships are pictures of our own models (art/ship_pictures.py). A town is made from the player's own SCENE.RES: the painted place of that town, painted anew
-## by painter.gd and made small, under a sky of our own.
+## by painter.gd and made small, under a sky of our own; it is kept.
 ##
 ##     func _draw() -> void:
 ##         if not NewFrames.draw(self, Vector2(8, 40), "city03"):
-##             ...  # not read yet: leave the original's; this is drawn again as soon as it is there
+##             ...  # not read yet: leave the original's, the curtain waits for this; it is drawn again as soon as it is there
 
 const SIZE := Vector2(142, 105)
 const WOOD := 7.0  # width of the frame
@@ -17,7 +17,9 @@ const TOWNS: Array[int] = [19, 6, 14, 0, 21, 22, 23, 25, 26, 27, 28, 29, 30, 31,
 const SCENES := "SCENE.RES"
 const PART := Rect2i(10, 10, 630, 446)  # of a scene, which is 640x480
 const FOLDER := "res://data/menu/"
-const BLEND := 0.3  # seconds from the original's pixels to the painted ones
+const BLEND := 0.3  # seconds from the original's pixels to the painted ones, when that took too long
+const KEPT := "user://towns"
+const VERSION := 1  # another number, and all are made again
 const KEEP := 12  # pictures
 
 static var painter: Painter  # null: towns stay as they are painted in the original
@@ -35,6 +37,7 @@ class Picture:
 	var used := 0
 	var task := -1
 	var job: Painter.Job
+	var file := ""  # where it is kept
 	var waiting: Array[WeakRef] = []  # what has to be drawn again
 
 	func show(on: CanvasItem) -> void:
@@ -73,7 +76,7 @@ static func draw(on: CanvasItem, at: Vector2, name: String, shadow := true) -> b
 		on.draw_style_box(_shadow, Rect2(at + Vector2(2.5, 2.5), SIZE).grow(-1))
 	var inside := Rect2(at, SIZE).grow(-WOOD + 0.3)
 	var shown := (Time.get_ticks_msec() - picture.since) / 1000.0 / BLEND
-	if picture.before and shown < 1:
+	if picture.before and shown < 1 and not Curtain.closed:
 		on.draw_texture_rect(picture.before, inside, false)
 		on.queue_redraw.call_deferred()
 	else:
@@ -103,9 +106,31 @@ static func want(name: String) -> bool:
 			var path := shared.path if shared else ""
 			picture.task = WorkerThreadPool.add_task(func() -> void:
 				var place := _place(path, TOWNS[town])
-				_got.call_deferred(picture, _under_sky(place) if place else null, place))
+				if place:
+					picture.file = Kept.file_of(KEPT, VERSION, name, place.get_data())
+				var painted := Kept.read(picture.file, PICTURE) if place else null
+				if painted == null and place:
+					painted = _from_place(TOWNS[town])
+					if painted:
+						Kept.write(painted, picture.file)
+				if painted:
+					painted.generate_mipmaps()
+					_got.call_deferred(picture, Files.upload(painted), null)
+				else:
+					_got.call_deferred(picture, Files.upload(_under_sky(place)) if place else null, place))
 	_pictures[name].used = _clock
 	return _pictures[name].texture != null
+
+
+## Whether the original's would be seen somewhere now, but not for long. See curtain.gd.
+static func waits() -> bool:
+	for picture: Picture in _pictures.values():
+		if picture.task != -1 or picture.job:
+			for one in picture.waiting:
+				var on: CanvasItem = one.get_ref()
+				if on and on.is_visible_in_tree():
+					return true
+	return false
 
 
 ## Lets go of everything, for example when "New graphics" is switched off.
@@ -151,7 +176,10 @@ static func _got(picture: Picture, texture: Texture2D, place: Image) -> void:
 		picture.job.finished.connect(func() -> void:
 			var painted := picture.job.image
 			picture.job = null
-			picture.task = WorkerThreadPool.add_task(func() -> void: _got.call_deferred(picture, _under_sky(painted), null)))
+			picture.task = WorkerThreadPool.add_task(func() -> void:
+				var small := _under_sky(painted)
+				Kept.write(small, picture.file)
+				_got.call_deferred(picture, Files.upload(small), null)))
 	picture.again()
 
 
@@ -188,11 +216,18 @@ static func _place(path: String, scene: int) -> Image:
 	return place
 
 
-static func _under_sky(place: Image) -> Texture2D:
+## The same from its large painting (new_places.gd), if that was made already.
+static func _from_place(scene: int) -> Image:
+	var file := Kept.find(NewPlaces.FOLDER, NewPlaces.VERSION, "%02d" % scene)
+	var whole := Kept.read(file, NewPlaces.SIZE * Painter.SCALE) if file else null
+	return _under_sky(whole.get_region(Rect2i(PART.position * Painter.SCALE, PART.size * Painter.SCALE))) if whole else null
+
+
+static func _under_sky(place: Image) -> Image:
 	var sky: Image = (load(FOLDER + "town_sky.webp") as Image).duplicate()
 	sky.convert(Image.FORMAT_RGBA8)
 	var small: Image = place.duplicate()
 	small.resize(PICTURE.x, PICTURE.y, Image.INTERPOLATE_LANCZOS if place.get_width() > PICTURE.x else Image.INTERPOLATE_CUBIC)
 	sky.blend_rect(small, Rect2i(Vector2i.ZERO, PICTURE), Vector2i.ZERO)
 	sky.generate_mipmaps()
-	return Files.upload(sky)
+	return sky

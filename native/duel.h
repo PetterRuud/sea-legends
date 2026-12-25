@@ -67,6 +67,7 @@ public:
 	}
 	void remove() { if (!hooked_) return; for (auto &h : HOOKS) memcpy(&m.mem[S + h.at], h.was.data(), h.was.size()); hooked_ = false; }
 	void reset() { hooked_ = left_out_ = ready_ = false; view_.on = 0; old_ = true; replaced_ = m.ms(); insert(); } // after the memory was replaced
+	bool fights() const { return get<u32>(S + HERO) != 0; }
 	bool waits() const { return old_ && hooked_ && art_ & FIGHT && m.ms() - replaced_ < 500 && get<u32>(S + HERO); } // a snapshot has the original's picture, which is not to be seen: the next one comes soon
 	void ready(bool on) { if (ready_ && !on) settle(), view_.out = 0; ready_ = on; } // whether there is a new picture of this fight; without it the original's is drawn, but told all the same
 	void art(u32 views) { const bool off = art_ & FIGHT && !(views & FIGHT); art_ = views; if (off) settle(), view_.on = 0; }

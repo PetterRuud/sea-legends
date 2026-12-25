@@ -10,9 +10,10 @@ class Places {
 public:
 	// wanted: the place the game is in, -1 at sea; its colour numbers are needed. number: the one that is seen, or -1. bright: 256, less while the picture fades.
 	// front: for each of the 640x480 pixels 1 where something is in front of it. coming: the weather of the next place, once it is known.
-	// thing: which of the things that may lie there is seen, or -1; it is not in front.
-	struct View { int wanted = -1, number = -1, hour = 0, weather = 0, bright = 256, coming = 0, thing = -1; std::vector<u8> front; };
-	static constexpr size_t MOST = 8; // places that are kept
+	// thing: which of the things that may lie there is seen, or -1; it is not in front. sign: x, y, width and height of the scroll with a name, if there is one, and paper: its colour, 256 by day; it
+	// is not in front either, see papers.h.
+	struct View { int wanted = -1, number = -1, hour = 0, weather = 0, bright = 256, coming = 0, thing = -1, sign[4] = {}, paper[3] = { 256, 256, 256 }; std::vector<u8> front; };
+	static constexpr size_t MOST = 12; // places that are kept: those seen last, and more than new_places.gd keeps, as it only adds a place again that it has let go
 
 	bool on = false, changed = false; // changed: since somebody last put this back
 	void set(bool to) { on = to; changed = true; kept_.clear(); }
@@ -33,9 +34,9 @@ public:
 	}
 	// px: the picture without the text and the people with new pictures; ink: 1 where text was; stays: 1 for a person who is still there.
 	void look(const std::vector<u8> &px, const std::vector<u8> &ink, const std::vector<u8> &stays, View &v) {
-		v.number = v.thing = -1; v.front.clear(); if (!on || px.size() != W * H) return; const Place *best = nullptr; int most = LEAST - 1;
-		for (auto &p : kept_) { int fits = 0; for (int i = 0; i < ACROSS * DOWN; i++) if (p.tells[i]) { int wrong = 0; each(i, [&](int at) { wrong += p.px[at] && px[at] != p.px[at]; }); fits += wrong <= S * S / 20; } if (fits > most) most = fits, best = &p; }
-		if (!best) return; std::vector<u8> own = best->px; const bool text = ink.size() == px.size(), people = stays.size() == px.size();
+		v = {}; if (!on || px.size() != W * H) return; size_t best_at = kept_.size(); int most = LEAST - 1;
+		for (size_t k = 0; k < kept_.size(); k++) { const Place &p = kept_[k]; int fits = 0; for (int i = 0; i < ACROSS * DOWN; i++) if (p.tells[i]) { int wrong = 0; each(i, [&](int at) { wrong += p.px[at] && px[at] != p.px[at]; }); fits += wrong <= S * S / 20; } if (fits > most) most = fits, best_at = k; }
+		if (best_at == kept_.size()) return; std::rotate(kept_.begin(), kept_.begin() + best_at, kept_.begin() + best_at + 1); const Place *best = &kept_.front(); std::vector<u8> own = best->px; const bool text = ink.size() == px.size(), people = stays.size() == px.size();
 		int whole = 0; for (size_t i = 0; i < best->things.size(); i++) { const Thing &t = best->things[i]; int fits = 0, not_ = 0; t.each([&](int at, u8 c) { if (!(text && ink[at])) (px[at] == c ? fits : not_)++; }); if (fits > not_ && fits > whole) whole = fits, v.thing = (int)i; }
 		if (v.thing >= 0) best->things[v.thing].each([&](int at, u8 c) { own[at] = c; });
 		// The sky of some windows is one colour. The most common one of what lies in front (a sign that hangs before the window too) is not it.

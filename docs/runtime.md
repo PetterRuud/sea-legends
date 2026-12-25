@@ -69,7 +69,7 @@ The game's thread must do little, above all while the game only waits, and still
   soft colours would get steps, not the instruments and the boards of the menus. (In the buffers above they need as much as the others.) Both sides must be a multiple of 4, or the engine doubles a row in the middle: `art/deck.py` adds
   one below.
 - The pictures of the ships and of the land (`SubViewport`) are 64x64 while nobody sees them.
-- Nothing may ask the card for anything (`get_image`, `surface_get_arrays`): everything waits for it. So the places of the lanterns are written down in
+- Nothing may ask the card for anything (`get_image`, `surface_get_arrays`): everything waits for it. Only the curtain does (below), once each time it closes. So the places of the lanterns are written down in
   `new_ships.gd`.
 - Shaders are only compiled when they are first used. `game.gd` does that for all of them after the start, one every four pictures, and keeps them. What the card itself needs
   for them is made in the background, but only once something is there that uses them, and the first picture waits for it. So ships and land stand there for some pictures with a
@@ -144,7 +144,8 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   - The sea (`shaders/sea.gdshader`) is a grid over the same heights, seen from the same place, but smooth between them. Twelve small waves,
     what they mirror, light and foam are made in the shader. Waves smaller than a pixel are left out, or the distance would flicker.
     When the eye is hardly above a wave, the grid goes on nearer to it (`nearer`), or the sky would show below the sea.
-  - A snapshot made at sea has a hole where the new sea is. After it is loaded, the last picture stays until the game has drawn a new one, half a second at most (`Wide::waits`).
+  - A snapshot made at sea has a hole where the new sea is, or the original's sea, ships and chart. After it is loaded, the last picture stays until the game has drawn a new one, half a second at most
+    (`Wide::waits`, `Papers::waits`).
   - The clouds are pictures of the whole horizon, 360 x 45 degrees, for four kinds of weather, made by `art/sky.py`; nothing in them is
     from the original. They hold how much cloud there is, how far away, and how it is lit from eight places of the sun, so one picture works for
     all hours. Colours by the hour are in `new_sky.gd`.
@@ -336,6 +337,30 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
   places and drawn in Quintessential (`game/src/new_words.gd`), below everything else, so that a dialog covers them.
 - Not replaced: words that are part of other pictures.
 
+### Never the original first
+
+Where there is something new, the original's is not to be seen before it, not for one frame. New pictures have to be read (a file) or painted (once on each computer), and a picture of the library
+is made before anybody can know what is on it. So:
+
+- `game/src/curtain.gd` lies in front of the picture, behind the messages and the menu. After everything has been prepared for a frame, but before it is drawn, it asks `_waits` in `game.gd` what of the
+  original would be seen now. If there is something, it shows what was in the window last until that has come; the game goes on behind it. Each of the new layers says so itself (`waits()`): something of its
+  own is on the screen, is not there yet and will come. What will never come (no new picture, a card that cannot paint) is not waited for.
+- After a change of the screen the library may not know for some pictures what it is. For up to 0.3 s that is waited for too ("unknown"), 1.5 s after a game was loaded, at sea up to 4 s, because before a battle or voyage the original
+  only shows a pattern. A dark picture hides nothing and is never waited for.
+- A layer that tells the library of something new (a person, a page, the instruments) calls `Curtain.ask()`: only the library's *next* picture is without the original's, so one is made at once (`look_again`)
+  and the curtain stays until it is there.
+- As long as it is closed the painter may take 30 ms of each frame, everything that is ready is shown without blending, and it opens after 4 s in any case (10 s for a sword fight, which has a hundred
+  paintings). Then the original's stays where something is missing, and the new one comes softly.
+- When the port's own menu has just gone (after a quick load, or when "New graphics" was switched on) the last picture of the window still has it. So the one before the menu is kept (`Curtain.before_menu`).
+- What was painted is kept (`game/src/kept.gd`): places, people, towns in their frames, the pale pictures of the menus, the ships of the map, the fencers and the icons with people, all in the player's folder,
+  about 65 MB. The name of a file has a version, and a hash of what it was made from. What is not there yet is painted ahead in quiet moments, with 40% of a frame's time: first what is near the place
+  one is in, then the men of the sword fights, then everything else. After 6 or 7 minutes in towns (M1 Pro) nothing is left. At sea, in
+  fights and during films nothing is painted ahead (`Painter.resting`), but for the two of the fight that is on.
+- Usual waits: 50 to 150 ms for a place, a page or a film whose pictures are kept, 1.3 s for a place that nobody has painted yet, up to 1.2 s for the first battle or voyage.
+- The game draws on the screen itself, line by line. A 640x480 picture that is not that of the look before, 8 ms ago, may be from the middle of that. It is only taken when it is the same twice, or after 6 looks
+  (`Machine::drawing`, only in the port, not in the headless player). A menu page with squares that are nothing known is left out for up to 8 looks (`Pages::unfinished`), as papers are.
+- To test it: let everything that is the original's have one colour (give `show_picture` other pixels) and look at every frame that is drawn.
+
 ### The map of a battle
 
 The map of F8 (0x690b0 opens it, 0x65170 draws it, 0x673f0 has its keys and mouse) is drawn anew on the whole window: `game/src/new_battle_map.gd`.
@@ -406,12 +431,12 @@ if the game did not draw them, they would be missing in snapshots, which others 
   gives the names of all who are in the room, so that their portraits can be made before they speak.
 - `add_person` gives the library the original's picture, and `person_ready` says that there is a new one. Until then the original's stays.
 - `game/src/new_people.gd` reads the pictures from the player's own `PERSON.RES` and has them painted, once, in the colours of the day. A portrait's
-  head is cut out of its flat backdrop, which is then drawn as one colour, and gets the new frame. The hero always has the face of scene 45,
+  head is cut out of its flat backdrop, which is then drawn as one colour, and gets the new frame. The paintings are kept in `user://people` (15 MB for all). The hero always has the face of scene 45,
   because in half of the other palettes it is brown and dull (`HERO_ALWAYS_BRIGHT`).
 - `game/data/people/<name>.webp` would be used instead of painting that picture. There are none so far.
 - `game/src/painter.gd` does the painting: a network that takes the dots of the 256 colours away, then the one of "Repainted" at half the size, and
   half of each. The first is that one trained further on paintings (`art/people_network.py`). It works a little in each frame, at most
-  a quarter of its time. On an M1 Pro a portrait takes the card 70 ms and is there after 0.2 s; four figures and five portraits take 1.6 s, the figures first.
+  a quarter of its time, 40% for what is needed later, and 30 ms while the curtain is closed for it. On an M1 Pro a portrait takes the card 70 ms and is there after 0.2 s; four figures and five portraits take 1.6 s, the figures first.
 - Where the card cannot do it, the original's people stay.
 
 ### The sword fight
@@ -420,7 +445,7 @@ The original draws the whole picture of a fight in one function (0x6fff0), once 
 out, but only once Godot has said that all of the new picture is there (`duel_ready`, again for every fight), and tells the numbers instead (`picture_duel`): the place, the hour and the
 weather, the camera, the picture, step, strength and stamina of both, and the men of both sides. The fight itself, its clock and its keys are not touched.
 The first step of a fight is still drawn by the original. It is not shown (`holds` in `new_duel.gd`): the picture before the fight stays and the game stands still until all is read,
-about 0.3 s. A snapshot has the original's picture too; after it is loaded nothing is shown until the next step (`Duel::waits`).
+about 0.3 s, and until the pictures of both men are painted, 8 s at most, if there was no time for that before. A snapshot has the original's picture too; after it is loaded nothing is shown until the next step (`Duel::waits`).
 
 - What the original draws over it later, a dialog or the pointer, is found as what has changed in the left out picture, and shown in front (`duel_front.gdshader`).
 - Before a snapshot or when the setting is turned off, the original's picture is drawn after all, so both are always whole.
@@ -498,7 +523,7 @@ The 74 still pictures of `SCENE.RES` that the game uses. The player's own painti
 people, and drawn under them with the sky of the port, the light of the hour, a little haze on far hills, and at night lit windows and candles.
 
 - `native/places.h` says which place is seen. The game draws it as always and nothing is changed. The number the game keeps at 0x14ed20 (0x56a80 draws it)
-  is where it is going; the old place stays in the picture for about a second after that. So the library compares the picture with those of the last eight places
+  is where it is going; the old place stays in the picture for about a second after that. So the library compares the picture with those of the last twelve places
   (`add_place`), in squares of 16x16 pixels, and needs 20 squares that fit. A page of a shop over it, a menu or the sea are no place.
 - Every pixel that is not as the place has it lies in front: signs with names, the pointer, people without a new picture. It stays as it is. Text and people with new pictures are taken out before. Behind letters is what is around them.
   The original's sky is a picture with the colours from 224, black, or in some rooms one colour for the hour, which is the one found most in the windows. A sign that covers such a window is not taken for it, because its colour is beside the window too.
@@ -512,11 +537,14 @@ people, and drawn under them with the sky of the port, the light of the hour, a 
   - `windows`: with a lamp behind them. The first number says up to how bright the panes are painted, below 0 from how bright on; the rest stays dark, as bars do.
   - `candles` that stand together: middle and reach of their light, how high the flames are, and where the wicks are. `panes`: windows of a room that the day shines through.
   - `dark`: how much of the night gets there. 1 outdoors and with candles, 0.62 in other rooms. `things`: see above.
-- `game/src/new_places.gd` reads the place from the player's own `SCENE.RES` in a thread and shows it at once in the new light. The painter makes it four times as large
-  when the people are done, and it is blended in; it begins as soon as the game is on its way to the place. It is kept as a WebP of about 0.6 MB in `user://places` (all 74: about 45 MB), named after its version, number and content.
+- `game/src/new_places.gd` reads the place from the player's own `SCENE.RES` in a thread and could show it at once in the new light. The painter makes it four times as large
+  when the people are done; it begins as soon as the game is on its way to the place, or long before in a quiet moment. It is kept as a WebP of about 0.6 MB in `user://places` (all 74: about 45 MB), named after its version, number and content.
   Three paintings stay in memory, 26 MB each.
+- The scroll with the hour and the name of a way out is the one of the map of the sea, and so is the new one. The game remembers where it has drawn the last one (0xce238), the picture says whether it is still
+  there (`Papers::sign`). It is as bright as its colour in the palette.
 - `game/shaders/place_light.gdshaderinc` is the light, for the place and for the figures: outdoors the colours of `new_sky.gd`, warm on what is bright and that of the sky on
-  what is dark; closed rooms get only a little darker at night, less without candles. Portraits keep the light of the original.
+  what is dark; closed rooms get only a little darker at night, less without candles. Portraits keep the light of the original,
+  but not all of its deep blue from three to six in the morning (`NewPeople.calm`).
 - Without a painter the original's painting stays, in the same light. The water of harbours is part of the painting and stands still.
 
 ### Papers and maps
@@ -535,13 +563,13 @@ The letter, the ship's log, the book at the start, the treasure maps, the two ma
   and the date, so our land lies over the new sky, sea and ship. The way is that of the original, drawn as a line. The original's chart is only left out when ours is read
   (`set_voyages`). The date stands in the lower right corner of the window, however wide that is.
 - `game/src/new_papers.gd` draws it all. The pictures are in `game/data/papers`, at 4.5 pixels for one of the original's 640x480, 16:9; `<name>_sides` has the rest up to 2.4:1 and is only read for
-  such a window. A page is shown when all its files are there, until then the original's. They are read in threads,
+  such a window. A page is shown when all its files are there; until then the curtain is closed. They are read in threads,
   the letter, the log and the chart already when the icon, the map or the deck that leads to them is on the screen, and let go 30 seconds after they were last needed.
 - `art/papers.py` makes the papers; `art/papers_sea.gd` and `art/papers_ship.py` make the sea and the ship for the book at the start.
 - `art/sea_map.py` makes the maps: the coasts of Natural Earth and heights of ETOPO, bent by a table of numbers so that every coast is where the marks of the original
   expect it, and the marks. It prints where the lines of the degrees meet the frame, for `WEST` and `NORTH`: frame and numbers are drawn by Godot, because they go with the window.
 - The framed picture beside a town or one's own ship comes from `new_frames.gd`. Its number is that of `city00` to `city19`, or 100 and the kind of ship, from 1 in the order of `NewFrames.SHIPS`. Until it
-  is read the original's stays.
+  is read the curtain is closed.
 - `treasure_01.webp` to `_18.webp` are for trmap01 to 18 (15 and 17 are the same as 1). Where there is none, the original's map stays.
 
 ## Building

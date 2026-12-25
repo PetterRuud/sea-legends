@@ -8,7 +8,7 @@ extends Node
 const VERSION := 1
 const KEPT := "user://icons_with_people.bin"
 const STATES := 2  # normal and pressed
-const LAST := -1000  # as the priority of a painting
+const PRIORITY := -10  # of the paintings; they are needed for the first menu
 
 signal made
 
@@ -139,7 +139,7 @@ func _read_all(people_path: String, scenes_path: String) -> void:
 	for name_ in IconKit.PEOPLE:
 		if not _own.has(name_):
 			_pictures[name_] = NewPeople.Picture.new()
-			NewPeople.prepare(_pictures[name_], name_, name_, people, scenes)
+			NewPeople.prepare(_pictures[name_], name_, name_, people, scenes, true)
 
 
 func _paint_all() -> void:
@@ -149,7 +149,7 @@ func _paint_all() -> void:
 	if _painter == null:
 		return _work(_enlarge, _put_together)
 	for name_: String in _pictures:
-		var job := _painter.paint(_pictures[name_].source, LAST, true)
+		var job := _painter.paint(_pictures[name_].source, PRIORITY, true)
 		_jobs[name_] = job
 		job.finished.connect(func() -> void:
 			_images[name_] = job.image

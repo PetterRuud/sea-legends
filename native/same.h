@@ -18,7 +18,7 @@ class Same {
 	void one(const People::Layer &v) { auto &[a, b, c, d, e, f, g, h, i] = v; all(a, b, c, d, e, f, g, h, i); }
 	void one(const People::Room &v) { auto &[a, b, c, d] = v; all(a, b, c, d); }
 	void one(const Pages::View &v) { auto &[a, b, c, d, e, f, g, h, i] = v; all(a, b, c, d, e, f, g, h, i); }
-	void one(const Places::View &v) { auto &[a, b, c, d, e, f, g, h] = v; all(a, b, c, d, e, f, g, h); }
+	void one(const Places::View &v) { auto &[a, b, c, d, e, f, g, h, i, j] = v; all(a, b, c, d, e, f, g, h, i, j); }
 	void one(const Machine::FilmView &v) { auto &[a, b, c] = v; all(a, b, c); }
 	void one(const BattleMap<Machine>::View &v) { auto &[a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, w, x, y, z, a1, b1, c1, d1, e1] = v; all(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, w, x, y, z, a1, b1, c1, d1, e1); }
 	void one(const std::shared_ptr<const Papers<Machine>::Page> &v) { all(!v); if (v) { auto &[a, b, c, d, e, f, g, h] = *v; all(a, b, c, d, e, f, g, h); } }

@@ -94,6 +94,8 @@ public:
 	fs::path cd_place; // where the CD is, for others that read it
 	void set_light(float r, float g, float b) { std::lock_guard<std::mutex> l(lock_); light_[0] = r; light_[1] = g; light_[2] = b; } // comes with every picture of the screen, so it does not wait for the machine
 	std::vector<u8> snapshot() { std::lock_guard<Turns> l(machine_lock_); return running ? machine->snapshot() : std::vector<u8>(); }
+	// Makes the newest picture again, for what the library was told since then; also while the game is paused. One that nobody has taken yet is not right any more.
+	void look_again() { std::lock_guard<Turns> l(machine_lock_); if (!running) return; next_picture_ = 0; handed_ = -1e9; more_ = 0; { std::lock_guard<std::mutex> n(lock_); fresh_ = false; } try { show(); } catch (std::exception &) { } }
 	// Returns an error text, or nothing.
 	std::string resume(std::vector<u8> d) {
 		std::lock_guard<Turns> l(machine_lock_); if (!running) return "The game is not running.";
@@ -110,7 +112,7 @@ private:
 	// pictures, and then now and then, for those that waited for something else.
 	Same same_; int more_ = 0; double handed_ = -1e9; std::vector<u8> next_px_;
 	bool wanted(bool other) { const double now = machine->ms(), since = now - handed_; if (other) more_ = 3; else if (since >= 0 && since < (more_ ? 14 : 250)) return false; else if (more_) more_--; handed_ = now; return true; }
-	void show() { int w, h; bool other; next_picture_ = std::max(next_picture_, machine->ms() - LOOK / 2) + LOOK; if (!machine->picture(px_, w, h, &other)) return; next_deck_ = machine->deck(next_front_); const auto fight = machine->fight(next_fight_front_); auto film = machine->film();
+	void show() { int w, h; bool other; next_picture_ = std::max(next_picture_, machine->ms() - LOOK / 2) + LOOK; machine->patient = machine->people.on; if (!machine->picture(px_, w, h, &other)) return; next_deck_ = machine->deck(next_front_); const auto fight = machine->fight(next_fight_front_); auto film = machine->film();
 		if (!same_(w, h, machine->taken, machine->written, machine->room, machine->page, machine->place, next_deck_, next_front_, fight, next_fight_front_, film, machine->pointer, machine->target, machine->battle_map.view, machine->papers.page)) other = true; if (!wanted(other)) return; next_px_ = px_;
 		auto sea = std::make_unique<Machine::Sea>(machine->sea); std::lock_guard<std::mutex> l(lock_); if (sea) motion_.take(*sea, next_deck_.view, machine->ms()); sea_.swap(sea); film_ = std::move(film); pointer_ = machine->pointer; target_ = machine->target; map_ = machine->battle_map.view; paper_ = machine->papers.page; rgba_.swap(next_px_); icons_.swap(machine->taken); texts_.swap(machine->written); std::swap(room_, machine->room); std::swap(page_, machine->page); std::swap(place_, machine->place); deck_ = next_deck_; front_.swap(next_front_); fight_ = fight; fight_front_.swap(next_fight_front_); w_ = w; h_ = h; fresh_ = true; }
 	void loop() {

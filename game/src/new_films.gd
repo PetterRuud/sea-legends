@@ -104,6 +104,11 @@ func covers() -> bool:
 	return _picture.visible or _draw_new and (_book.visible or _credits.visible)
 
 
+## Whether the original's picture would be seen now, but not for long. See curtain.gd.
+func waits() -> bool:
+	return _draw_new and film != "" and not covers() and (facts.is_empty() or count() > 0)
+
+
 ## Takes what picture_film() of the library says about the newest picture.
 func show_film(said: String) -> void:
 	var words := said.split(" ")

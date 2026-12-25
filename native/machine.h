@@ -133,27 +133,31 @@ public:
 	BattleMap<Machine> battle_map{ *this }; // see battle_map.h
 	Moments<Machine> moments{ *this }; Deadline<Machine> deadline{ *this }; Repairs<Machine> repairs{ *this }; Scripts<Machine> scripts_{ *this };
 	Icons icons; std::vector<Icons::Hit> taken; Texts texts; std::vector<Written> written; People people; People::Room room; Pages pages; Pages::View page; Places places; Places::View place; Papers<Machine> papers{ *this }; // what was taken out of the last picture
+	bool patient = false; // whether a picture that the game is still at work on is not to be seen, see drawing()
 	// Takes the icons, the text and the people out of a picture. Without the pointer, which the game draws over them, nothing is hidden, and nothing changes while it moves.
 	void replace(std::vector<u8> &px, int w, int h) {
 		taken.clear(); written.clear(); room = {}; page = {}; place = {}; const bool other = icons.on() || texts.on() || people.on || pages.on() || places.on; papers.page = nullptr; if (battle_map.view.on && (w != 640 || h != 480)) battle_map.take(px, w, h, std::vector<Covered>(), pal_); if (w != 640 || h != 480 || (!other && !battle_map.wanted())) return;
 		std::vector<Covered> pointer = lift(px, w, h); battle_map.take(px, w, h, pointer, pal_);
 		const u64 mark = people.on ? people.mark(mem, SHIFT) : 0;
-		if (px != seen_ || memcmp(seen_pal_, pal_, 768) || icons.changed || texts.changed || people.changed || pages.changed || places.changed || papers.changed || mark != seen_mark_) {
+		const bool told = icons.changed || texts.changed || people.changed || pages.changed || places.changed || papers.changed, coloured = memcmp(seen_pal_, pal_, 768), half = patient && drawing(px, coloured); held_ = half && told;
+		if (!half && (px != seen_ || coloured || told || mark != seen_mark_)) {
 			const bool all = icons.on() && texts.on(); papers.changed |= icons.changed; if (all) papers.find(px, icons); papers.changed = false; std::vector<Icons::Hit> icons_before; std::vector<Written> texts_before; if (seen_paper_) icons_before = seen_taken_, texts_before = seen_written_; papers.page = seen_paper_;
+			struct { std::vector<u8> rest; std::vector<Icons::Hit> taken; std::vector<Written> written; People::Room room; Pages::View page; } last; const bool had_page = seen_page_.page >= 0; if (had_page) last = { rest_, seen_taken_, seen_written_, seen_room_, seen_page_ };
 			seen_ = px; memcpy(seen_pal_, pal_, 768); icons.changed = texts.changed = false; seen_taken_ = icons.take(px, w, h, pal_); seen_written_ = texts.take(px, w, h, icons, pal_);
 			seen_mark_ = mark; people.changed = false; people.take(px, seen_, texts.ink(), mem, SHIFT, pal_, seen_room_);
 			if (all && !papers.take(px, pal_)) seen_.clear(), seen_taken_ = std::move(icons_before), seen_written_ = std::move(texts_before); // the picture before stays a moment
+			else if (rest_ = px, pages.changed = false, seen_page_ = pages.take(px, seen_, seen_taken_, texts.ink(), pal_); pages.unfinished(seen_page_, had_page))
+				seen_.clear(), rest_ = std::move(last.rest), seen_taken_ = std::move(last.taken), seen_written_ = std::move(last.written), seen_room_ = std::move(last.room), seen_page_ = std::move(last.page); // so does this one
 			else {
-				rest_ = px; pages.changed = false; seen_page_ = pages.take(px, seen_, seen_taken_, texts.ink(), pal_);
 				for (auto &m : seen_page_.marks) if (m.id < Pages::WORDS) seen_written_.erase(std::remove_if(seen_written_.begin(), seen_written_.end(), [&](const Written &t) { const int x = t.x + t.w / 2, y = t.y + t.h / 2; return x >= m.x && y >= m.y && x < m.x + m.w && y < m.y + m.h; }), seen_written_.end());
 				for (auto &b : seen_page_.boxes) if (b.id >= Pages::LIGHT_WOOD) for (int c : { 17, 1 }) for (auto &t : texts.tight(px, w, b.x + 8, b.x + b.w - 12, b.y + 8, b.y + b.h - 8, c, pal_)) Pages::written(t.x, t.y, t.w, t.h, t.colour, t.shade, px, seen_page_), seen_written_.push_back(t);
 				if (seen_page_.page >= 0 && seen_page_.boxes.empty()) before_box_ = seen_, before_taken_ = seen_taken_, before_written_ = seen_written_;
 				else if (seen_page_.page >= 0 && !before_box_.empty() && Pages::beside(seen_, before_box_, seen_page_)) Pages::cut<0>(seen_, before_box_, seen_page_, before_taken_, seen_taken_), Pages::cut<Texts::M>(seen_, before_box_, seen_page_, before_written_, seen_written_);
-				places.changed = false; places.look(px, texts.ink(), people.staying(seen_room_), seen_place_);
+				places.changed = false; places.look(px, texts.ink(), people.staying(seen_room_), seen_place_); papers.sign(px, texts.ink(), seen_place_.sign, seen_place_.front);
 			}
 			seen_paper_ = all ? papers.page : nullptr;
 		}
-		px = rest_; taken = seen_taken_; written = seen_written_; room = seen_room_; page = seen_page_; if (places.on) place = seen_place_, place.wanted = Places::wanted(mem, SHIFT), place.bright = Places::bright(mem, SHIFT, pal_), places.clock(mem, SHIFT, place); page.language = std::clamp((int)rd<s16>(SHIFT + 0x128f98), 0, 2); if (page.on()) for (auto &c : pointer) page.front[c.y * w + c.x] = 1;
+		px = rest_; taken = seen_taken_; written = seen_written_; room = seen_room_; page = seen_page_; if (places.on) place = seen_place_, std::generate(place.paper, place.paper + 3, [&, k = 0]() mutable { return papers.paper(pal_, k++); }), place.wanted = Places::wanted(mem, SHIFT), place.bright = Places::bright(mem, SHIFT, pal_), places.clock(mem, SHIFT, place); page.language = std::clamp((int)rd<s16>(SHIFT + 0x128f98), 0, 2); if (page.on()) for (auto &c : pointer) page.front[c.y * w + c.x] = 1;
 		auto cover = [&](std::vector<u8> &front, int x, int y, int pw, int ph) { for (auto &c : pointer) if (c.x >= x && c.y >= y && c.x < x + pw && c.y < y + ph) front[(c.y - y) * pw + c.x - x] = 1; };
 		for (auto &t : taken) cover(t.front, t.x, t.y, t.w, t.h);
 		for (auto &t : written) cover(t.front, t.x - Texts::M, t.y - Texts::M, t.w + 2 * Texts::M, t.h + 2 * Texts::M);
@@ -169,8 +173,8 @@ public:
 	// The picture as RGBA. Returns false while the screen is in text mode. other: whether the pixels, the sky or the sea are not those of the last call; if they are, rgba and sea stay as they are,
 	// and else only the rows that are not are done again, so rgba has to be the same each time.
 	bool picture(std::vector<u8> &rgba, int &w, int &h, bool *other = nullptr) {
-		const bool world = mode_ == 0x13 && !planar_; if (world && (wide_.waits(vram_.data()) || duel_.waits())) return false; std::vector<u8> px, own; if (!indices(px, w, h)) return false; const u32 drawn = world ? wide_.drawn() : 0; if (drawn) own = px;
-		point(px, w, h); replace(px, w, h); target = texts.on() && w == 640 && h == 480 && (pointer.shape >= 0 || !pointers.on()) ? hover.look(mx_, my_, mb_ != 0) : Target(); if (battle_map.view.on) pointer.x += battle_map.by(); if (world) wide_.blue(screen(), px, w), papers.voyage(vram_.data(), pal_);
+		const bool world = mode_ == 0x13 && !planar_; if (world && (duel_.fights() ? duel_.waits() : wide_.waits(vram_.data()) || papers.waits())) return false; std::vector<u8> px, own; if (!indices(px, w, h)) return false; const u32 drawn = world ? wide_.drawn() : 0; if (drawn) own = px;
+		point(px, w, h); held_ = false; replace(px, w, h); if (held_) return false; target = texts.on() && w == 640 && h == 480 && (pointer.shape >= 0 || !pointers.on()) ? hover.look(mx_, my_, mb_ != 0) : Target(); if (battle_map.view.on) pointer.x += battle_map.by(); if (world) wide_.blue(screen(), px, w), papers.voyage(vram_.data(), pal_);
 		const size_t row = w, size = row * h; Last &l = last_; const bool kept = other && rgba.size() == size * 4 && l.px.size() == size && l.w == w && !memcmp(l.pal, pal_, sizeof pal_);
 		if (other) *other = !kept || drawn != l.drawn || (drawn && memcmp(l.light, light_, sizeof light_)) || own != l.own || px != l.px; if (other && !*other) return true;
 		rgba.resize(size * 4); u32 pal[256]; for (int i = 0; i < 256; i++) { u8 c[4]; for (int k = 0; k < 3; k++) c[k] = (u8)(pal_[3 * i + k] * 255 / 63); c[3] = 255; memcpy(&pal[i], c, 4); }
@@ -275,6 +279,13 @@ private:
 	void enter(Vector v) {
 		push(flags()); push(sel[CS]); push(eip); intf = false; load_seg(CS, v.sel); eip = v.off;
 	}
+	// Whether the game is still at work on this picture, as it draws a text or a glass from top to bottom: it is not that of the look before. Then the picture before stays, but not for long.
+	// If something new was told meanwhile that one is not right either, and there is none (held_).
+	bool drawing(const std::vector<u8> &px, bool coloured) {
+		const bool same = px == looked_, again = same && ms() < looked_at_ + 1; if (!same) looked_ = px; if (!again) looked_at_ = ms();
+		if (coloured || rest_.size() != px.size() || (same && !again) || (again && !patience_) || patience_ >= 6) { patience_ = 0; return false; } patience_++; return true;
+	}
+	std::vector<u8> looked_; double looked_at_ = 0; int patience_ = 0; bool held_ = false;
 	std::vector<u8> seen_, rest_; u8 seen_pal_[768] = {}; std::vector<Icons::Hit> seen_taken_; std::vector<Written> seen_written_; People::Room seen_room_; Pages::View seen_page_; std::vector<u8> before_box_; std::vector<Icons::Hit> before_taken_; std::vector<Written> before_written_; Places::View seen_place_; std::shared_ptr<const Papers<Machine>::Page> seen_paper_; u64 seen_mark_ = 0; // the last picture without the pointer, and what came of it
 	// Puts back what is behind the pointer. The game keeps its place, its picture and the part of the screen it covers. Nothing is done when they do not fit the picture.
 	struct Covered { int x, y; u8 colour; };

@@ -55,6 +55,12 @@ public:
 		find_ways(was, out, v); find_marks(was, v); find_upright(was, v); return v;
 	}
 
+	// The game draws a page on the screen itself, line by line. Whether it is just doing that: more squares of it than before are nothing that is known. Not for long, as there may be something that nobody knows.
+	bool unfinished(const View &v, bool before) {
+		int n = 0; if (v.page >= 0) for (int y = 0; y < 480; y += 8) for (int x = 0; x < 640; x += 8) { int in = 0; for (int i = 0; i < 64; i++) in += v.front[(y + i / 8) * 640 + x + i % 8]; n += in >= 48; } // wood is like wood here and there
+		if (before && n > unknown_ && held_ < 8) { held_++; return true; } unknown_ = n; held_ = 0; return false;
+	}
+
 	// Icons and text that a box covers partly: what they are is known from the picture before it was opened (then), if the rest of them is the same now. M: how many
 	// pixels more their front has on all sides.
 	template <int M, class T> static void cut(const std::vector<u8> &now, const std::vector<u8> &then, View &v, const std::vector<T> &from, std::vector<T> &to) {
@@ -73,6 +79,7 @@ public:
 	static void written(int x, int y, int w, int h, int colour, int shade, const std::vector<u8> &px, View &v) { for (int i = x; i <= std::min(639, x + w); i++) { int n = 0; for (int j = y; j < y + h; j++) n += px[j * 640 + i] == colour; if (n > h - 3) continue; for (int j = y; j <= std::min(479, y + h); j++) if (const int o = j * 640 + i; px[o] == colour || px[o] == shade) v.front[o] = 0; } } // not the cursor
 
 private:
+	int unknown_ = 0, held_ = 0;
 	struct Part { int kind, id, x, y, w, h; std::vector<u8> px; std::vector<std::pair<int, u8>> edge; }; struct Anchor { u32 key; int part, x, y; bool operator<(const Anchor &o) const { return key < o.key; } };
 	std::vector<Part> parts_; std::vector<Anchor> anchors_; std::vector<std::pair<int, int>> small_; std::vector<u8> filter_; u8 colours_[768] = {};
 	static u32 hash(u32 k) { return k * 2654435761u >> 16; }
@@ -87,7 +94,7 @@ private:
 	// The page without the boxes. Page 0 has two halves, the others are one picture.
 	void lay(const std::vector<u8> &a, View &v, std::vector<u8> &b) const {
 		int most = 0, all; const Part *best = nullptr;
-		for (auto &p : parts_) if (p.kind == PAGE) { int n = same(a, p, 0, 0, 5, &all); if (n > most && n * 5 > all) most = n, best = &p; } // a fifth is enough: much may lie in front
+		for (auto &p : parts_) if (p.kind == PAGE) { int n = same(a, p, 0, 0, 5, &all); if (n > most && n * 8 > all) most = n, best = &p; } // an eighth is enough: the pictures of both halves cover three quarters, and much may lie in front
 		if (!best) return;
 		v.page = best->id; b = best->px; if (v.page) return;
 		for (int half = 0; half < 2; half++) { const Part *rim = nullptr; most = -1; for (auto &p : parts_) if (p.kind == RIM && p.id >> 1 == half) { int n = 0; for (auto &e : p.edge) n += a[e.first] == e.second; if (n > most) most = n, rim = &p; } if (rim) v.chosen[half] = rim->id & 1, put(b, *rim, rim->x, rim->y); }

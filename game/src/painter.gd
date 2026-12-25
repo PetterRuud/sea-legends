@@ -12,8 +12,11 @@ extends Node
 const PAINTING := "res://data/people/painting.bin"
 const SCALE := 4
 const SHARE := 0.25  # of the time of a frame
+const AHEAD := -400  # paintings with this priority or less are for later: only made while there is little else to draw, so they get more of it
+const SHARE_AHEAD := 0.4
 const LEAST := 2.0  # milliseconds a frame
-const MOST := 6.0
+const MOST := 7.0
+const HURRY := 30.0  # when nothing moves until a painting is there
 const SLOWEST := 12.0  # milliseconds for each 1000 pixels: a portrait would take ten seconds
 const TILE := 256  # what the networks do at once
 const EDGE := 20  # of it that the networks need around a part: how far they look, and 2 for making it smaller
@@ -24,7 +27,7 @@ const VERSIONS := ["copy", "mask", "spread", "halve", "blur", "finish"]
 
 class Job:
 	extends RefCounted
-	## `texture` is made; with mipmaps.
+	## `texture` is made; with mipmaps. It is not when the priority says that this is for later; `image` always is.
 	signal finished
 	var priority := 0  ## Highest first; may be changed while it waits.
 	var texture: ImageTexture
@@ -45,6 +48,7 @@ class Job:
 			finished.disconnect(one["callable"])
 
 
+var resting := false  ## nothing is painted for later now
 var _rd: RenderingDevice
 var _painting: Repaint
 var _drawing: Repaint
@@ -99,7 +103,11 @@ func paint(picture: Image, priority := 0, cut_out := false) -> Job:
 
 
 func is_idle() -> bool:
-	return _jobs.is_empty() and _reading.is_empty()
+	return _reading.is_empty() and _jobs.all(_rests)
+
+
+func _rests(job: Job) -> bool:
+	return resting and job.priority <= AHEAD
 
 
 func _process(delta: float) -> void:
@@ -109,6 +117,9 @@ func _process(delta: float) -> void:
 			job._task = WorkerThreadPool.add_task(_wrap.bind(job))
 		elif job._task != -1 and WorkerThreadPool.is_task_completed(job._task):
 			WorkerThreadPool.wait_for_task_completion(job._task)
+			if job.texture == null and job.priority > AHEAD:  # it is needed after all
+				job._task = WorkerThreadPool.add_task(_wrap.bind(job))
+				continue
 			_reading.erase(job)
 			if not job.cancelled:
 				job.finished.emit()
@@ -124,7 +135,8 @@ func _process(delta: float) -> void:
 				net.size = Vector2i.ZERO
 		return
 	_idle = 0.0
-	var budget := clampf(delta * 1000 * SHARE, LEAST, MOST)
+	var needed := _jobs.any(func(job: Job) -> bool: return job.priority > AHEAD)
+	var budget := HURRY if Curtain.closed and needed else clampf(delta * 1000 * (SHARE if needed else SHARE_AHEAD), LEAST, MOST)
 	var spent := 0.0
 	while spent < budget and not _jobs.is_empty():
 		if _inner.is_empty():
@@ -144,6 +156,8 @@ func _next() -> Job:
 			job._let_go()
 	var best: Job
 	for job in _jobs:
+		if _rests(job):
+			continue
 		if best == null or job.priority > best.priority or (job.priority == best.priority and job._number < best._number):
 			best = job
 	return best
@@ -265,11 +279,14 @@ static func _fetched(data: PackedByteArray, job: Job) -> void:
 	job._pixels = data
 
 
-## The smaller sizes of the picture take a while, so another thread makes them.
+## The smaller sizes of the picture take a while, so another thread makes them. What is for later needs no texture yet.
 static func _wrap(job: Job) -> void:
-	var size := job._source.get_size() * SCALE
-	job.image = Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, job._pixels)
-	job._pixels.clear()
+	if job.image == null:
+		var size := job._source.get_size() * SCALE
+		job.image = Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, job._pixels)
+		job._pixels.clear()
+	if job.priority <= AHEAD:
+		return
 	var small: Image = job.image.duplicate()
 	small.generate_mipmaps()
 	job.texture = Files.upload(small)

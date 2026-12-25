@@ -93,11 +93,13 @@ var _game: Object
 var _painter: Painter  # null if this computer cannot
 var _ships: Texture2D
 var _ships_job: Painter.Job
+var _saving := -1  # the task that keeps them
 var _coming: Files
 var _files: Dictionary[String, Texture2D] = {}
 var _told := PackedInt32Array()  # what the library said last
 var _anew := true  # nothing was shown before, or it was for another window
 var _more_told := -1
+var _coming_soon := false  # what is missing for the map that is open
 var _place := Vector2.ZERO  # what is shown now, which moves to what the original shows
 var _scale := 200.0
 var _sizes := PackedFloat32Array()
@@ -160,6 +162,9 @@ func _init(game: Object, painter: Painter) -> void:
 
 
 func _exit_tree() -> void:
+	if _saving != -1:
+		WorkerThreadPool.wait_for_task_completion(_saving)
+		_saving = -1
 	if _ships_job:
 		_ships_job.cancelled = true
 	_game.set_battle_map(-1)
@@ -215,19 +220,30 @@ func _make_ships() -> void:
 				colours[4 * k + 3] = 255
 		var one := Image.create_from_data(sprite.width, sprite.height, false, Image.FORMAT_RGBA8, colours)
 		sheet.blit_rect(one, Rect2i(Vector2i.ZERO, one.get_size()), Vector2i(i * SHIP_CELL, 0) + (Vector2i.ONE * SHIP_CELL - one.get_size()) / 2)
+	var file := Kept.file_of(NewPages.KEPT, 1, "ships", sheet.get_data())
+	var kept := Kept.read(file, sheet.get_size() * Painter.SCALE)
+	if kept:
+		kept.generate_mipmaps()
+		_use_painted(ImageTexture.create_from_image(kept))
+		return
 	if is_instance_valid(_painter):
 		_ships_job = _painter.paint(sheet, 0, true)
 		_ships_job.finished.connect(func() -> void:
-			_ships = _ships_job.texture
+			_use_painted(_ships_job.texture)
+			_saving = WorkerThreadPool.add_task(Kept.write.bind(_ships_job.image, file))
 			_ships_job = null
-			# The painter makes wood a little lighter and more orange.
-			(_at_sea.material as ShaderMaterial).set_shader_parameter("tone", Vector3(0.88, 0.85, 0.91))
-			(_at_sea.material as ShaderMaterial).set_shader_parameter("tone_more", Vector3(0.039, 0.055, 0.029))
 			_at_sea.queue_redraw())
 	var larger := sheet.duplicate() as Image
 	larger.resize(sheet.get_width() * Painter.SCALE, sheet.get_height() * Painter.SCALE, Image.INTERPOLATE_CUBIC)
 	larger.generate_mipmaps()
 	_ships = ImageTexture.create_from_image(larger)
+
+
+func _use_painted(ships: Texture2D) -> void:
+	_ships = ships
+	# The painter makes wood a little lighter and more orange.
+	(_at_sea.material as ShaderMaterial).set_shader_parameter("tone", Vector3(0.88, 0.85, 0.91))
+	(_at_sea.material as ShaderMaterial).set_shader_parameter("tone_more", Vector3(0.039, 0.055, 0.029))
 
 
 func _give_pictures(grain: Texture2D, way: Texture2D) -> void:
@@ -236,17 +252,24 @@ func _give_pictures(grain: Texture2D, way: Texture2D) -> void:
 	(_on_ground.material as ShaderMaterial).set_shader_parameter("way", way)
 
 
+## Whether the original's map would be seen now, but not for long. See curtain.gd.
+func waits() -> bool:
+	return _coming_soon or visible and _ships_job != null
+
+
 ## Takes what `picture_battle_map` of the library returned with the newest picture. Shows nothing, and so leaves the original's whole, until everything is ready.
 func show_map(data: PackedByteArray, in_battle: bool, icons: NewIcons, land: NewLand) -> void:
 	var loaded := _near(in_battle or not data.is_empty())
 	var numbers := PackedInt32Array()
 	var ready_now := false
 	var ground := {}
+	_coming_soon = false
 	if data:
 		numbers = data.slice(0, 4 * N.ALL).to_int32_array()
 		var things := data.slice(4 * N.ALL, 4 * (N.ALL + EACH * numbers[N.COUNT])).to_int32_array()
 		if numbers[N.LAND] >= 0 and land:
 			ground = land.ground_of(numbers[N.LAND], _on_land(things))
+		_coming_soon = not loaded or numbers[N.LAND] >= 0 and ground.is_empty()
 		ready_now = loaded and icons != null and (numbers[N.LAND] < 0 or ground) and _can_read(numbers, icons)
 		if ready_now:
 			_show(numbers, things, ground, icons, data)

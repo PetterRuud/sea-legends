@@ -13,6 +13,7 @@ const SIDE := 672 * SCALE  # and how much more there is on each side
 const TREASURE := Rect2(0, 0, 640, 480)
 const TREASURE_SIDE := 1152 * SCALE
 const KEEP := 30.0  # seconds that a picture stays after it was last needed
+const CHART := 3.0  # and that the chart of a voyage is needed after a moment at sea was loaded
 ## The page of the library, and the file of its picture.
 const PICTURES := {"letter": "letter", "shipslg": "log", "startscr": "start", "map0": "sea", "map1": "sea_plain", "voyage": "voyage"}
 ## Icons that lead to a page: while one is on the screen, the picture is read already.
@@ -73,6 +74,7 @@ var _game: Object
 var _icons: NewIcons  # which writes on the scrolls
 var _sky: NewSky  # whose light falls on the chart of a voyage
 var _people: NewPeople
+var _places: NewPlaces
 var _given := false
 var _last: PackedByteArray
 var _way := PackedVector2Array()
@@ -82,6 +84,7 @@ var _seen := Rect2()  # the part of the window that is to be filled
 var _textures := {}  # file -> texture, or null while it is read
 var _reader := Files.new()
 var _until := {}  # file -> when it may go
+var _chart_till := 0.0
 var _voyages := false  # whether the library leaves the original's chart out
 
 
@@ -173,11 +176,14 @@ func _tell_scrolls() -> void:
 	if not is_instance_valid(_icons):
 		return
 	var scrolls: Array[Rect2] = []
-	if visible:
+	var ink := INK * self_modulate
+	if is_instance_valid(_places) and _places.scroll.has_area():
+		scrolls.append(_places.scroll)
+		ink = INK * _places.scroll_light
+	elif visible:
 		for mark in marks:
 			if mark.kind == Kind.SCROLL:
 				scrolls.append(mark.part)
-	var ink := INK * self_modulate
 	if _icons.text.scrolls != scrolls or scrolls and _icons.text.ink != ink:
 		_icons.text.scrolls = scrolls
 		_icons.text.ink = ink
@@ -185,11 +191,13 @@ func _tell_scrolls() -> void:
 
 
 ## Takes what picture_paper() of the library returns.
-func show_paper(data: PackedByteArray, sky: NewSky, icons: NewIcons, people: NewPeople) -> void:
+func show_paper(data: PackedByteArray, sky: NewSky, icons: NewIcons, people: NewPeople, places: NewPlaces) -> void:
 	_sky = sky
 	_icons = icons
 	_people = people
+	_places = places
 	if data == _last:
+		_tell_scrolls()
 		return
 	_last = data
 	page = ""
@@ -232,6 +240,7 @@ func _process(_delta: float) -> void:
 		_given = true
 		if _data.is_empty() or not _game.set_papers(_data):
 			push_error("The papers and maps could not be prepared.")
+		Curtain.ask()
 	if page == "voyage" and is_instance_valid(_sky) and _sky.visible:  # there the days go by, and in the original's colours they do not
 		self_modulate = _sky.ship_light() * _sky.bright
 		self_modulate.a = 1
@@ -291,6 +300,17 @@ func _read_picture(file: String) -> void:
 		_reader.want([_path(file)], true)
 
 
+## Whether the original's paper would be seen now, but not for long. See curtain.gd.
+func waits() -> bool:
+	return not visible and (page != "" or not _given)
+
+
+## Whether the chart of a voyage is there. After a moment at sea was loaded: it may be one of a voyage, or one goes on in a moment.
+func has_chart() -> bool:
+	_chart_till = Time.get_ticks_msec() / 1000.0 + CHART
+	return _voyages
+
+
 ## Whether a voyage may begin.
 func leads_to_sea() -> bool:
 	return page.begins_with("map") or is_instance_valid(_people) and _people.has(BOATSWAIN)
@@ -310,7 +330,7 @@ func _look_after() -> void:
 		needed.append_array(_files("start"))  # these films end at the book
 	# A voyage begins from the map or the deck, or goes on when a battle has faded out. The original's chart is only left out when there is ours.
 	var chart := _files("voyage")
-	if leads_to_sea() or is_instance_valid(_sky) and _sky.visible and (_sky.is_outside() or _sky.bright < 1):
+	if now < _chart_till or leads_to_sea() or is_instance_valid(_sky) and _sky.visible and (_sky.is_outside() or _sky.bright < 1):
 		needed.append_array(chart)
 	for file in needed:
 		_until[file] = now + KEEP
@@ -319,6 +339,8 @@ func _look_after() -> void:
 	if here != _voyages:
 		_voyages = here
 		_game.set_voyages(here)
+		if here and now < _chart_till:
+			Curtain.ask()
 	for file: String in _textures.keys():
 		if _textures[file] == null:
 			if _reader.has(_path(file)):
@@ -437,7 +459,7 @@ func _draw_marks(from: Vector2) -> void:
 			Kind.BUTTON:
 				draw_texture_rect(NewIcons.picture(BUTTONS[what & 3], what >> 2), Rect2(at - Vector2(0.5, 0.5), Vector2(26, 26)), false)
 			Kind.SCROLL:
-				_draw_scroll(at, mark.part.size.y)
+				draw_scroll(self, _textures["marks"], at, mark.part.size.y)
 			Kind.FRAME:
 				_draw_shadow(Rect2(at, NewFrames.SIZE))
 				var number := what & 255
@@ -453,12 +475,12 @@ func _draw_shadow(part: Rect2) -> void:
 		draw_rect(Rect2(part.position + Vector2(3, 3), part.size).grow(2 - i * 0.7), Color(0, 0, 0, 0.09))
 
 
-## The rolled sheet for the text about a place. The upper and the lower part of its picture keep their size.
-func _draw_scroll(at: Vector2, high: float) -> void:
+## The rolled sheet for the text about a place, also for its name in a town. The upper and the lower part of its picture keep their size.
+static func draw_scroll(on: CanvasItem, marks_: Texture2D, at: Vector2, high: float) -> void:
 	var corner := at - Vector2(4.5, 4.5)
 	var middle := high - 40.5
 	for part: Array in [[0.0, 22.0, 0.0, 22.0], [22.0, middle, maxf(22, 86 - middle), minf(64, middle)], [22 + middle, 32.0, 86.0, 32.0]]:  # where it goes and how high, and from where
-		draw_texture_rect_region(_textures["marks"], Rect2(corner.x, corner.y + part[0], 1021 * SCALE, part[1]), Rect2(0, 376 + part[2] / SCALE, 1021, part[3] / SCALE))
+		on.draw_texture_rect_region(marks_, Rect2(corner.x, corner.y + part[0], 1021 * SCALE, part[1]), Rect2(0, 376 + part[2] / SCALE, 1021, part[3] / SCALE))
 
 
 func _draw_voyage(from: Vector2) -> void:

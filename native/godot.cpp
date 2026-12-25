@@ -79,6 +79,8 @@ const Method METHODS[] = {
 	{ "mouse", { INT, INT, INT }, NIL, [](Game &g, Args a, Ret) { g.p->mouse((int)as_int(a[0]), (int)as_int(a[1]), (int)as_int(a[2])); } },
 	// RGBA pixels of the newest picture; empty when nothing changed since the last call.
 	{ "take_picture", {}, BYTES, [](Game &g, Args, Ret r) { if (!g.px.empty()) g.before = g.px, g.old_w = g.w, g.old_h = g.h; bool ok = g.p->picture(g.px, g.w, g.h); size_t n = ok ? g.px.size() : 0; void *d = give_array<BYTES>(r, (s64)n); if (n) memcpy(d, g.px.data(), n); } },
+	// Makes that picture again at once, for example because there is a new person now who is to be left out; also while the game is paused.
+	{ "look_again", {}, NIL, [](Game &g, Args, Ret) { g.p->look_again(); } },
 	{ "picture_width", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.w); } }, { "picture_height", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.h); } },
 	// Where it differs from the picture taken before it: position and size of each part. Everything when the size is another.
 	{ "picture_changes", {}, VECTORS, [](Game &g, Args, Ret r) {
@@ -142,13 +144,13 @@ const Method METHODS[] = {
 	// New towns and rooms, see places.h: whether they are looked for at all, and the original's picture of one: the number in its name and its 640x480 colour numbers, and after them the things that may lie there.
 	{ "set_places", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->set_places(as_int(a[0]) != 0); } },
 	{ "add_place", { INT, BYTES }, INT, [](Game &g, Args a, Ret r) { give_int(r, g.p->add_place((int)as_int(a[0]), as_bytes(a[1]))); } },
-	// The place of the newest picture; empty when it is off. 11 numbers of 16 bits: the place the game is in (-1 at sea), that which is seen or -1, hour, weather, how bright the
-	// picture is while it fades, of 256, the weather that comes next, which thing lies there or -1, and position and size of the part that something is in front of; then for each pixel of that part 255 where it is so.
+	// The place of the newest picture; empty when it is off. 18 numbers of 16 bits: the place the game is in (-1 at sea), that which is seen or -1, hour, weather, how bright the
+	// picture is while it fades, of 256, the weather that comes next, which thing lies there or -1, position and size of the part that something is in front of, the same of the scroll with a name, and its red, green and blue, of 256; then for each pixel of that part 255 where it is so.
 	{ "picture_place", {}, BYTES, [](Game &g, Args, Ret r) {
 		const auto &q = g.p->place; int l = 640, t = 480, right = 0, bottom = 0; std::vector<u8> d; if (q.wanted >= 0 || q.number >= 0) {
 			for (size_t i = 0; i < q.front.size(); i++) if (q.front[i]) { const int x = (int)(i % 640), y = (int)(i / 640); l = std::min(l, x); right = std::max(right, x + 1); t = std::min(t, y); bottom = y + 1; }
 			if (right <= l) l = t = right = bottom = 0;
-			for (int v : { q.wanted, q.number, q.hour, q.weather, q.bright, q.coming, q.thing, l, t, right - l, bottom - t }) d.push_back((u8)v), d.push_back((u8)(v >> 8)); for (int y = t; y < bottom; y++) for (int x = l; x < right; x++) d.push_back(q.front[y * 640 + x] ? 255 : 0);
+			for (int v : { q.wanted, q.number, q.hour, q.weather, q.bright, q.coming, q.thing, l, t, right - l, bottom - t, q.sign[0], q.sign[1], q.sign[2], q.sign[3], q.paper[0], q.paper[1], q.paper[2] }) d.push_back((u8)v), d.push_back((u8)(v >> 8)); for (int y = t; y < bottom; y++) for (int x = l; x < right; x++) d.push_back(q.front[y * 640 + x] ? 255 : 0);
 		}
 		void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size());
 	} },

@@ -14,8 +14,11 @@ const VERSION := 1
 const FOLDER := "user://fencers"
 const NUMBERS := "res://data/duel/men.json"  # moves, joints and blades of every picture, see art/duel_joints.py
 const READERS := 4  # threads
+const AT_ONCE := 6  # paintings, when a fight waits for them
 const SCALE := 4.0  # of the painter
 const QUALITY := 0.9
+const NOW := -300  # for the painter; those of the running fight
+const LATER := -1000
 const LOOK_FOR_BLADE := 0
 const KNOWN_BLADE := 1
 const NO_BLADE := 2
@@ -71,6 +74,7 @@ var _reading := 0  # which time; the threads of an older one stop
 var _works: Array[Work] = []  # one at the painter, one that is made ready or kept
 var _left := {}  # who: numbers that are not painted yet
 var _broken: Array[Picture] = []  # their files cannot be read
+var _late: Array[Picture] = []  # made while the others were read
 var _good := false
 
 
@@ -146,7 +150,12 @@ func is_open(kind: int) -> bool:
 
 ## Whether all pictures of the hero and this kind of opponent are painted.
 func has_all(kind: int) -> bool:
-	return _good and _left[HERO].is_empty() and _left[kind].is_empty()
+	return _good and _left[HERO].is_empty() and _left[kind].is_empty() and not _works.any(func(work: Work) -> bool: return work.picture.who in [HERO, kind])
+
+
+## Whether there is nothing left to paint.
+func is_done() -> bool:
+	return not _good or wanted.all(func(who: int) -> bool: return _left[who].is_empty())
 
 
 ## Begins to read the pictures of the hero and this kind of opponent.
@@ -169,6 +178,7 @@ func close() -> void:
 	for task in _tasks:
 		WorkerThreadPool.wait_for_task_completion(task)
 	_tasks.clear()
+	_late.clear()
 	_pictures.clear()
 
 
@@ -200,6 +210,9 @@ func is_ready() -> bool:
 		if not _left[one.who].has(one.number):
 			_left[one.who].append(one.number)
 	_broken.clear()
+	for one in _late:
+		_finish(one)
+	_late.clear()
 	_choose()
 	return true
 
@@ -295,15 +308,20 @@ func _process(_delta: float) -> void:
 					_works.erase(work)
 					_finish(work.picture)
 					continue
-				work.job = _painter.paint(work.source, -1000, true)
+				work.job = _painter.paint(work.source, LATER, true)
 		elif work.job.image:
 			work.done = true
 			work.task = WorkerThreadPool.add_task(_keep.bind(work))
+		if work.job:
+			work.job.priority = NOW if _pictures.has(work.picture.who) else LATER
 		busy = busy or not work.done
-	if busy or resting or _works.size() > 1 or not _painter.is_idle():
+	if Curtain.closed and _pictures:  # a fight waits for them
+		if _works.size() >= AT_ONCE:
+			return
+	elif busy or resting or _works.size() > 1 or not _painter.is_idle():
 		return
 	var who := _next()
-	if who >= 0:
+	if who >= 0 and (_pictures.has(who) or not Curtain.closed):
 		var work := Work.new()
 		work.picture = _new(who, _left[who].pop_front())
 		work.task = WorkerThreadPool.add_task(_begin.bind(work))
@@ -323,7 +341,10 @@ func _next() -> int:
 
 
 func _finish(made: Picture) -> void:
-	if made.colour == null or not is_open(made.who) or not _tasks.is_empty():
+	if made.colour == null or not is_open(made.who):
+		return
+	if _tasks:
+		_late.append(made)
 		return
 	var shown := get_picture(made.who, made.number)
 	made.old = shown.old

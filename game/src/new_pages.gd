@@ -7,6 +7,7 @@ extends Control
 ## The colours of the wood and all pictures are made by art/menu_wood.py.
 
 const FOLDER := "res://data/menu/"
+const KEPT := "user://panels"  # for those that are painted
 const ARCHIVES: Array[String] = ["GBKG.RES", "BOXES.RES", "BATTLE.RES"]
 const LARGE := 1200  # a window higher than this gets the boards in full size, 3840x2160
 enum Part { PAGE, RIM, PIECE, PANEL, BOX, MARK }  # as in native/pages.h
@@ -195,7 +196,10 @@ func _read(large: bool, first: bool, folder: String, paths: Array) -> void:
 		_described_for = folder
 	for panel: Array in PANELS:
 		if panel[1] == "*":
-			_read_now["own_" + panel[0]] = _own_pale(archives[0], panel[0])
+			var own := _own_pale(archives[0], panel[0])
+			var file := Kept.file_of(KEPT, 1, panel[0], own.get_data())
+			var painted := Kept.read(file, own.get_size() * Painter.SCALE)
+			_read_now["own_" + panel[0]] = [own, file, _as_pale(painted) if painted else null]
 	_read_now.arrows = load(FOLDER + "arrows.webp")
 
 
@@ -220,11 +224,16 @@ func _process(_delta: float) -> void:
 			_ready_to_show = true
 			for i in PANELS.size():
 				if PANELS[i][1] == "*":
-					_paint_pale(i, _made["own_" + PANELS[i][0]])
+					var own: Array = _made["own_" + PANELS[i][0]]
+					if own[2]:
+						_pale[i] = own[2]
+					else:
+						_paint_pale(i, own[0], own[1])
 				elif PANELS[i][1]:
 					_pale[i] = _made[PANELS[i][0]]
 			if not _game.set_pages(_description):
 				push_error("The library does not know these pages")
+			Curtain.ask()
 		_fit()
 	for panel: int in _painted.keys():
 		if WorkerThreadPool.is_task_completed(_painted[panel][0]):
@@ -380,7 +389,7 @@ static func _as_pale(image: Image) -> Texture2D:
 
 
 ## The coarse one until the painted one is there. In the background, as soon as there is nothing else to paint.
-func _paint_pale(panel: int, source: Image) -> void:
+func _paint_pale(panel: int, source: Image, file: String) -> void:
 	_pale[panel] = _as_pale(source.duplicate())
 	if not is_instance_valid(_painter):
 		return
@@ -389,7 +398,14 @@ func _paint_pale(panel: int, source: Image) -> void:
 	job.finished.connect(func() -> void:
 		_jobs.erase(job)
 		var made: Array[Texture2D] = []
-		_painted[panel] = [WorkerThreadPool.add_task(func() -> void: made.append(_as_pale(job.image))), made])
+		_painted[panel] = [WorkerThreadPool.add_task(func() -> void:
+			Kept.write(job.image, file)
+			made.append(_as_pale(job.image))), made])
+
+
+## Whether the original's page would be seen now, but not for long. See curtain.gd.
+func waits() -> bool:
+	return not _ready_to_show and _task != -1
 
 
 # ---- the picture

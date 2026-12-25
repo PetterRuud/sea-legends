@@ -82,6 +82,7 @@ var _faces: Array[Texture2D] = []
 var _jobs: Array[Painter.Job] = []
 var _ships: Dictionary = {}  # where the parts are in the pictures of the ships
 var _font: Font = Style.font()
+var soon := false  ## there may be a battle or a voyage
 var _told := false  # the library leaves the original's out
 var _near := false
 var _away := 0.0
@@ -175,6 +176,11 @@ func texts() -> Array:
 	return out
 
 
+## Whether the original's would be seen now, but not for long. See curtain.gd.
+func waits() -> bool:
+	return _near and not _told
+
+
 # ---- the pictures ----
 
 func _process(delta: float) -> void:
@@ -182,8 +188,8 @@ func _process(delta: float) -> void:
 	if visible:
 		_follow(delta)
 		queue_redraw()  # the waves and the flag
-	_away = 0.0 if _near else _away + delta
-	if _near and not _told:
+	_away = 0.0 if _near or soon else _away + delta
+	if (_near or soon) and not _told:
 		if _files == null:
 			_files = Files.new(_paths())
 		if _files.is_ready() and _faces.size() == 3 and not null in _faces:
@@ -226,6 +232,8 @@ func _tell(ready: bool) -> void:
 	if ready != _told and is_instance_valid(_game):
 		_told = ready
 		_game.change_deck_art(ART, ready)
+		if ready and (_near or _game.get_mode() == 1):
+			Curtain.ask()
 
 
 ## Done once, long before the first battle. In the colours of the day.
