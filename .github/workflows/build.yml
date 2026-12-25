@@ -6,11 +6,17 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore: ["docs/**", "art/**", "tools/**", "README.md"]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer push takes the place of one that is still being built; a release is never stopped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 env:
   GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
@@ -31,6 +37,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: native/build.sh
+      # Godot only imports again what has changed.
+      - uses: actions/cache@v6
+        with:
+          path: game/.godot/imported
+          key: import-${{ runner.os }}-${{ hashFiles('game/data/**', 'game/shaders/*.glsl', 'game/project.godot') }}
+          restore-keys: import-${{ runner.os }}-
       - name: Load it in Godot
         run: |
           curl -fsSLo godot.zip "$GODOT/Godot_v4.8-stable_${{ matrix.godot }}"
@@ -45,6 +57,7 @@ jobs:
           name: library-${{ matrix.system }}
           path: game/bin/sealegends.*
           if-no-files-found: error
+          retention-days: 3
 
   export:
     needs: library
@@ -72,6 +85,12 @@ jobs:
           unzip -q godot.zip && mv Godot_v4.8-stable_linux.x86_64 godot
           templates="$HOME/.local/share/godot/export_templates"
           mkdir -p "$templates" && unzip -q templates.zip && mv templates "$templates/4.8.stable"
+      # Godot only imports again what has changed.
+      - uses: actions/cache@v6
+        with:
+          path: game/.godot/imported
+          key: import-${{ runner.os }}-${{ hashFiles('game/data/**', 'game/shaders/*.glsl', 'game/project.godot') }}
+          restore-keys: import-${{ runner.os }}-
       - name: Export
         run: |
           mkdir -p export/macos export/windows export/linux
@@ -80,11 +99,11 @@ jobs:
           for preset in macOS Windows Linux; do ./godot --headless --path game --export-release "$preset"; done
           test -s export/macos/SeaLegends.zip && test -s export/windows/SeaLegends.exe && test -s export/linux/SeaLegends.x86_64
       - uses: actions/upload-artifact@v7
-        with: { name: SeaLegends-macos, path: export/macos }
+        with: { name: SeaLegends-macos, path: export/macos, retention-days: 7 }
       - uses: actions/upload-artifact@v7
-        with: { name: SeaLegends-windows, path: export/windows }
+        with: { name: SeaLegends-windows, path: export/windows, retention-days: 7 }
       - uses: actions/upload-artifact@v7
-        with: { name: SeaLegends-linux, path: export/linux }
+        with: { name: SeaLegends-linux, path: export/linux, retention-days: 7 }
       # The names and what is in the files are what the update inside the app looks for (game/src/updater.gd).
       - name: Pack them for a release
         run: |
@@ -99,10 +118,71 @@ jobs:
           ls -l release
       - uses: actions/upload-artifact@v7
         if: github.ref_type == 'tag'
-        with: { name: release, path: release, if-no-files-found: error }
+        with: { name: release, path: release, if-no-files-found: error, retention-days: 7 }
+
+  # Before a release, or when started by hand: the app opens on Windows and Linux, and the new pictures can be drawn there. The machines have no
+  # graphics card, so this takes long. What it looked like is in the files "looks-*".
+  start:
+    needs: export
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows-latest, name: windows, godot: win64.exe.zip, run: Godot_v4.8-stable_win64_console.exe, driver: d3d12 }
+          - { system: ubuntu-22.04, name: linux, godot: linux.x86_64.zip, run: Godot_v4.8-stable_linux.x86_64, driver: vulkan }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: "SeaLegends-${{ matrix.name }}", path: app }
+      - uses: actions/download-artifact@v8
+        with: { name: "library-${{ matrix.system }}", path: game/bin }
+      - uses: actions/cache/restore@v6
+        with:
+          path: game/.godot/imported
+          key: import-${{ runner.os }}-${{ hashFiles('game/data/**', 'game/shaders/*.glsl', 'game/project.godot') }}
+          restore-keys: import-${{ runner.os }}-
+      - if: matrix.name == 'linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers imagemagick >/dev/null
+      - name: Open the app (Linux)
+        if: matrix.name == 'linux'
+        run: |
+          mkdir -p looks && chmod 755 app/SeaLegends.x86_64
+          xvfb-run -a -s "-screen 0 1920x1080x24" bash -c 'app/SeaLegends.x86_64 > looks/app.log 2>&1 & sleep 40; import -window root looks/app.png; kill $!'
+          ! grep "SCRIPT ERROR\|SHADER ERROR" looks/app.log
+      - name: Open the app (Windows)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          mkdir looks | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $app = Start-Process -PassThru -FilePath "$PWD\app\SeaLegends.exe" -ArgumentList '--log-file',"$PWD\looks\app.log"
+          Start-Sleep 40
+          $all = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $picture = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
+          $picture.Save("$PWD\looks\app.png")
+          if ($app.HasExited) { Get-Content looks\app.log; throw "The app has closed" }
+          $app.Kill(); $app.WaitForExit()
+          if (Select-String "SCRIPT ERROR|SHADER ERROR" looks\app.log) { throw "The app has errors" }
+      - name: Draw the new pictures
+        run: |
+          curl -fsSLo godot.zip "$GODOT/Godot_v4.8-stable_${{ matrix.godot }}"
+          mkdir godot && cd godot && (unzip -q ../godot.zip || 7z x -y ../godot.zip) && cd ..
+          mkdir -p game/.godot && echo "res://sealegends.gdextension" > game/.godot/extension_list.cfg
+          "godot/${{ matrix.run }}" --headless --path game --import
+          ${{ matrix.name == 'linux' && 'xvfb-run -a -s "-screen 0 1920x1080x24"' || '' }} "godot/${{ matrix.run }}" --path game --rendering-method mobile --rendering-driver ${{ matrix.driver }} -s tests/pictures.gd -- "$(pwd ${{ matrix.name == 'windows' && '-W' || '' }})/looks"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "looks-${{ matrix.name }}", path: looks, retention-days: 7 }
 
   release:
-    needs: export
+    needs: [export, start]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-22.04
     permissions:
