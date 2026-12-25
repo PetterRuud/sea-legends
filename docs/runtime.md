@@ -311,6 +311,7 @@ So far these are the menu icons (`art/`, and `game/data/icons.png` with all of t
 - Text is only read again around the pixels that changed: up to 13 ms for a new screen, usually about 1 ms.
 - The mouse pointer is taken out of the picture for good (`native/pointers.h`). The kept shape is compared with the 31 `.cur` files of the player's `BATTLE.RES`, so the
   library knows its number, and how dark its colours are in a fade. `game/src/new_pointers.gd` draws the new one (`art/pointers.py`) at the same pixels, over everything else.
+  The hand is a picture of a model made with Tripo, seen from above like the original's; its finger tip is where that one's is.
   A shape that is not known stays as it is. The places that count for a click are the game's own and have not changed.
 - Everything needed is prepared in the background, on the start screen already if the setting is on. With the setting off none of this runs.
 - The words of the book at the start (New Game, Load Game, Quit, also in German and French) are pictures. They are found at their fixed

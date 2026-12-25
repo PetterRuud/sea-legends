@@ -7,3 +7,4 @@ The words on the tags are set in Josefin Slab, see ../josefin_slab_license.txt.
 ship_*, fort_*, top, stern, ships.json: art/panel_ships.py, pictures of the models in ../ships and ../land, see license.txt there.
 
 pointers: art/pointers.py. Own drawings; only the sizes are those of the original's pointers.
+The hand among them is a picture of a model that was made with Tripo for this project (art/hand.webp).
