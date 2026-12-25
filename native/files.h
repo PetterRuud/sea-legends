@@ -96,8 +96,9 @@ public:
 	bool write(File &f, const u8 *in, u32 n) {
 		if (f.entry) return false;
 		if (!f.own) { // first change to one of the player's files: continue on a copy
-			fs::path to = target(f.name); FilePtr out(open_file(to, "w+b")); if (!out) return false; std::vector<u8> b(1 << 16); seek_to(f.f.get(), 0);
-			while (size_t k = fread(b.data(), 1, b.size(), f.f.get())) if (fwrite(b.data(), 1, k, out.get()) != k) return false;
+			fs::path to = target(f.name); FilePtr out(open_file(to, "w+b")); if (!out) return false; std::vector<u8> b(1 << 16); seek_to(f.f.get(), 0); bool whole = true;
+			while (size_t k = whole ? fread(b.data(), 1, b.size(), f.f.get()) : 0) whole = fwrite(b.data(), 1, k, out.get()) == k;
+			if (!whole || fflush(out.get())) { out.reset(); std::error_code e; fs::remove(to, e); return false; } // the disk is full: a part of it would take the place of the player's own for ever
 			f.f = std::move(out); f.own = true;
 		}
 		if (!n) { fflush(f.f.get()); std::error_code e; fs::resize_file(target(f.name), (u64)f.pos, e); f.size = f.pos; return !e; }
