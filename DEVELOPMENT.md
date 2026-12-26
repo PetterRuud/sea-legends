@@ -100,6 +100,8 @@ With the original:
 - To make a release: set `config/version`, commit, tag that commit `v<version>` with a message that tells players what is new, and push the tag. GitHub Actions
   builds the three files and makes a draft of the release. Players see it once it is published there. The names of the files must stay as
   they are in `build.yml`: the updater looks for them.
+- GitHub does not let a pushed `v` tag be moved or deleted, nor the files of a published release be changed; its text can be. So try a build first (Actions,
+  Build, Run workflow), and if something is wrong with a version, make the next one.
 - For a release the Mac app is signed and Apple checks it (`tools/sign_macos.sh`, the job `sign` in `build.yml`), so that it opens like any other app. To try
   it without a release: `gh workflow run build.yml`; the result is in the file `release` of that run. It needs these secrets of the repository
   (Settings, Secrets and variables, Actions). Without them the job only warns, and macOS asks the player to allow the app.
