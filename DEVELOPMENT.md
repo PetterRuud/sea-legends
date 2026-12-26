@@ -98,10 +98,10 @@ With the original:
 - An update is only put in if its SHA-256 is the one GitHub keeps. The old files wait in `.sealegends-update` beside the program until the new
   version starts; if a file cannot be moved, all go back.
 - To make a release: set `config/version`, commit, tag that commit `v<version>` with a message that tells players what is new, and push the tag. GitHub Actions
-  builds the three files and makes a draft of the release. Players see it once it is published there. The names of the files must stay as
-  they are in `build.yml`: the updater looks for them.
-- GitHub does not let a pushed `v` tag be moved or deleted, nor the files of a published release be changed; its text can be. So try a build first (Actions,
-  Build, Run workflow), and if something is wrong with a version, make the next one.
+  builds and tests the three files and publishes the release at once, without a draft in between: from then on the game offers it to players. The names
+  of the files must stay as they are in `build.yml`: the updater looks for them.
+- GitHub does not let a pushed `v` tag be moved or deleted, nor the files of a published release be changed; its text can be. If a test fails, nothing
+  is published; correct it and make the next version. A trial build before the tag (Actions, Build, Run workflow) runs the same tests and is not needed.
 - For a release the Mac app is signed and Apple checks it (`tools/sign_macos.sh`, the job `sign` in `build.yml`), so that it opens like any other app. To try
   it without a release: `gh workflow run build.yml`; the result is in the file `release` of that run. It needs these secrets of the repository
   (Settings, Secrets and variables, Actions). Without them the job only warns, and macOS asks the player to allow the app.
@@ -114,10 +114,10 @@ With the original:
   | `NOTARY_KEY_ID` | the ID of that key |
   | `NOTARY_ISSUER_ID` | only for the key of a team: the issuer ID above the list of keys |
 - After that, `.github/workflows/virustotal.yml` has VirusTotal scan the three downloads and the programs and libraries in them (`tools/virustotal.py`), and
-  adds a table with links to the reports to the end of the draft's text; the reviewers of RecompLauncher look at it. It takes about 15 minutes: publish the
-  draft when the table is there. For a trial the table is in the summary of the run. It needs the secret `VIRUSTOTAL_API_KEY`, the key of an account at
-  virustotal.com; without it, it only warns. To scan a release again: Actions, VirusTotal, Run workflow, with its tag. Large programs made with Godot
-  sometimes get a flag or two from scanners that guess; those are worth reporting to them as false.
+  adds a table with links to the reports to the end of the release's text; the reviewers of RecompLauncher look at it. It takes about 15 minutes. For a
+  trial the table is in the summary of the run. It needs the secret `VIRUSTOTAL_API_KEY`, the key of an account at virustotal.com; without it, it only
+  warns. To scan a release again: Actions, VirusTotal, Run workflow, with its tag. Large programs made with Godot sometimes get a flag or two from
+  scanners that guess; those are worth reporting to them as false.
 - To see the page without a release, start from the source with `-- --fake-update=0.9.0`. To try a whole update, export two versions, serve the newer one
   and a `latest.json` like GitHub's from your own computer, and start the older with `-- --update-test=<address of latest.json>`. `tools/update_test.py` does all
   this with the folders of two apps; before a release, the build does it on Windows and Linux with the latest release and the new version.

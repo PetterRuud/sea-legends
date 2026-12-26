@@ -1,5 +1,5 @@
-# Builds the library and the apps for macOS, Windows and Linux. A tag v<version> also makes a release of them, as a draft: nobody sees it until it is
-# published on GitHub. How to: DEVELOPMENT.md, "Versions and updates".
+# Builds the library and the apps for macOS, Windows and Linux. A tag v<version> also publishes them as a release,
+# once all the tests here have passed. How to: DEVELOPMENT.md, "Versions and updates".
 name: Build
 
 on:
@@ -267,7 +267,8 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: release, path: release }
       # The text is the message of the tag, without its signature. The app shows its first lines.
-      - name: Make a draft of the release
+      # Its files cannot be changed any more, only its text: that is where the table of virustotal.yml goes afterwards.
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -277,9 +278,9 @@ jobs:
           if [ "$kind" = tag ]; then
             message=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message | sed '/^-----BEGIN .* SIGNATURE-----/,$d')
           fi
-          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Sea Legends ${tag#v}" --notes "$message"
+          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "Sea Legends ${tag#v}" --notes "$message"
 
-  # What virus scanners say to the files, at the end of the draft's text. For a trial, in the summary of the run.
+  # What virus scanners say to the files, at the end of the release's text. For a trial, in the summary of the run.
   virustotal:
     needs: [sign, release]
     if: >-

@@ -1,6 +1,6 @@
 # Uploads the three downloads of a release, and the programs and libraries in them, to VirusTotal, and adds a table with the results and links to the
 # reports to the end of the release's text (a second run replaces it). The reviewers of RecompLauncher look at these. After virustotal.yml of Open Fire.
-# build.yml runs it when it has made the draft of a release, or without a tag for a trial: then the table is only in the summary of the run. By hand:
+# build.yml runs it when it has published a release, or without a tag for a trial: then the table is only in the summary of the run. By hand:
 # Actions, VirusTotal, Run workflow, with the tag of a release.
 # It needs the secret VIRUSTOTAL_API_KEY; without it, it warns and stops. It takes about 15 minutes, because the free API allows 4 requests a minute.
 name: VirusTotal
