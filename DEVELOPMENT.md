@@ -117,7 +117,10 @@ With the original:
   virustotal.com; without it, it only warns. To scan a release again: Actions, VirusTotal, Run workflow, with its tag. Large programs made with Godot
   sometimes get a flag or two from scanners that guess; those are worth reporting to them as false.
 - To see the page without a release, start from the source with `-- --fake-update=0.9.0`. To try a whole update, export two versions, serve the newer one
-  and a `latest.json` like GitHub's from your own computer, and start the older with `-- --update-test=<address of latest.json>`.
+  and a `latest.json` like GitHub's from your own computer, and start the older with `-- --update-test=<address of latest.json>`. `tools/update_test.py` does all
+  this with the folders of two apps; before a release, the build does it on Windows and Linux with the latest release and the new version.
+- Two scanners at VirusTotal, Trapmine and Gridinsoft, flag `SeaLegends.exe`. They flag Godot's own program for Windows in the same way, before anything of ours
+  is in it ([report](https://www.virustotal.com/gui/file/582330ed96d4981bc408e6db5cf2c46033c5e46c43254f229a6ab1ee1711f9eb), December 2026).
 
 ## RecompLauncher
 

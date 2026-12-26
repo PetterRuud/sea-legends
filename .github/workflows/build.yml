@@ -235,7 +235,18 @@ jobs:
           if ($app.HasExited) { Get-Content looks\app.log; throw "The app has closed" }
           $app.Kill(); $app.WaitForExit()
           if (Select-String "SCRIPT ERROR|SHADER ERROR" looks\app.log) { throw "The app has errors" }
+      # As a player's copy does it, and then once more from this one. If it fails, the pictures are drawn all the same.
+      - name: Update the latest release to this one
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern "*-${{ matrix.name == 'windows' && 'Windows-x64.zip' || 'Linux-x64.tar.gz' }}" --dir older
+          mkdir older/app
+          ${{ matrix.name == 'windows' && '7z x -y -oolder/app older/*.zip > /dev/null' || 'tar -xzf older/*.tar.gz -C older/app' }}
+          ${{ matrix.name == 'linux' && 'xvfb-run -a -s "-screen 0 1920x1080x24"' || '' }} python tools/update_test.py older/app app
       - name: Draw the new pictures
+        if: ${{ !cancelled() }}
         run: |
           curl -fsSLo godot.zip "$GODOT/Godot_v4.8-stable_${{ matrix.godot }}"
           mkdir godot && cd godot && (unzip -q ../godot.zip || 7z x -y ../godot.zip) && cd ..
