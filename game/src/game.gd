@@ -589,6 +589,7 @@ func _look_after_sea(delta: float) -> void:
 		_close_sea()
 	if _sky and mode == 0:
 		_sky.expect(_places.weather())
+		_deck.expect_ship(_game.get_own_ship())
 	if _ships and _panels:
 		_panels.expect(_ships.kinds())
 	if _ships and _ships.is_ready():
@@ -604,7 +605,7 @@ func _open_sea() -> void:
 	_land = NewLand.new(_game)
 	_ships = NewShips.new()
 	_rain = [NewRain.new(false), NewRain.new(true)]
-	_deck = NewDeck.new()
+	_deck = NewDeck.new(_game.get_own_ship())
 	var at := _pages.get_index() + 1
 	for node: Control in [_land, _ships, _sky, _rain[0], _deck, _rain[1]]:  # the pictures are drawn in this order; the ships and the sea ask that of the land
 		picture.add_child(node)

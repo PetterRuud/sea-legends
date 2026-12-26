@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://b8vji7530gubf"
+path="res://.godot/imported/covers.png-1a68b74148b9785e5706b110ec969b21.image"
+
+[deps]
+
+source_file="res://data/deck/pinnace/covers.png"
+dest_files=["res://.godot/imported/covers.png-1a68b74148b9785e5706b110ec969b21.image"]
+
+[params]
+

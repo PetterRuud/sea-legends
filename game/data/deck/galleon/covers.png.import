@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dcad4qrlfgrte"
+path="res://.godot/imported/covers.png-00c937bc2787723dc8156f1ed174e0df.image"
+
+[deps]
+
+source_file="res://data/deck/galleon/covers.png"
+dest_files=["res://.godot/imported/covers.png-00c937bc2787723dc8156f1ed174e0df.image"]
+
+[params]
+

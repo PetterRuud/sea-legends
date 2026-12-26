@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://gu2cfy8ywmx3"
+path="res://.godot/imported/damage.png-fdb6546ec81a297182edfe0dd67873be.image"
+
+[deps]
+
+source_file="res://data/deck/brig/damage.png"
+dest_files=["res://.godot/imported/damage.png-fdb6546ec81a297182edfe0dd67873be.image"]
+
+[params]
+

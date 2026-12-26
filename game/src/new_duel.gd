@@ -21,9 +21,8 @@ const LINES := 160  # above the panel
 const HORIZON := 111  # line; it is seen a little above the rail
 const EYE := 10  # above the sea, in steps of 1.8 of the game
 const SPEED := 0.12  # of the ship, in places of the map of the waves in a second
-const DECK := "res://data/deck/side_0.webp"
-const DECK_PIXEL := Vector2(4.5, 5.4)  # of the painting, for one of the original
-const DECK_TOP := 397  # its row at the upper edge
+const DECK_PIXEL := Vector2(4.5, 5.4)  # of the painting of our own ship's side, see NewDeck, for one of the original
+const DECK_TOP := 460  # its row at the upper edge
 const DECK_LEFT := 884.0  # its column at the left edge of the original's 320 pixels, when the camera is at the end where the opponent is
 ## Town and jungle go on for so many of the original's pixels at both sides, and the walls that pass by in front of them begin so much farther to the left.
 const GROUNDS: Array[String] = ["res://data/duel/town.webp", "res://data/duel/jungle.webp"]
@@ -82,6 +81,7 @@ var _covered: ImageTexture
 var _numbers := PackedInt32Array()  # the newest, as View in native/duel.h
 var _on := false
 var _files: Files
+var _deck := ""  # the painting of it
 var _left := 0.0  # seconds since the last fight
 var _began := 0
 var _clock := 0.0  # of the game, but even
@@ -211,6 +211,7 @@ func _begin() -> void:
 		way.next = null
 	if _files == null:
 		_files = Files.new()
+	_deck = NewDeck.whole(NewDeck.class_of(_game.get_own_ship()), "side")
 	_files.want([PANEL, BARS] + _places() + NewSky.clouds_of(_weather()), true)
 	if _sea.is_empty():
 		_sea = _make_sea()
@@ -234,7 +235,7 @@ func _begin() -> void:
 
 
 func _places() -> Array:
-	return [DECK] if _numbers[PLACE] == SHIP else [GROUNDS[_numbers[PLACE]]] + WALLS
+	return [_deck] if _numbers[PLACE] == SHIP else [GROUNDS[_numbers[PLACE]]] + WALLS
 
 
 func _weather() -> String:
@@ -398,8 +399,8 @@ func _draw_place() -> void:
 	var middle := size.x / 2 - 320
 	var scroll := -c * 136 / 2700  # as the original's
 	if _numbers[PLACE] == SHIP:
-		if _files and _files.has(DECK):
-			var deck: Texture2D = _files.take(DECK)
+		if _files and _files.has(_deck):
+			var deck: Texture2D = _files.take(_deck)
 			var pixel := Vector2(2, 2.4) / DECK_PIXEL
 			# As in the first pictures, but where the window is so wide that it would end.
 			var left := maxf(DECK_LEFT - 72 * DECK_PIXEL.x, middle / 2 * DECK_PIXEL.x)

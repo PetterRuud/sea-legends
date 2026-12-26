@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bkfjbc6cd2cii"
+path="res://.godot/imported/covers.png-9ac25835fc4d8cf3de88f7671d0797a4.image"
+
+[deps]
+
+source_file="res://data/deck/batship/covers.png"
+dest_files=["res://.godot/imported/covers.png-9ac25835fc4d8cf3de88f7671d0797a4.image"]
+
+[params]
+

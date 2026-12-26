@@ -71,6 +71,7 @@ const Method METHODS[] = {
 	{ "set_fast", { BOOL }, NIL, [](Game &g, Args a, Ret) { g.p->fast = as_int(a[0]) != 0; } },
 	{ "get_corrections", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.p->corrections()); } }, // how many are in place, -1 when some are not. For tests
 	{ "get_mode", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.p->playing); } }, // 0 scenes, 1 battle, 2 fencing
+	{ "get_own_ship", {}, INT, [](Game &g, Args, Ret r) { give_int(r, g.p->own_ship); } }, // the class of the hero's own ship, 0 to 9 in the order of picture_deck; -1 when there is none yet
 	// The whole state of the game, for saving anywhere. load_state returns an error text, or nothing.
 	{ "save_state", {}, BYTES, [](Game &g, Args, Ret r) { auto d = g.p->snapshot(); void *p = give_array<BYTES>(r, (s64)d.size()); if (!d.empty()) memcpy(p, d.data(), d.size()); } },
 	{ "load_state", { BYTES }, STRING, [](Game &g, Args a, Ret r) { give_text(r, g.p->resume(as_bytes(a[0]))); } },
@@ -166,11 +167,11 @@ const Method METHODS[] = {
 			for (auto &b : v.boxes) for (int n : { b.id, b.x, b.y, b.w, b.h }) num(n); for (auto &m : v.marks) for (int n : { m.id, m.state, m.x, m.y, m.w, m.h }) num(n); for (auto &w : v.ways) for (int n : { w.x, w.y, w.w, w.h, w.from, w.to, (int)w.upright }) num(n); }
 		const size_t head = d.size(), n = v.on() ? head + v.front.size() : 0; u8 *p = (u8 *)give_array<BYTES>(r, (s64)n); if (!n) return; memcpy(p, d.data(), head); for (size_t i = 0; i < v.front.size(); i++) p[head + i] = v.front[i] ? 255 : 0;
 	} },
-	// The deck left out of the newest picture: view (0 bow, 1 right, 2 stern, 3 left), damage (0 to 5), guns on this side (at bow and stern see end_guns() in wide.h); then 255 for each of the middle
-	// 320x200 pixels that lies on top of it. Empty when there is none.
+	// The deck left out of the newest picture: view (0 bow, 1 right, 2 stern, 3 left), damage (0 to 5), guns on this side (none at bow and stern: the original does not show those), class of the ship; then 255
+	// for each of the middle 320x200 pixels that lies on top of it. Empty when there is none.
 	{ "picture_deck", {}, BYTES, [](Game &g, Args, Ret r) {
-		const auto &d = g.p->deck; const bool on = d.view >= 0 && g.p->front.size() == 64000; u8 *p = (u8 *)give_array<BYTES>(r, on ? 64003 : 0); if (!on) return;
-		p[0] = (u8)d.view; p[1] = (u8)d.damage; p[2] = (u8)d.guns; for (int i = 0; i < 64000; i++) p[3 + i] = g.p->front[i] ? 255 : 0;
+		const auto &d = g.p->deck; const bool on = d.view >= 0 && g.p->front.size() == 64000; u8 *p = (u8 *)give_array<BYTES>(r, on ? 64004 : 0); if (!on) return;
+		p[0] = (u8)d.view; p[1] = (u8)d.damage; p[2] = (u8)d.guns; p[3] = (u8)d.ship; for (int i = 0; i < 64000; i++) p[4 + i] = g.p->front[i] ? 255 : 0;
 	} },
 	// The sword fight left out of the newest picture (1024 in set_deck_art): the numbers of View in duel.h, 32 bits each, and if something else is on the screen 255 for each
 	// of the 320x200 pixels where it is. Empty when there is none.

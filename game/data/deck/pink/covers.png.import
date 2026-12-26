@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cbhneyo8tlnln"
+path="res://.godot/imported/covers.png-1a0870c92b04cda9fa1694d8c8526111.image"
+
+[deps]
+
+source_file="res://data/deck/pink/covers.png"
+dest_files=["res://.godot/imported/covers.png-1a0870c92b04cda9fa1694d8c8526111.image"]
+
+[params]
+

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://drhba6ylmujxp"
+path="res://.godot/imported/covers.png-1f6afe49f58d55e4b34f191e84b54175.image"
+
+[deps]
+
+source_file="res://data/deck/wargal/covers.png"
+dest_files=["res://.godot/imported/covers.png-1f6afe49f58d55e4b34f191e84b54175.image"]
+
+[params]
+

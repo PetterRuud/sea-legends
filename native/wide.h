@@ -35,7 +35,7 @@ template <class M> class Wide {
 	std::vector<u8> shown_; Sprite gun_; int view_ = 0; const u8 *under_ = nullptr; // under_: a voyage without its chart, see papers.h
 	// New art instead of the deck and its guns: they are left out here and painted by whoever shows the picture. What the game draws
 	// after them (instruments, messages, smoke) has to lie on top, so it goes to an empty picture first.
-	struct Deck { int view = -1, damage = 0, guns = 0; }; Deck deck_now_, deck_shown_; std::vector<u8> world_, front_, both_; u32 art_ = 0; bool copying_ = false; // art_: a bit for each view that has some; copying_: the new picture is on its way to the screen
+	struct Deck { int view = -1, damage = 0, guns = 0, ship = 0; }; Deck deck_now_, deck_shown_; std::vector<u8> world_, front_, both_; u32 art_ = 0; bool copying_ = false; // art_: a bit for each view that has some; copying_: the new picture is on its way to the screen
 
 	// A new sky and sea instead of the original's (SEA in art()): what the game draws of them becomes one colour of its sea, KEY, and whoever shows the
 	// picture paints there. The sea is a map of heights, 80x80 places of 2048 units, repeated; it is drawn in strips from far to near, at the distances
@@ -120,11 +120,6 @@ private:
 	bool piece(u32 o) {
 		if (!(art_ & PIECES) || !sea_now_.on || m.template rd<u32>(o + 0x1b) != S + 0x19b90) return false; auto num = [&](u32 at) { return (int)m.template rd<u32>(o + at); };
 		Effect e = { (u32)num(1), 8, num(6), std::clamp(num(0xa3) - PIECE_PICTURES, 0, 9), 0, 0, 0, num(0xe5), { num(0xf9), 0, num(0xfd) } }; see(o, e.right, e.ahead, e.up); sea_now_.effects.push_back(e); return true;
-	}
-	// The guns at the bow (view 0) and the stern (2), which the original never shows: 16 times the places it has for them, and a bit for each where one is left.
-	int end_guns(u32 ship, int view) {
-		const int first = m.template rd<u8>(ship + 0x447 + view), end = m.template rd<u8>(ship + 0x448 + view); int r = 0; if (end > 64) return 0;
-		for (int i = first; i < std::min(end, first + 4); i++) if (m.template rd<u16>(ship + 0x45c + 18 * i)) r += 16 + ((m.template rd<u16>(ship + 0x16b + 2 * i) != 0) << (i - first)); return r;
 	}
 	bool land(u32 o) { // the same for stones, trees, houses and forts
 		if (!(art_ & LAND) || !sea_now_.on) return false; static const u32 KINDS[] = { 0x199b0, 0x199f0, 0x19b40, 0x2bbc0 };
@@ -412,7 +407,7 @@ public:
 			case ROLL_MAST: roll(); call(0x11fd0, 0x2df15); return;
 			case DECK:
 				view_ = m.template rd<u8>(m.r[7] + 0xd5);
-				if (art_ >> view_ & 1) { deck_now_ = { view_, (int)m.template rd<u32>(m.r[7] + 0xa3), view_ & 1 ? 0 : end_guns(m.r[6], view_) }; begin_front(); m.eip = S + DECK + 5; return; }
+				if (art_ >> view_ & 1) { deck_now_ = { view_, (int)m.template rd<u32>(m.r[7] + 0xa3), 0, m.template rd<u8>(m.r[6] + 0x135) }; begin_front(); m.eip = S + DECK + 5; return; }
 				if (deck_) deck_sides(sprite(m.r[3]), view_); call(DRAW, DECK + 5); return;
 			case GUN1_RIGHT: case GUN1_LEFT: if (leave_out()) { deck_now_.guns = (int)m.r[7]; m.eip += 3; return; } call(DRAW, m.eip - 2 - S + 5); return;
 			case GUN2_RIGHT: case GUN2_LEFT: if (leave_out()) { m.eip += 3; return; } if (deck_) gun_ = sprite(m.r[3]); call(DRAW, m.eip - 2 - S + 5); return;

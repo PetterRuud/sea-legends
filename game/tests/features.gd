@@ -322,16 +322,24 @@ func _run() -> void:
 			game.key(0x4d if down else 0xcd)
 			await wait(0.7)
 		var deck: PackedByteArray = game.picture_deck()
-		check("the new gun deck lies on the picture", deck.size() == 64003 and deck[0] == 1 and deck[2] > 0 and scene._deck._view == 1, deck.slice(0, 3))
+		check("the new gun deck lies on the picture", deck.size() == 64004 and deck[0] == 1 and deck[2] > 0 and scene._deck._view == 1, deck.slice(0, 4))
 		await shot("9_deck")
-		check("whole, as the ship is", scene._deck._paths["side"].ends_with("side_%d.webp" % deck[1]), deck[1])
+		var own: String = scene._deck._ship
+		check("it is that of our own ship", deck[3] == game.get_own_ship() and own == scene._deck.class_of(deck[3]) and scene._deck._decks == {"bow": own, "side": own, "stern": own}, [own, scene._deck._decks])
 		scene.set_process(false)
 		deck[1] = 5
 		scene._deck.show_deck(deck)
-		check("damage is read in the background", not scene._deck._paths["side"].ends_with("side_5.webp"))
-		await wait(1)
+		await wait(0.1)
+		check("damage is seen at once", scene._deck._state == own + "/side/5" and scene._deck.material.get_shader_parameter("damaged"), scene._deck._state)
+		await shot("9_deck_broken")
+		deck[3] = (deck[3] + 1) % 10
 		scene._deck.show_deck(deck)
-		check("and shown", scene._deck._paths["side"].ends_with("side_5.webp") and scene._deck._paths["bow"].ends_with("bow_5.webp") and scene._deck._paths["stern"].ends_with("stern_5.webp"))
+		check("another ship's deck is read in the background", scene._deck._decks["side"] == own)
+		await wait(2)
+		scene._deck.show_deck(deck)
+		await wait(0.1)
+		var other: String = scene._deck.class_of(deck[3])
+		check("and shown", scene._deck._decks == {"bow": other, "side": other, "stern": other} and scene._deck._state == other + "/side/5", scene._deck._decks)
 		scene.set_process(true)
 		for view in [["the bow", 0x48, 0], ["the stern", 0x50, 2]]:
 			for down in [true, false]:
@@ -339,7 +347,8 @@ func _run() -> void:
 				game.key(view[1] if down else view[1] | 0x80)
 				await wait(0.7)
 			deck = game.picture_deck()
-			check("%s is new too" % view[0], deck.size() == 64003 and deck[0] == view[2] and scene._deck._view == view[2], deck.slice(0, 3))
+			check("%s is new too" % view[0], deck.size() == 64004 and deck[0] == view[2] and scene._deck._view == view[2], deck.slice(0, 4))
+			check("and has no guns, as in the original", deck[2] == 0 and scene._deck._guns == 0)
 			await shot("9_deck_%d" % view[2])
 		var sea: PackedByteArray = game.picture_sea()
 		var numbers := sea.slice(0, 84).to_int32_array()
@@ -446,7 +455,7 @@ func _run() -> void:
 			check("goes back to the first battle", game.load_state(FileAccess.get_file_as_bytes(args[3])) == "")
 			await wait_for(func() -> bool: return not scene._land.visible, 5)
 			check("where there is no land", not scene._land.visible and game.picture_land().is_empty())
-		await _pieces_and_end_guns(game)
+		await _pieces_on_the_water()
 		data.save_setting("new_graphics", false)
 		scene._close_menu()
 		await wait_for(func() -> bool: return game.picture_deck().is_empty() and game.picture_sea().is_empty(), 5)
@@ -1457,26 +1466,10 @@ func sky_light(hour: float, storm: float) -> float:
 	return ((load("res://src/new_sky.gd") as GDScript).colours_at(hour, storm)["deck"] as Color).get_luminance()
 
 
-## In a battle with "New graphics": what swims on the water, the foam of oars, and the guns at the bow and the stern.
-func _pieces_and_end_guns(game: Object) -> void:
-	for file: String in ["pieces/pieces.glb", "pieces/pieces_edge.webp", "deck/openings.webp"]:
+## In a battle with "New graphics": what swims there, and the foam of oars.
+func _pieces_on_the_water() -> void:
+	for file: String in ["pieces/pieces.glb", "pieces/pieces_edge.webp"]:
 		check("there is " + file, ResourceLoader.exists("res://data/" + file))
-	var sheet := Rect2(Vector2.ZERO, (load("res://data/deck/openings.webp") as Texture2D).get_size())
-	for view: String in NewDeck.OPENINGS:
-		for places: int in NewDeck.OPENINGS[view]:
-			var fits := (NewDeck.END_GUNS[view][places] as Array).size() == places
-			for opening: Array in NewDeck.OPENINGS[view][places]:
-				fits = fits and opening.size() == 1 + NewDeck.STATES[view]
-				for i in range(1, opening.size()):
-					fits = fits and sheet.encloses(Rect2(opening[i], opening[0].size))
-			check("%s: rails are open for %d guns" % [view, places], fits)
-	for view: Array in [["the bow", 0x48, 0], ["the stern", 0x50, 2]]:
-		for down in [true, false]:
-			game.key(0x1d if down else 0x9d)
-			game.key(view[1] if down else view[1] | 0x80)
-			await wait(0.7)
-		var deck: PackedByteArray = game.picture_deck()
-		check("%s has places for two guns" % view[0], deck.size() == 64003 and deck[0] == view[2] and deck[2] >> 4 == 2 and scene._deck._guns == deck[2], deck.slice(0, 3))
 	scene.set_process(false)
 	var others := NewPieces.new()
 	await wait_for(func() -> bool: return WorkerThreadPool.is_task_completed(others._task))

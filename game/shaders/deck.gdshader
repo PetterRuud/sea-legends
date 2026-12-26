@@ -2,6 +2,9 @@ shader_type canvas_item;
 // A new deck or gun over a sea battle. Where the game has drawn something on top of its own deck, this one has a hole, and the picture shows through.
 // At night the lanterns at the stern are lit.
 
+uniform sampler2D broken : filter_linear_mipmap, repeat_disable;  // the same view of the deck, all of it shot to pieces
+uniform sampler2D damage : filter_linear, repeat_disable;  // how much of that shows where
+uniform bool damaged = false;
 uniform sampler2D front : filter_nearest, repeat_disable;  // the middle 320x200 pixels of the original
 uniform vec2 middle;  // of the picture, where 2x2.4 is one pixel
 uniform float painting = 0.288;  // from the pixels of the paintings, 4000 wide, to this
@@ -18,6 +21,14 @@ void vertex() {
 }
 
 void fragment() {
+	bool deck = TEXTURE_PIXEL_SIZE.x < 0.001;  // and not a gun, which is less than 1000 wide
+	if (deck && damaged) {
+		vec4 whole = texture(TEXTURE, UV);
+		vec4 other = texture(broken, UV);
+		float share = texture(damage, UV).r;
+		float a = mix(whole.a, other.a, share);
+		COLOR = vec4(mix(whole.rgb * whole.a, other.rgb * other.a, share) / max(a, 0.001) * light, a);
+	}
 	if (burning.x + burning.y + burning.z > 0.0) {
 		vec3 c = COLOR.rgb;
 		vec3 own = c / max(light, vec3(0.01));
@@ -48,6 +59,9 @@ void fragment() {
 		}
 		// The shine around them also lies before the sky.
 		halo *= 1.0 - 0.45 * COLOR.a;
+		if (!deck) {  // the deck around a gun has the shine already
+			halo *= COLOR.a;
+		}
 		float a = COLOR.a + halo - COLOR.a * halo;
 		c = (vec3(1.0, 0.55, 0.18) * halo + c * COLOR.a * (1.0 - halo)) / max(a, 0.001);
 		COLOR = vec4(c, a);

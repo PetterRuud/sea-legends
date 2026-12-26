@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cq4aqls2ek831"
+path="res://.godot/imported/damage.png-e101784978a427da2a0fdd41ead9d473.image"
+
+[deps]
+
+source_file="res://data/deck/fluyt/damage.png"
+dest_files=["res://.godot/imported/damage.png-e101784978a427da2a0fdd41ead9d473.image"]
+
+[params]
+

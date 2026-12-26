@@ -29,8 +29,8 @@ Each can be turned off in the settings. Only corrected mistakes of the original 
   people.
   The towns, rooms and the deck behind them are made sharp in the same way, with the new sky, the light of the hour, and lit windows and
   candles at night.
-  In sea battles the ship and its guns are painted anew, as wide as the screen. It shows damage in six states, and
-  lost guns, as the original's does. You also see the guns at the bow and the stern, which the original has but never shows.
+  In sea battles the ship and its guns are painted anew, as wide as the screen. Each of the ten classes of ships has its own deck, bow and stern,
+  in the shapes and colours of its hull; the original has the same for all. It shows damage in six states, and lost guns, as the original's does.
   The sky and the sea of battles and voyages are new too, with the hour and the weather of the game: sunrise, day, sunset, a night with
   moon and stars, and storms with lightning and rain. On a voyage the days go by. The waves are the original's, so ships ride on them as before.
   Sea, ships and land move as smoothly as your screen can show; the original makes eight pictures a second there. The game itself keeps its pace.

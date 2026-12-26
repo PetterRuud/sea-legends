@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://c7y67mh0cqlkd"
+path="res://.godot/imported/covers.png-0632b45839cf2bd896cb40c095bccb7b.image"
+
+[deps]
+
+source_file="res://data/deck/brig/covers.png"
+dest_files=["res://.godot/imported/covers.png-0632b45839cf2bd896cb40c095bccb7b.image"]
+
+[params]
+

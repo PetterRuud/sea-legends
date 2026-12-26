@@ -213,8 +213,8 @@ func _battles() -> void:
 	var fleet := ship(1, 8, 1, 0, 200, -0.55, 9000, 1.2) + ship(2, 0, 2, 1, 180, 0.42, 6500, 2.4) + ship(3, 3, 0, 0, 200, -0.12, 5200, 4.4)
 	var close := ship(4, 1, 1, 2, 160, 0.1, 3300, 1.9)
 	var fight := effect(11, 5, 34, 34, 0.1, 3300, -371, 5600) + effect(12, 6, 14, 0, 0.0, 3200, 2354, 10000) + effect(13, 8, 5, 3, -0.2, 3100, -484, 1500) + effect(14, 0, 4, 0, -0.35, 1500, -200, 3000)
-	var on_deck := PackedByteArray([1, 2, 63])
-	on_deck.resize(3 + 320 * HEIGHT)
+	var on_deck := PackedByteArray([1, 2, 63, 8])  # the frigate's side, damaged
+	on_deck.resize(4 + 320 * HEIGHT)
 	await _battle("day", [12, 1, 250], fleet, PackedByteArray(), PackedByteArray())
 	await _battle("evening", [18, 2, 700], fleet + close, fight, PackedByteArray())
 	await _battle("night", [23, 1, 100], fleet + close, fight, on_deck)

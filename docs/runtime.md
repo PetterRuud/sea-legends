@@ -68,8 +68,7 @@ The game's thread must do little, above all while the game only waits, and still
   `GODOT_MTL_SYNC_MODE=none` before the engine starts drawing: then each picture has its own memory. The engine cannot measure the time of the graphics card in that mode:
   set the variable to `barriers` for that.
 - Pictures with import mode 4 (Basis Universal) stay compressed on the card: ASTC on a Mac, BC7 on Windows and Linux. Only those where the difference cannot be seen at 100%: not the sky, whose
-  soft colours would get steps, not the instruments and the boards of the menus. (In the buffers above they need as much as the others.) Both sides must be a multiple of 4, or the engine doubles a row in the middle: `art/deck.py` adds
-  one below.
+  soft colours would get steps, not the instruments and the boards of the menus. (In the buffers above they need as much as the others.) Both sides must be a multiple of 4, or the engine doubles a row in the middle.
 - The pictures of the ships and of the land (`SubViewport`) are 64x64 while nobody sees them.
 - Nothing may ask the card for anything (`get_image`, `surface_get_arrays`): everything waits for it. Only the curtain does (below), once each time it closes. So the places of the lanterns are written down in
   `new_ships.gd`.
@@ -132,12 +131,17 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
   ship and the guns at 0x16b. Places at bow, stern and each side: Warship 2, 4, 17; Hooker 2, 0, 6; Pinnace 0, 0, 6; Galleon 0, 0, 4; Fluyt 2, 0, 7;
   Pink 0, 0, 4; Battleship 4, 4, 28 (two on each of two decks at bow and stern); Brig 2, 2, 8; Frigate 2, 2, 10; War galleon 2, 2, 8.
 - With "New graphics", the decks are left out: after the world the game draws on an empty picture (colour 0), and at the end what it drew there
-  (instruments, messages) is put over the world. `picture_deck` tells the view, the damage, the guns left and which pixels lie on top;
-  `new_deck.gd` paints the new deck over the picture, with holes at those pixels. This works at any width, also 4:3. The pictures in
-  `game/data/deck` are made by `art/deck.py` from pictures made with Tripo for this port; nothing in them is from the original. The guns
+  (instruments, messages) is put over the world. `picture_deck` tells the view, the damage, the guns left, the class of the ship and which pixels lie on top;
+  `new_deck.gd` paints the new deck over the picture, with holes at those pixels. This works at any width, also 4:3. The guns
   stand square to the ship's side, as in the original: there only those beside the middle one lean, because they are seen from there.
-  `art/gun_side.py` makes that one, by as much as the original's, from a gun that was painted turned. Of
-  the six states of damage only one of each deck is on the graphics card; the next is read in the background and shown about 0.1 s later.
+  `art/gun_side.py` makes that one, by as much as the original's, from a gun that was painted turned. There are none at the bow and the stern, as in the original.
+- Each of the ten classes has decks of its own there, in the shapes and colours of its hull (`game/data/deck/<class>`). `art/deck.py` makes them from pictures that
+  Tripo painted for this port over simple models of our own (`art/deck_guides.py`); nothing in them is from the original.
+  - Each view is painted twice, whole and shot to pieces, the one exactly over the other. The six states of damage are mixed from the two by `shaders/deck.gdshader`:
+    `damage.png` says how much of the broken one shows where, a small picture for each view and state. So a class takes 7 MB instead of 29, only the two paintings of each view are on
+    the card, and damage shows at once.
+  - `get_own_ship` tells the class of the hero's ship at any time, so its paintings are read before the first battle. Another ship's are read in the background; the first picture
+    of a battle waits for them.
 - With "New graphics", the sky and the sea are left out too, in battles and on voyages (`Sea` in `native/wide.h`). Where the sky is
   finished (0x16594) the picture is filled with one colour, 171, and while the world is drawn the 80x80 colours are that one colour too
   wherever they are sea; the land near by is among them and stays. The original draws the colours between two neighbours as well, and
@@ -201,10 +205,6 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     is below is drawn once more, blue and half seen through, and a flat picture on the water has foam and shade around it (`pieces_edge.webp` says how
     far each place is from the edge).
   - All of one kind are drawn at once. Their depth is that of the ship they are at, or between two ships.
-- With "New graphics", the guns at bow and stern are to be seen (`end_guns` in `native/wide.h`). `picture_deck` tells 16 times the places the ship has
-  there and a bit for each gun that is left. The game has their smoke itself. Where they stand is in `new_deck.gd`. The balusters before the outer
-  ones are taken out of our paintings by `art/deck_openings.py`, in each state of damage: `openings.webp` has only the 24 pieces that differ, and the deck is
-  drawn around them.
 - With "New graphics", rowing boats are left out too and told with the ships, as class 10, with their age in steps instead of the damage. `new_ships.gd`
   shows an open boat of 9.4 m (`art/boats.py`, Blender) with a crew that rows. It is bent by the shader, one stroke in 8 steps of the game, which is as long as the original's four pictures take. The boat one steers is
   close to the eye in the original and cut off at the bottom of the picture; here it is at least 18 m away. Where a blade leaves the water a spot of foam
@@ -235,7 +235,7 @@ undoes the changes, copies the middle 320 pixels to the original's own buffer an
     of the waves against the sky is seen, are drawn with every pixel.
   - The sky works out the slow parts, its direction and colour without clouds, at the corners of a grid. The clouds, stars and noise are for each pixel.
     The shader puts the corners in their place itself, so whoever uses it needs the grid and `pixel_size`: in towns and rooms a pixel of its picture is larger than in battles.
-  - What the deck hides: `game/data/deck/covers.png` says for each painting where it is solid (made from the paintings by `art/deck_covers.py`; run it again after a new painting). `NewDeck.below` are the shaders that
+  - What the deck hides: `covers.png` of each class says for each view and state of damage where the deck is solid (`art/deck.py`). `NewDeck.below` are the shaders that
     ask it, by `hidden()` in `shaders/sky.gdshaderinc`. In the picture of the land the deck comes first and nearest (`shaders/land_deck.gdshader`), so all behind it is left out by the depth.
     Sky and sea are left out behind solid land as well, unless it is still coming out of the haze.
   - Pieces of the ground that lie wholly deep in the sea are not drawn (`Ground::highest`, `land_part(4)`). The picture of the distance only has the pieces up to the last ship or smoke (`NewShips.farthest`).
@@ -458,7 +458,7 @@ about 0.3 s, and until the pictures of both men are painted, 8 s at most, if the
 
 - What the original draws over it later, a dialog or the pointer, is found as what has changed in the left out picture, and shown in front (`duel_front.gdshader`).
 - Before a snapshot or when the setting is turned off, the original's picture is drawn after all, so both are always whole.
-- `game/src/new_duel.gd` shows it, as wide as the window with "Wide sea battles". Sky and sea are those of the battles, the deck is our own ship's. Town, jungle and
+- `game/src/new_duel.gd` shows it, as wide as the window with "Wide sea battles". Sky and sea are those of the battles, the deck is the whole side of the hero's own ship. Town, jungle and
   the three walls in front of them are made by `art/duel_places.py`, the panel by `art/duel_panel.py`. All are laid out as the original's.
 - The camera and the two glide from one step to the next. The next step is known if nothing happens (98 of 100 times), so what is seen is half a step behind the game,
   50 ms, and never more. The game itself hears the keys as fast as before.

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dxcfd6msdmjoq"
+path="res://.godot/imported/damage.png-03e4b179eaa69504869755e1a7de7f62.image"
+
+[deps]
+
+source_file="res://data/deck/wargal/damage.png"
+dest_files=["res://.godot/imported/damage.png-03e4b179eaa69504869755e1a7de7f62.image"]
+
+[params]
+

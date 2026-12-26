@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://d0eg85ebcetru"
+path="res://.godot/imported/covers.png-105fa621b05f9cee40b1a7b948bbace3.image"
+
+[deps]
+
+source_file="res://data/deck/hooker/covers.png"
+dest_files=["res://.godot/imported/covers.png-105fa621b05f9cee40b1a7b948bbace3.image"]
+
+[params]
+

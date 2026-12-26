@@ -88,9 +88,15 @@ public:
 	void set_battle_width(int w) { wide_.width(std::clamp(w, 320, 576) & ~3); } // 320, or as wide as the screen: 240 lines high in these units
 	void set_deck_art(u32 views) { wide_.art(views); duel_.art(views); } // which decks are left out, a bit for each view: bow, right, stern, left
 	void change_deck_art(u32 views, bool on) { wide_.art(views, on); duel_.art(views, on); } // only these, the others stay as they are
-	struct DeckView { int view = -1, damage = 0, guns = 0; };
+	// The class of the hero's own ship, 0 to 9, or -1: the first of the 248 ships that is in use, belongs to the hero and has them as captain, as the game itself looks for it (0x76c70).
+	int own_ship() const {
+		auto number = [&](u32 at) { s16 v; memcpy(&v, &mem[SHIFT + at], 2); return v; };
+		for (u32 at = 0x13c870; at < 0x13c870 + 208 * 248; at += 208) if (number(at + 196) == 1 && number(at + 200) == 6 && !number(at + 204)) return number(at + 180) >= 0 && number(at + 180) < 10 ? number(at + 180) : -1;
+		return -1;
+	}
+	struct DeckView { int view = -1, damage = 0, guns = 0, ship = 0; };
 	// The deck that was left out of the picture, and which pixels of the middle 320x200 lie on top of it.
-	DeckView deck(std::vector<u8> &front) { if (mode_ != 0x13 || planar_) return {}; auto d = wide_.deck(vram_.data(), front); return { d.view, d.damage, d.guns }; }
+	DeckView deck(std::vector<u8> &front) { if (mode_ != 0x13 || planar_) return {}; auto d = wide_.deck(vram_.data(), front); return { d.view, d.damage, d.guns, d.ship }; }
 	// The sword fight that was left out of the picture (1024 in set_deck_art), and where something else is on the screen; see duel.h.
 	using Fight = Duel<Machine>::View; Fight fight(std::vector<u8> &front) { front.clear(); return mode_ == 0x13 && !planar_ ? duel_.view(vram_.data(), pal_, front) : Fight(); }
 	void set_fight_ready(bool on) { duel_.ready(on); }
