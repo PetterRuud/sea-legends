@@ -54,6 +54,7 @@ jobs:
         run: |
           [ -s scan/virustotal.md ] || exit 0
           notes=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          after=$(printf '%s\n' "$notes" | awk '/^## VirusTotal/ { found = 1 } found && /^\|/ { table = 1; next } table')  # what we wrote below it stays
           notes=$(printf '%s\n' "$notes" | sed '/^## VirusTotal\r\?$/,$d')
-          printf '%s\n\n%s' "$notes" "$(cat scan/virustotal.md)" > scan/notes.md
+          printf '%s\n\n%s\n%s\n' "$notes" "$(cat scan/virustotal.md)" "$after" > scan/notes.md
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file scan/notes.md
