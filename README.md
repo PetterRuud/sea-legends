@@ -142,6 +142,7 @@ Moving a letter key in the settings also affects typing the name of a saved game
 - [DEVELOPMENT.md](DEVELOPMENT.md): building, tests, releases, and how the port is put together
 - [docs/changes.md](docs/changes.md): everything that is different from the original
 - [docs/bugs.md](docs/bugs.md): mistakes in the original's code and what was done about them
+- [CREDITS.md](CREDITS.md): who made the original, what Claude and Tripo did, and the work of others in the port
 
 ## Licence
 
